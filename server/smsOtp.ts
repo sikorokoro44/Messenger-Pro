@@ -33,7 +33,7 @@ export interface OtpChallengeState {
 }
 
 export interface SmsProviderConfig {
-  name: 'generic';
+  name: 'generic' | 'esms';
   enabled: boolean;
   url: string;
   apiKey: string;
@@ -128,6 +128,25 @@ export function resolveSmsProviderConfig(env: Record<string, string | undefined>
   if (!rawProvider || rawProvider === 'none' || rawProvider === 'disabled') {
     return { ...disabled, reason: 'SMS_PROVIDER is not configured' };
   }
+  if (rawProvider === 'esms') {
+    // eSMS Africa (eswatini): POST https://sms.esmsafrica.io/api/messages/send with a Bearer key.
+    const esmsUrl = (url || 'https://sms.esmsafrica.io/api/messages/send').replace(/\/+$/, '');
+    const esmsKey = apiKey || String(env.ESMS_API_KEY ?? '').trim();
+    const esmsSender = String(env.SMS_PROVIDER_SENDER ?? env.ESMS_SENDER_ID ?? 'MessengerPro').trim().slice(0, 32) || 'MessengerPro';
+    if (!esmsKey || /^MY_/i.test(esmsKey) || /your[-_ ]?(api[-_ ]?)?key/i.test(esmsKey)) {
+      return { ...disabled, url: esmsUrl, sender: esmsSender, reason: 'ESMS_API_KEY is missing or still a placeholder' };
+    }
+    let esmsParsed: URL;
+    try {
+      esmsParsed = new URL(esmsUrl);
+    } catch {
+      return { ...disabled, url: esmsUrl, sender: esmsSender, reason: 'SMS_PROVIDER_URL is not a valid URL' };
+    }
+    if (esmsParsed.protocol !== 'https:' && !['localhost', '127.0.0.1', '::1'].includes(esmsParsed.hostname)) {
+      return { ...disabled, url: esmsUrl, sender: esmsSender, reason: 'SMS_PROVIDER_URL must use https' };
+    }
+    return { name: 'esms', enabled: true, url: esmsUrl, apiKey: esmsKey, sender: esmsSender, reason: '' };
+  }
   if (rawProvider !== 'generic') {
     return { ...disabled, reason: `Unsupported SMS_PROVIDER "${rawProvider}"` };
   }
@@ -214,15 +233,18 @@ export async function sendSmsOtp(params: {
         'Content-Type': 'application/json',
         Accept: 'application/json, text/plain;q=0.9, */*;q=0.8',
         Authorization: `Bearer ${config.apiKey}`,
-        'X-API-Key': config.apiKey,
-        apikey: config.apiKey,
+        ...(config.name === 'esms' ? {} : { 'X-API-Key': config.apiKey, apikey: config.apiKey }),
       },
-      body: JSON.stringify({
-        to: params.to,
-        message,
-        sender: config.sender,
-        purpose: params.purpose || 'registration',
-      }),
+      body: JSON.stringify(
+        config.name === 'esms'
+          ? { to: params.to, text: message, sender_id: config.sender }
+          : {
+              to: params.to,
+              message,
+              sender: config.sender,
+              purpose: params.purpose || 'registration',
+            }
+      ),
       signal: controller.signal,
     });
     const raw = await response.text();
