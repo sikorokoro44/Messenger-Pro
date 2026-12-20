@@ -25,7 +25,7 @@ interface AuthFlowProps {
   onAuthenticated: (user: UserProfile, settings: UserSettings) => void;
 }
 
-type AuthStep = 'welcome' | 'register' | 'verifyOtp' | 'enrollPasskey' | 'login' | 'recovery' | 'approval';
+type AuthStep = 'welcome' | 'register' | 'verifyOtp' | 'profileSetup' | 'enrollPasskey' | 'login' | 'recovery' | 'approval';
 
 interface OtpChallenge {
   otpId: string;
@@ -63,11 +63,12 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
   const [notice, setNotice] = useState<string | null>(null);
 
   // Phone identity (shared by registration, sign-in and recovery).
-  const [countryIso, setCountryIso] = useState('US');
+  const [countryIso, setCountryIso] = useState('SZ');
   const activeCountry = COUNTRY_CODES.find((c) => c.iso === countryIso) ?? COUNTRY_CODES[0];
   const dialCode = activeCountry.dial;
   const [nationalNumber, setNationalNumber] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [profilePhotoFile, setProfilePhotoFile] = useState<File | null>(null);
   const [activePhoneE164, setActivePhoneE164] = useState('');
 
   // SMS-first registration. A passkey is enrolled after the account exists.
@@ -144,7 +145,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         deliveredVia: string;
       }>('/api/auth/otp/request', {
         method: 'POST',
-        body: JSON.stringify({ dialCode, nationalNumber, displayName: displayName.trim() }),
+        body: JSON.stringify({ dialCode, nationalNumber, displayName: '' }),
       });
       setOtpChallenge({
         otpId: res.otpId,
@@ -194,18 +195,11 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
       setOtpChallenge(null);
       setOtpCode('');
       setAccessToken(res.accessToken);
-      if (res.passkeyEnrollmentRequired && passkeySupported) {
-        setPendingAuth(res);
-        setNotice('Phone number verified. Add a passkey now so this device can sign in next time.');
-        setStep('enrollPasskey');
-      } else {
-        if (res.passkeyEnrollmentRequired) {
-          setNotice(
-            'Account created. This browser cannot enroll a passkey; use a passkey-capable browser in Settings → Security later.'
-          );
-        }
-        finishAuthentication(res);
-      }
+      setPendingAuth(res);
+      setDisplayName(res.user.display_name || '');
+      setProfilePhotoFile(null);
+      setNotice('Phone number verified. Add your name and an optional photo to finish.');
+      setStep('profileSetup');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -266,6 +260,54 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
     const auth = pendingAuth;
     setPendingAuth(null);
     finishAuthentication(auth);
+  };
+
+  const fileToBase64 = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        resolve(result.includes(',') ? result.split(',')[1] : result);
+      };
+      reader.onerror = () => reject(reader.error || new Error('Could not read photo'));
+      reader.readAsDataURL(file);
+    });
+
+  const saveProfileSetup = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!pendingAuth) return;
+    resetErrors();
+    setLoading(true);
+    try {
+      let avatarUrl = pendingAuth.user.avatar_url;
+      if (profilePhotoFile) {
+        const base64Data = await fileToBase64(profilePhotoFile);
+        const uploaded = await apiFetch<{ attachment: { download_url: string } }>('/api/attachments/upload', {
+          method: 'POST',
+          body: JSON.stringify({
+            filename: profilePhotoFile.name || 'profile.jpg',
+            mimeType: profilePhotoFile.type || 'image/jpeg',
+            base64Data,
+          }),
+        });
+        avatarUrl = uploaded.attachment.download_url;
+      }
+      await apiFetch('/api/auth/profile', {
+        method: 'POST',
+        body: JSON.stringify({
+          display_name: displayName.trim() || pendingAuth.user.display_name,
+          avatar_url: avatarUrl ?? undefined,
+        }),
+      });
+      const auth = pendingAuth;
+      setPendingAuth(null);
+      setProfilePhotoFile(null);
+      finishAuthentication(auth);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const beginLogin = async (purpose: 'login' | 'recovery' = 'login') => {
@@ -670,19 +712,6 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             )}
             <form onSubmit={requestOtp} className="space-y-4">
               {PhoneFields}
-              <div>
-                <label htmlFor="reg-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Display Name
-                </label>
-                <input
-                  id="reg-name"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  maxLength={64}
-                  placeholder="How contacts will see you"
-                  className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
-                />
-              </div>
 
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 flex gap-2">
                 <ShieldCheck className="w-4 h-4 shrink-0 text-blue-600 mt-0.5" />
@@ -797,6 +826,82 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 </p>
               )}
             </div>
+          </div>
+        )}
+
+        {step === 'profileSetup' && pendingAuth && (
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8">
+            <div className="flex items-center gap-3 mb-2">
+              <UserPlus className="w-5 h-5 text-blue-600" />
+              <h1 className="font-display text-2xl font-bold">Profile Setup</h1>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
+              Add your name and an optional profile photo. You can change these later in Settings.
+            </p>
+
+            {notice && (
+              <div className="mb-4 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-xs text-blue-700 dark:text-blue-300">
+                {notice}
+              </div>
+            )}
+            {error && (
+              <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={saveProfileSetup} className="space-y-4">
+              <div>
+                <label htmlFor="profile-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Name
+                </label>
+                <input
+                  id="profile-name"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  maxLength={64}
+                  placeholder="Your name"
+                  className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor="profile-photo" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Profile Photo (optional)
+                </label>
+                <input
+                  id="profile-photo"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setProfilePhotoFile(e.target.files?.[0] ?? null)}
+                  className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+                {profilePhotoFile && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{profilePhotoFile.name}</p>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full min-h-[48px] bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold rounded-xl flex items-center justify-center gap-2 text-sm"
+              >
+                {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                <span>{loading ? 'Saving…' : 'Save & Continue'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const auth = pendingAuth;
+                  setPendingAuth(null);
+                  setProfilePhotoFile(null);
+                  if (auth) finishAuthentication(auth);
+                }}
+                disabled={loading}
+                className="w-full min-h-[40px] border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-xl disabled:opacity-50"
+              >
+                Skip for now
+              </button>
+            </form>
           </div>
         )}
 
