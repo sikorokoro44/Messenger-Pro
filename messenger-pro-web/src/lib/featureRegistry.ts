@@ -376,6 +376,8 @@ const VERIFIED_INDICES: Record<number, string> = {
   23: 'Username creation; covered by username tests.',
   26: 'Display name; implemented in profile setup.',
   27: 'Profile initialization; implemented in auth routes.',
+  54: 'Provider acceptance and message ID are audited for /api/auth/otp/request; no code or provider secret is returned to browsers.',
+  55: 'Recovery is limited to a registered passkey or an already signed-in trusted device via /api/auth/recovery/options; SMS cannot bypass sign-in.',
   121: 'Web contact-hashing permission consent modal persisted via PATCH /api/settings; Android READ_CONTACTS launcher implemented in MainActivity.kt.',
   377: 'Multi-layer attachment scanner active and verified.',
   493: 'TURN/STUN integration verified live.',
