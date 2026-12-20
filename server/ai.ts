@@ -1,5 +1,19 @@
 import { GoogleGenAI, Type } from '@google/genai';
 
+// Free Gemini models tried in order. The router falls through to the next model
+// whenever a model is unavailable, rate-limited, or errors out.
+export const FREE_AI_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
+];
+
+export const FREE_AI_IMAGE_MODELS = [
+  'gemini-2.5-flash-image',
+  'gemini-2.0-flash-preview-image-generation',
+];
+
 function getAiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
@@ -18,6 +32,33 @@ export function isAiConfigured(): boolean {
   return Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
 }
 
+async function generateTextWithFallback(
+  buildContents: (model: string) => string,
+  config?: Record<string, unknown>
+): Promise<{ text: string; model: string }> {
+  const ai = getAiClient();
+  if (!ai) {
+    throw new Error('GEMINI_API_KEY is not configured in server environment secrets.');
+  }
+  let lastError: unknown = null;
+  for (const model of FREE_AI_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: buildContents(model),
+        config,
+      });
+      return {
+        text: (response.text ?? '').trim(),
+        model,
+      };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('All free AI models failed.');
+}
+
 export async function runAiTextTask(params: {
   mode: 'chat' | 'draft' | 'rewrite' | 'grammar' | 'translate' | 'summarize' | 'accessibility';
   input: string;
@@ -25,11 +66,6 @@ export async function runAiTextTask(params: {
   tone?: string;
   contextMessages?: string[];
 }): Promise<{ text: string; model: string }> {
-  const ai = getAiClient();
-  if (!ai) {
-    throw new Error('GEMINI_API_KEY is not configured in server environment secrets.');
-  }
-
   const systemMap: Record<typeof params.mode, string> = {
     chat: 'You are Messenger Pro AI Assistant. Be concise, accurate, and practical for workplace and personal messaging.',
     draft: `Draft a clear, natural message based on the user's intent. Tone: ${params.tone || 'professional'}. Return only the ready-to-send message.`,
@@ -45,18 +81,10 @@ export async function runAiTextTask(params: {
       ? `Recent conversation context:\n${params.contextMessages.join('\n')}\n\nRequest:\n`
       : '';
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: `${contextBlock}${params.input}`,
-    config: {
-      systemInstruction: systemMap[params.mode],
-    },
-  });
-
-  return {
-    text: (response.text ?? '').trim(),
-    model: 'gemini-4-hydrogen',
-  };
+  return generateTextWithFallback(
+    () => `${contextBlock}${params.input}`,
+    { systemInstruction: systemMap[params.mode] }
+  );
 }
 
 export async function generateSmartReplies(messages: string[]): Promise<string[]> {
@@ -64,21 +92,27 @@ export async function generateSmartReplies(messages: string[]): Promise<string[]
   if (!ai) {
     throw new Error('GEMINI_API_KEY is not configured in server environment secrets.');
   }
-
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: `Conversation:\n${messages.slice(-6).join('\n')}\n\nProvide 3 short, natural reply options.`,
-    config: {
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.ARRAY,
-        items: { type: Type.STRING },
-      },
-    },
-  });
-
-  const parsed = JSON.parse((response.text ?? '[]').trim()) as unknown;
-  return Array.isArray(parsed) ? parsed.slice(0, 3).map(String) : [];
+  let lastError: unknown = null;
+  for (const model of FREE_AI_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: `Conversation:\n${messages.slice(-6).join('\n')}\n\nProvide 3 short, natural reply options.`,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+        },
+      });
+      const parsed = JSON.parse((response.text ?? '[]').trim()) as unknown;
+      return Array.isArray(parsed) ? parsed.slice(0, 3).map(String) : [];
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('All free AI models failed.');
 }
 
 export async function extractTasksFromConversation(messages: string[]): Promise<Array<{ title: string; dueHint: string }>> {
@@ -86,28 +120,34 @@ export async function extractTasksFromConversation(messages: string[]): Promise<
   if (!ai) {
     throw new Error('GEMINI_API_KEY is not configured in server environment secrets.');
   }
-
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: `Extract actionable follow-up tasks from this chat transcript:\n${messages.join('\n')}`,
-    config: {
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.ARRAY,
-        items: {
-          type: Type.OBJECT,
-          properties: {
-            title: { type: Type.STRING },
-            dueHint: { type: Type.STRING },
+  let lastError: unknown = null;
+  for (const model of FREE_AI_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: `Extract actionable follow-up tasks from this chat transcript:\n${messages.join('\n')}`,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                dueHint: { type: Type.STRING },
+              },
+              required: ['title', 'dueHint'],
+            },
           },
-          required: ['title', 'dueHint'],
         },
-      },
-    },
-  });
-
-  const parsed = JSON.parse((response.text ?? '[]').trim()) as unknown;
-  return Array.isArray(parsed) ? (parsed as Array<{ title: string; dueHint: string }>) : [];
+      });
+      const parsed = JSON.parse((response.text ?? '[]').trim()) as unknown;
+      return Array.isArray(parsed) ? (parsed as Array<{ title: string; dueHint: string }>) : [];
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('All free AI models failed.');
 }
 
 export async function analyzeModerationRisk(text: string): Promise<{
@@ -120,29 +160,101 @@ export async function analyzeModerationRisk(text: string): Promise<{
   if (!ai) {
     throw new Error('GEMINI_API_KEY is not configured in server environment secrets.');
   }
-
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: `Evaluate this user message for spam, phishing, or abuse:\n"${text}"`,
-    config: {
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          flagged: { type: Type.BOOLEAN },
-          category: { type: Type.STRING },
-          confidence: { type: Type.NUMBER },
-          rationale: { type: Type.STRING },
+  let lastError: unknown = null;
+  for (const model of FREE_AI_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: `Evaluate this user message for spam, phishing, or abuse:\n"${text}"`,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              flagged: { type: Type.BOOLEAN },
+              category: { type: Type.STRING },
+              confidence: { type: Type.NUMBER },
+              rationale: { type: Type.STRING },
+            },
+            required: ['flagged', 'category', 'confidence', 'rationale'],
+          },
         },
-        required: ['flagged', 'category', 'confidence', 'rationale'],
-      },
-    },
-  });
+      });
+      return JSON.parse((response.text ?? '{}').trim()) as {
+        flagged: boolean;
+        category: string;
+        confidence: number;
+        rationale: string;
+      };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('All free AI models failed.');
+}
 
-  return JSON.parse((response.text ?? '{}').trim()) as {
-    flagged: boolean;
-    category: string;
-    confidence: number;
-    rationale: string;
-  };
+export async function generateAiImage(prompt: string): Promise<{ imageDataUrl: string; model: string }> {
+  const ai = getAiClient();
+  if (!ai) {
+    throw new Error('GEMINI_API_KEY is not configured in server environment secrets.');
+  }
+  let lastError: unknown = null;
+  for (const model of FREE_AI_IMAGE_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          responseModalities: ['TEXT', 'IMAGE'],
+        },
+      });
+      const parts = response.candidates?.[0]?.content?.parts ?? [];
+      for (const part of parts) {
+        const inline = (part as { inlineData?: { data?: string; mimeType?: string } }).inlineData;
+        if (inline?.data) {
+          const mime = inline.mimeType || 'image/png';
+          return {
+            imageDataUrl: `data:${mime};base64,${inline.data}`,
+            model,
+          };
+        }
+      }
+      throw new Error('No image data returned by model.');
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('All free image models failed.');
+}
+
+export async function runAiWebSearch(query: string): Promise<{ text: string; model: string; sources: string[] }> {
+  const ai = getAiClient();
+  if (!ai) {
+    throw new Error('GEMINI_API_KEY is not configured in server environment secrets.');
+  }
+  let lastError: unknown = null;
+  for (const model of FREE_AI_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: query,
+        config: {
+          tools: [{ googleSearch: {} }],
+        },
+      });
+      const sources: string[] = [];
+      const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
+      for (const chunk of chunks as Array<{ web?: { uri?: string } }>) {
+        if (chunk?.web?.uri) sources.push(chunk.web.uri);
+      }
+      return {
+        text: (response.text ?? '').trim(),
+        model,
+        sources,
+      };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('All free AI models failed.');
 }
