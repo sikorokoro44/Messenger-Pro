@@ -87,9 +87,11 @@ import {
 import {
   analyzeModerationRisk,
   extractTasksFromConversation,
+  generateAiImage,
   generateSmartReplies,
   isAiConfigured,
   runAiTextTask,
+  runAiWebSearch,
 } from './server/ai';
 import { COUNTRY_CODES, maskPhoneDisplay, parseLoginIdentifier, validatePhoneNumber, validateUsername } from './src/lib/phone';
 import { extractHashtags } from './src/lib/crypto';
@@ -3906,6 +3908,34 @@ app.post('/api/ai/moderate', requireAuth, async (req: AuthedRequest, res) => {
     const { text = '' } = req.body as { text?: string };
     const assessment = await analyzeModerationRisk(text);
     res.json(assessment);
+  } catch (err) {
+    res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message });
+  }
+});
+
+app.post('/api/ai/image', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const { prompt } = req.body as { prompt?: string };
+    if (!prompt?.trim()) {
+      res.status(400).json({ error: 'Prompt is required' });
+      return;
+    }
+    const result = await generateAiImage(prompt.trim());
+    res.json(result);
+  } catch (err) {
+    res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message });
+  }
+});
+
+app.post('/api/ai/search', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const { query } = req.body as { query?: string };
+    if (!query?.trim()) {
+      res.status(400).json({ error: 'Query is required' });
+      return;
+    }
+    const result = await runAiWebSearch(query.trim());
+    res.json(result);
   } catch (err) {
     res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message });
   }

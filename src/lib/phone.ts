@@ -9,6 +9,14 @@ export interface CountryCode {
 
 export const COUNTRY_CODES: CountryCode[] = [
   {
+    "iso": "SZ",
+    "name": "Eswatini",
+    "dial": "+268",
+    "formatHint": "",
+    "minDigits": 8,
+    "maxDigits": 8
+  },
+  {
     "iso": "AF",
     "name": "Afghanistan",
     "dial": "+93",
@@ -572,14 +580,6 @@ export const COUNTRY_CODES: CountryCode[] = [
     "iso": "EE",
     "name": "Estonia",
     "dial": "+372",
-    "formatHint": "",
-    "minDigits": 8,
-    "maxDigits": 8
-  },
-  {
-    "iso": "SZ",
-    "name": "Eswatini",
-    "dial": "+268",
     "formatHint": "",
     "minDigits": 8,
     "maxDigits": 8
