@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bot, CheckCircle2, Languages, ListTodo, Send, ShieldAlert, Sparkles } from 'lucide-react';
+import { Bot, CheckCircle2, Globe, Image as ImageIcon, Languages, ListTodo, Send, ShieldAlert, Sparkles } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 
 type AiMode = 'chat' | 'draft' | 'rewrite' | 'grammar' | 'translate' | 'summarize' | 'accessibility';
@@ -10,10 +10,50 @@ export const AiAssistantView: React.FC = () => {
   const [targetLanguage, setTargetLanguage] = useState('Spanish');
   const [tone, setTone] = useState('concise and professional');
   const [output, setOutput] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [searchSources, setSearchSources] = useState<string[]>([]);
   const [extractedTasks, setExtractedTasks] = useState<Array<{ title: string; dueHint: string }>>([]);
   const [moderation, setModeration] = useState<{ flagged: boolean; category: string; confidence: number; rationale: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const runImage = async () => {
+    if (!input.trim()) return;
+    setLoading(true);
+    setError(null);
+    setImageUrl('');
+    try {
+      const res = await apiFetch<{ imageDataUrl: string; model: string }>('/api/ai/image', {
+        method: 'POST',
+        body: JSON.stringify({ prompt: input.trim() }),
+      });
+      setImageUrl(res.imageDataUrl);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const runSearch = async () => {
+    if (!input.trim()) return;
+    setLoading(true);
+    setError(null);
+    setOutput('');
+    setSearchSources([]);
+    try {
+      const res = await apiFetch<{ text: string; model: string; sources: string[] }>('/api/ai/search', {
+        method: 'POST',
+        body: JSON.stringify({ query: input.trim() }),
+      });
+      setOutput(res.text);
+      setSearchSources(res.sources || []);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const runTask = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,6 +218,24 @@ export const AiAssistantView: React.FC = () => {
               <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
               <span>Spam / Moderation Scan</span>
             </button>
+            <button
+              type="button"
+              onClick={runImage}
+              disabled={loading}
+              className="min-h-[42px] px-4 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium rounded-xl inline-flex items-center gap-2"
+            >
+              <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
+              <span>Generate Image</span>
+            </button>
+            <button
+              type="button"
+              onClick={runSearch}
+              disabled={loading}
+              className="min-h-[42px] px-4 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium rounded-xl inline-flex items-center gap-2"
+            >
+              <Globe className="w-3.5 h-3.5 text-blue-600" />
+              <span>Web Search</span>
+            </button>
           </div>
         </form>
 
@@ -200,6 +258,24 @@ export const AiAssistantView: React.FC = () => {
               </button>
             </div>
             <div className="text-sm whitespace-pre-wrap leading-relaxed">{output}</div>
+          </div>
+        )}
+
+        {imageUrl && (
+          <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="text-xs text-slate-500">Generated Image</div>
+            <img src={imageUrl} alt="AI generated" className="max-w-full rounded-xl" />
+          </div>
+        )}
+
+        {searchSources.length > 0 && (
+          <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+            <div className="font-semibold">Sources</div>
+            {searchSources.map((src) => (
+              <a key={src} href={src} target="_blank" rel="noreferrer" className="block text-blue-600 hover:underline break-all">
+                {src}
+              </a>
+            ))}
           </div>
         )}
 
