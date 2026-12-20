@@ -1,0 +1,34 @@
+diff --git a/src/lib/phone.ts b/src/lib/phone.ts
+index 2ac2e3a..8e42b57 100644
+--- a/src/lib/phone.ts
++++ b/src/lib/phone.ts
+@@ -8,6 +8,14 @@ export interface CountryCode {
+ }
+ 
+ export const COUNTRY_CODES: CountryCode[] = [
++  {
++    "iso": "SZ",
++    "name": "Eswatini",
++    "dial": "+268",
++    "formatHint": "",
++    "minDigits": 8,
++    "maxDigits": 8
++  },
+   {
+     "iso": "AF",
+     "name": "Afghanistan",
+@@ -576,14 +584,6 @@ export const COUNTRY_CODES: CountryCode[] = [
+     "minDigits": 8,
+     "maxDigits": 8
+   },
+-  {
+-    "iso": "SZ",
+-    "name": "Eswatini",
+-    "dial": "+268",
+-    "formatHint": "",
+-    "minDigits": 8,
+-    "maxDigits": 8
+-  },
+   {
+     "iso": "ET",
+     "name": "Ethiopia",

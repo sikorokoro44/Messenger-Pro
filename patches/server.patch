@@ -1,0 +1,51 @@
+diff --git a/server.ts b/server.ts
+index 6a96eef..ff92986 100644
+--- a/server.ts
++++ b/server.ts
+@@ -87,9 +87,11 @@ import {
+ import {
+   analyzeModerationRisk,
+   extractTasksFromConversation,
++  generateAiImage,
+   generateSmartReplies,
+   isAiConfigured,
+   runAiTextTask,
++  runAiWebSearch,
+ } from './server/ai';
+ import { COUNTRY_CODES, maskPhoneDisplay, parseLoginIdentifier, validatePhoneNumber, validateUsername } from './src/lib/phone';
+ import { extractHashtags } from './src/lib/crypto';
+@@ -3911,6 +3913,34 @@ app.post('/api/ai/moderate', requireAuth, async (req: AuthedRequest, res) => {
+   }
+ });
+ 
++app.post('/api/ai/image', requireAuth, async (req: AuthedRequest, res) => {
++  try {
++    const { prompt } = req.body as { prompt?: string };
++    if (!prompt?.trim()) {
++      res.status(400).json({ error: 'Prompt is required' });
++      return;
++    }
++    const result = await generateAiImage(prompt.trim());
++    res.json(result);
++  } catch (err) {
++    res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message });
++  }
++});
++
++app.post('/api/ai/search', requireAuth, async (req: AuthedRequest, res) => {
++  try {
++    const { query } = req.body as { query?: string };
++    if (!query?.trim()) {
++      res.status(400).json({ error: 'Query is required' });
++      return;
++    }
++    const result = await runAiWebSearch(query.trim());
++    res.json(result);
++  } catch (err) {
++    res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message });
++  }
++});
++
+ // ---------- FEATURE REGISTRY, REPORTS, DIAGNOSTICS & ADMIN ----------
+ 
+ app.get('/api/registry', (_req, res) => {
