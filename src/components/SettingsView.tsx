@@ -229,20 +229,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={usernameInput}
                     onChange={(e) => setUsernameInput(e.target.value)}
                     placeholder="e.g. elena_vance"
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-sm"
+                    className="input font-mono text-sm"
                   />
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-[11px] text-ink-3 mt-1">
                     Sign-in uses your phone number plus a passkey or trusted device. This handle is only a display/profile convenience.
                   </p>
                 </div>
               </div>
               <div>
-                <label htmlFor="set-presence" className="block text-xs font-medium mb-1">Presence Status</label>
+                <label htmlFor="set-presence" className="field-label">Presence Status</label>
                 <select
                   id="set-presence"
                   value={presence}
                   onChange={(e) => setPresence(e.target.value as PresenceStatus)}
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  className="input text-sm"
                 >
                   <option value="available">Available</option>
                   <option value="busy">Busy</option>
@@ -252,26 +252,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </select>
               </div>
               <div>
-                <label htmlFor="set-status" className="block text-xs font-medium mb-1">Status Message</label>
+                <label htmlFor="set-status" className="field-label">Status Message</label>
                 <input
                   id="set-status"
                   value={statusText}
                   onChange={(e) => setStatusText(e.target.value)}
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  className="input text-sm"
                 />
               </div>
               <div>
-                <label htmlFor="set-bio" className="block text-xs font-medium mb-1">Bio</label>
+                <label htmlFor="set-bio" className="field-label">Bio</label>
                 <textarea
                   id="set-bio"
                   rows={3}
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
-                  className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  className="input text-sm"
                 />
               </div>
               <div className="flex flex-wrap gap-3 pt-2">
-                <button type="submit" className="min-h-[42px] px-5 bg-blue-600 text-white text-xs font-semibold rounded-xl">
+                <button type="submit" className="btn btn-primary text-xs">
                   Save Profile
                 </button>
                 <button
@@ -286,26 +286,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     a.click();
                     URL.revokeObjectURL(url);
                   }}
-                  className="min-h-[42px] px-4 border border-slate-200 dark:border-slate-700 text-xs font-medium rounded-xl inline-flex items-center gap-2"
+                  className="btn btn-secondary text-xs"
                 >
                   <Download className="w-4 h-4" /> Export Account Data
                 </button>
                 <button
                   type="button"
                   onClick={onLogout}
-                  className="min-h-[42px] px-4 border border-red-200 dark:border-red-900 text-red-600 text-xs font-medium rounded-xl inline-flex items-center gap-2"
+                  className="btn btn-danger text-xs"
                 >
                   <LogOut className="w-4 h-4" /> Log Out
                 </button>
               </div>
 
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="pt-4 border-t border-line space-y-2">
                 <div className="text-xs font-semibold text-red-600">Account Deletion Request</div>
                 {!confirmDeleteAccount ? (
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteAccount(true)}
-                    className="min-h-[38px] px-4 border border-red-200 dark:border-red-900 text-red-600 text-xs font-semibold rounded-xl"
+                    className="btn btn-danger text-xs"
                   >
                     Schedule Account Deletion (30-Day Grace)
                   </button>
@@ -316,7 +316,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteAccount(false)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700"
+                        className="btn btn-secondary text-xs"
                       >
                         Cancel
                       </button>
@@ -329,7 +329,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           setConfirmDeleteAccount(false);
                           setFeedback(`Account deletion scheduled (${res.graceDays}-day restoration window active).`);
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold"
+                        className="btn btn-danger-solid text-xs"
                       >
                         Confirm Deletion Request
                       </button>
@@ -344,18 +344,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="space-y-4">
               <h1 className="font-display text-2xl font-bold">Privacy Controls</h1>
               {(['last_seen', 'online_status', 'profile_photo', 'bio', 'group_invites', 'phone_visibility', 'discoverable_by_phone'] as const).map((field) => (
-                <div key={field} className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                <div key={field} className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
                   <div>
                     <span className="text-sm font-medium capitalize">{field.replace(/_/g, ' ')}</span>
                     {field === 'discoverable_by_phone' && (
-                      <p className="text-xs text-slate-500">Controls who can find your account by searching your phone number.</p>
+                      <p className="text-xs text-ink-3">Controls who can find your account by searching your phone number.</p>
                     )}
                   </div>
                   <select
                     aria-label={field}
                     value={settings.privacy[field] || 'everyone'}
                     onChange={(e) => patchSettings({ privacy: { [field]: e.target.value as PrivacyScope } })}
-                    className="min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                    className="input w-auto text-xs"
                   >
                     <option value="everyone">Everyone</option>
                     <option value="contacts">Contacts Only</option>
@@ -363,10 +363,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </select>
                 </div>
               ))}
-              <label className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer">
+              <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
                 <div>
                   <span className="text-sm font-medium block">Allow Contact Hash Matching</span>
-                  <span className="text-xs text-slate-500">Let friends who already have your phone number find you via SHA-256 contact discovery.</span>
+                  <span className="text-xs text-ink-3">Let friends who already have your phone number find you via SHA-256 contact discovery.</span>
                 </div>
                 <input
                   type="checkbox"
@@ -374,7 +374,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onChange={(e) => patchSettings({ privacy: { discoverable_by_contacts_match: e.target.checked } })}
                 />
               </label>
-              <label className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer">
+              <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
                 <span className="text-sm font-medium">Send Read Receipts</span>
                 <input
                   type="checkbox"
@@ -382,7 +382,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onChange={(e) => patchSettings({ privacy: { read_receipts: e.target.checked } })}
                 />
               </label>
-              <label className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer">
+              <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
                 <span className="text-sm font-medium">Show Typing Indicators</span>
                 <input
                   type="checkbox"
@@ -405,7 +405,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     { key: 'quiet_hours', label: 'Quiet Hours (Mute Popups)' },
                   ] as const
                 ).map((item) => (
-                  <label key={item.key} className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer">
+                  <label key={item.key} className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
                     <span className="text-sm font-medium">{item.label}</span>
                     <input
                       type="checkbox"
@@ -416,14 +416,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 ))}
               </div>
 
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-3 text-xs">
+              <div className="p-5 rounded-2xl border border-line surface-2 space-y-3 text-xs">
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="font-semibold text-sm flex items-center gap-2">
-                      <Bell className="w-4 h-4 text-blue-600" />
+                      <Bell className="w-4 h-4 accent-text" />
                       Service Worker &amp; Browser Push Alerts
                     </div>
-                    <p className="text-slate-500 mt-0.5 font-mono">
+                    <p className="text-ink-3 mt-0.5 font-mono">
                       Browser Permission: {browserPushPermission} · Registered Push Endpoints: {pushStatus.count}
                     </p>
                   </div>
@@ -456,7 +456,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         setErrorMsg((err as Error).message);
                       }
                     }}
-                    className="min-h-[38px] px-4 bg-blue-600 text-white font-semibold rounded-xl"
+                    className="btn btn-primary text-xs"
                   >
                     Enable Browser Push
                   </button>
@@ -472,7 +472,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       }
                       setFeedback('Test push notification dispatched via WebSocket & stored in Notification Center.');
                     }}
-                    className="min-h-[38px] px-4 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold rounded-xl"
+                    className="btn btn-secondary text-xs"
                   >
                     Send Test Push
                   </button>
@@ -484,7 +484,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         await loadSecurityAndData();
                         setFeedback('Push subscription removed.');
                       }}
-                      className="min-h-[38px] px-3 border border-red-200 dark:border-red-900 text-red-600 rounded-xl"
+                      className="btn btn-danger text-xs"
                     >
                       Unsubscribe
                     </button>
@@ -497,17 +497,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {tab === 'security' && (
             <div className="space-y-6">
               <h1 className="font-display text-2xl font-bold">Security & Two-Factor Authentication</h1>
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
-                <div className="flex items-center justify-between">
+              <div className="p-5 rounded-2xl border border-line surface-2 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm font-semibold flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-blue-600" /> Account Security Posture
+                    <ShieldCheck className="w-4 h-4 accent-text" /> Account Security Posture
                   </span>
                   <span className="font-mono text-sm font-bold tabular-nums">
                     {securityEval.score}/100 ({securityEval.tier})
                   </span>
                 </div>
                 {securityEval.recommendations.length > 0 && (
-                  <ul className="text-xs text-slate-600 dark:text-slate-400 list-disc pl-5 space-y-1">
+                  <ul className="text-xs text-ink-2 list-disc pl-5 space-y-1">
                     {securityEval.recommendations.map((rec) => (
                       <li key={rec}>{rec}</li>
                     ))}
@@ -516,13 +516,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               {/* TOTP 2FA */}
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
+              <div className="card p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="font-semibold text-sm flex items-center gap-2">
-                      <KeyRound className="w-4 h-4 text-blue-600" /> Authenticator App (TOTP 2FA)
+                      <KeyRound className="w-4 h-4 accent-text" /> Authenticator App (TOTP 2FA)
                     </div>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs text-ink-3 mt-0.5">
                       Status: {currentUser.totp_enabled ? 'Enabled' : 'Not configured'}
                     </p>
                   </div>
@@ -537,7 +537,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           setRecoveryCodes(res.recoveryCodes);
                           setFeedback('New single-use recovery codes generated. Previous codes are invalidated.');
                         }}
-                        className="px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg font-medium"
+                        className="btn btn-secondary text-xs"
                       >
                         Regenerate Recovery Codes
                       </button>
@@ -548,7 +548,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           onUserUpdated({ ...currentUser, totp_enabled: false });
                           setFeedback('TOTP 2FA disabled.');
                         }}
-                        className="px-3 py-1.5 text-xs text-red-600 border border-red-200 rounded-lg"
+                        className="btn btn-danger text-xs"
                       >
                         Disable 2FA
                       </button>
@@ -560,7 +560,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         const res = await apiFetch<{ secret: string }>('/api/auth/totp/setup', { method: 'POST' });
                         setTotpSecret(res.secret);
                       }}
-                      className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg font-semibold"
+                      className="btn btn-primary text-xs"
                     >
                       Setup TOTP
                     </button>
@@ -568,16 +568,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
 
                 {totpSecret && !currentUser.totp_enabled && (
-                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+                  <div className="p-4 rounded-xl surface-2 border border-line space-y-3 text-xs">
                     <div>
                       Secret Key: <strong className="font-mono select-all">{totpSecret}</strong>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <input
                         value={totpCode}
                         onChange={(e) => setTotpCode(e.target.value)}
                         placeholder="Enter 6-digit authenticator code"
-                        className="flex-1 min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                        className="input min-w-0 flex-1 font-mono"
                       />
                       <button
                         type="button"
@@ -591,7 +591,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           setTotpSecret(null);
                           setFeedback('TOTP 2FA enabled. Save your recovery codes.');
                         }}
-                        className="px-4 bg-blue-600 text-white rounded-lg font-semibold"
+                        className="btn btn-primary text-xs"
                       >
                         Verify
                       </button>
@@ -600,22 +600,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 )}
 
                 {recoveryCodes.length > 0 && (
-                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-xs space-y-1">
+                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs space-y-1">
                     <div className="font-semibold">One-Time Recovery Codes:</div>
-                    <div className="font-mono">{recoveryCodes.join('  ·  ')}</div>
+                    <div className="font-mono break-all">{recoveryCodes.join('  ·  ')}</div>
                   </div>
                 )}
               </div>
 
               {/* WebAuthn Biometric / Fingerprint Passkey */}
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-                <div className="flex items-center justify-between gap-3">
+              <div className="card p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="font-semibold text-sm flex items-center gap-2">
-                      <Fingerprint className="w-4 h-4 text-blue-600" />
+                      <Fingerprint className="w-4 h-4 accent-text" />
                       Biometric / Fingerprint Passkey (WebAuthn FIDO2)
                     </div>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs text-ink-3 mt-0.5">
                       Use Touch ID, Windows Hello, or Android Fingerprint to unlock App Lock ({passkeys.length} enrolled).
                     </p>
                   </div>
@@ -625,7 +625,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={passkeyLabel}
                     onChange={(e) => setPasskeyLabel(e.target.value)}
                     placeholder="Device label (e.g. Pixel Fingerprint)"
-                    className="flex-1 min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                    className="input min-w-0 flex-1 text-xs"
                   />
                   <button
                     type="button"
@@ -670,18 +670,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         setErrorMsg((err as Error).message);
                       }
                     }}
-                    className="min-h-[40px] px-4 bg-slate-900 dark:bg-blue-600 text-white text-xs font-semibold rounded-xl whitespace-nowrap"
+                    className="btn btn-primary text-xs whitespace-nowrap"
                   >
                     Enroll Fingerprint / Passkey
                   </button>
                 </div>
                 {passkeys.length > 0 && (
-                  <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl">
+                  <div className="divide-y divide-line border border-line rounded-xl">
                     {passkeys.map((pk) => (
                       <div key={pk.id} className="p-3 flex items-center justify-between gap-2 text-xs">
                         <div>
                           <div className="font-semibold">{pk.device_label}</div>
-                          <div className="font-mono text-slate-500">
+                          <div className="font-mono text-ink-3">
                             Added {new Date(pk.created_at).toLocaleDateString()}
                             {pk.last_used_at ? ` · Last used ${new Date(pk.last_used_at).toLocaleDateString()}` : ''}
                           </div>
@@ -693,7 +693,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             await loadSecurityAndData();
                             setFeedback('Biometric passkey removed.');
                           }}
-                          className="px-2.5 py-1 border border-red-200 dark:border-red-900 text-red-600 rounded-lg"
+                          className="btn btn-danger text-xs"
                         >
                           Remove
                         </button>
@@ -704,14 +704,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               {/* App Lock PIN or Pattern (optional, default OFF) */}
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="card p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="font-semibold text-sm">
                     App Lock ({currentUser.app_lock_enabled || currentUser.pin_enabled ? 'Enabled' : 'Off'})
                   </div>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">Optional · default off</span>
+                  <span className="text-[11px] text-ink-3">Optional · default off</span>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-ink-3">
                   App Lock gates the local interface. It does not replace your passkey or trusted-device sign-in. Choose a 4–6 digit PIN or a
                   4–9 dot pattern; only a salted scrypt hash is stored.
                 </p>
@@ -719,7 +719,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <select
                     value={appLockMode}
                     onChange={(e) => setAppLockMode(e.target.value as 'pin' | 'pattern')}
-                    className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                    className="input w-auto text-xs"
                   >
                     <option value="pin">PIN</option>
                     <option value="pattern">Pattern</option>
