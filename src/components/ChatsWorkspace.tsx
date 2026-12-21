@@ -41,6 +41,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { useT } from '../i18n';
 import { decryptE2eeMessage, isSuspiciousUrl, parseMessageFormatting } from '../lib/crypto';
 import {
   E2EE_ALGORITHM,
@@ -179,6 +180,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   focusMessageId = null,
   focusNonce = 0,
 }) => {
+  const t = useT();
   const [filter, setFilter] = useState<'all' | 'unread' | 'groups' | 'today' | 'muted' | 'archived'>('all');
   const [showNewChat, setShowNewChat] = useState(false);
   const [newChatSearch, setNewChatSearch] = useState('');
