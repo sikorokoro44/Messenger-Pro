@@ -195,7 +195,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
           }
           setMediaNotice(null);
         } catch {
-          setMediaNotice('Camera/microphone hardware unavailable; WebRTC data/signaling active.');
+          setMediaNotice(t('Camera/microphone hardware unavailable; WebRTC data/signaling active.'));
           if (pc.createDataChannel) pc.createDataChannel('messenger-call-control');
         }
       } else if (pc.createDataChannel) {
@@ -359,7 +359,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
       if (sender) await sender.replaceTrack(newTrack);
       if (localVideoRef.current) localVideoRef.current.srcObject = streamRef.current;
     } catch {
-      setMediaNotice('Only one camera available on this device.');
+      setMediaNotice(t('Only one camera available on this device.'));
     }
   };
 
@@ -372,10 +372,10 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
       } else if (document.pictureInPictureEnabled && el.requestPictureInPicture) {
         await el.requestPictureInPicture();
       } else {
-        setMediaNotice('Picture-in-Picture is unavailable until a video stream is active.');
+        setMediaNotice(t('Picture-in-Picture is unavailable until a video stream is active.'));
       }
     } catch {
-      setMediaNotice('Picture-in-Picture requires an active video frame.');
+      setMediaNotice(t('Picture-in-Picture requires an active video frame.'));
     }
   };
 
@@ -389,7 +389,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
         if (sender && screenTrack) await sender.replaceTrack(screenTrack);
         setScreenSharing(true);
       } catch {
-        setMediaNotice('Screen sharing cancelled or unavailable.');
+        setMediaNotice(t('Screen sharing cancelled or unavailable.'));
       }
     } else {
       setScreenSharing(false);
@@ -422,11 +422,11 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-display text-2xl font-bold">{t("Voice & Video Calls")}</h1>
               <span className="text-xs font-mono px-2.5 py-1 rounded-lg border border-line surface-2 text-ink-2">
-                {iceMode === 'stun+turn' ? 'STUN + TURN Relay' : 'STUN Direct (TURN Optional)'}
+                {iceMode === 'stun+turn' ? t('STUN + TURN Relay') : t('STUN Direct (TURN Optional)')}
               </span>
             </div>
             <p className="text-sm text-ink-3 mt-1">
-              WebRTC DTLS-SRTP calling over WebSockets, live quality telemetry, screen sharing, and joinable call rooms.
+              {t('WebRTC DTLS-SRTP calling over WebSockets, live quality telemetry, screen sharing, and joinable call rooms.')}
             </p>
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
@@ -494,14 +494,14 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                   className={`btn text-xs ${handRaised ? 'bg-amber-500 text-slate-950 border-amber-500' : 'border border-white/10 bg-white/10 hover:bg-white/15 text-white'}`}
                 >
                   <Hand className="w-3.5 h-3.5" />
-                  <span>{handRaised ? 'Lower Hand' : 'Raise Hand'}</span>
+                  <span>{handRaised ? t('Lower Hand') : t('Raise Hand')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onLeaveRoom(activeRoomId)}
                   className="btn btn-danger-solid text-xs"
                 >
-                  Leave Room
+                  {t('Leave Room')}
                 </button>
               </div>
             </div>
@@ -511,7 +511,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                   <span className="font-semibold truncate">{p.displayName}</span>
                   {p.handRaised ? (
                     <span className="text-amber-400 font-mono inline-flex items-center gap-1">
-                      <Hand className="w-3.5 h-3.5" /> Hand Up
+                      <Hand className="w-3.5 h-3.5" /> {t('Hand Up')}
                     </span>
                   ) : (
                     <span className="text-emerald-400 font-mono">{t("Connected")}</span>
@@ -529,7 +529,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
               <div>
                 <div className="text-xs font-mono text-emerald-400 flex items-center gap-2">
                   <span>
-                    DTLS-SRTP Encrypted · ICE: {iceState} · {iceMode === 'stun+turn' ? 'TURN Relay Ready' : 'STUN'}
+                    {t('DTLS-SRTP Encrypted')} · ICE: {iceState} · {iceMode === 'stun+turn' ? t('TURN Relay Ready') : t('STUN')}
                   </span>
                   <span>·</span>
                   <span>
@@ -537,7 +537,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                   </span>
                 </div>
                 <h2 className="font-display text-xl font-bold mt-1">
-                  {activeCall.peerName} {onHold ? '(On Hold)' : peerOnHold ? '(Peer Placed Hold)' : ''}
+                  {activeCall.peerName} {onHold ? t('(On Hold)') : peerOnHold ? t('(Peer Placed Hold)') : ''}
                 </h2>
               </div>
               <div className="flex items-center gap-3 text-xs font-mono">
@@ -556,7 +556,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                 <div className="relative aspect-video w-full rounded-xl bg-slate-900 border border-white/10 overflow-hidden flex items-center justify-center">
                   <video ref={localVideoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${cameraOff ? 'hidden' : ''}`} />
                   {(cameraOff || mediaNotice) && (
-                    <div className="text-center p-4 text-xs text-ink-3">{mediaNotice || 'Local camera muted'}</div>
+                    <div className="text-center p-4 text-xs text-ink-3">{mediaNotice || t('Local camera muted')}</div>
                   )}
                   <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/60 text-[10px] font-mono">{t("You")}</span>
                 </div>
@@ -607,7 +607,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                     className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-semibold inline-flex items-center gap-2"
                   >
                     {cameraOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
-                    <span>{cameraOff ? 'Camera On' : 'Camera Off'}</span>
+                    <span>{cameraOff ? t('Camera On') : t('Camera Off')}</span>
                   </button>
                   <button
                     type="button"
@@ -633,7 +633,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                 className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-semibold inline-flex items-center gap-2"
               >
                 <MonitorUp className="w-4 h-4" />
-                <span>{screenSharing ? 'Stop Share' : 'Share Screen'}</span>
+                <span>{screenSharing ? t('Stop Share') : t('Share Screen')}</span>
               </button>
               <button
                 type="button"
