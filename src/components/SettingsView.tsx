@@ -23,6 +23,13 @@ import { apiFetch } from '../lib/api';
 import { calculateSecurityScore } from '../lib/crypto';
 import { createBrowserPasskey, isWebAuthnSupported } from '../lib/webauthnClient';
 import { copyToClipboard, prepareProfilePhoto } from '../lib/profilePhoto';
+import {
+  detectConnectionType,
+  formatSavedData,
+  isWifiConnection,
+  readSessionSavedBytes,
+  shouldSuggestDataSaver,
+} from '../lib/dataSaver';
 import { PatternPad } from './PatternPad';
 import type { BackupRecord, DeviceApprovalRequest, PresenceStatus, PrivacyScope, SessionInfo, UserProfile, UserSettings } from '../lib/types';
 
@@ -80,6 +87,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [dataSaverEnabled, setDataSaverEnabled] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(`mp_data_saver_${currentUser.id}`) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [sessionSavedBytes, setSessionSavedBytes] = useState<number>(() =>
+    readSessionSavedBytes(`mp_data_saved_${currentUser.id}`),
+  );
+  const connectionType = detectConnectionType();
+
+  useEffect(() => {
+    const refreshSaved = () => setSessionSavedBytes(readSessionSavedBytes(`mp_data_saved_${currentUser.id}`));
+    refreshSaved();
+    window.addEventListener('focus', refreshSaved);
+    return () => window.removeEventListener('focus', refreshSaved);
+  }, [currentUser.id]);
 
   const loadSecurityAndData = async () => {
     const [sesRes, aprvRes, bkpRes, stRes, waRes, pshRes] = await Promise.all([
@@ -1118,6 +1143,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onChange={(e) => patchSettings({ low_data_mode: e.target.checked })}
                 />
               </label>
+              <div className="p-4 rounded-xl border border-line space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-medium">Data Saver Mode</div>
+                    <div className="text-xs text-ink-3">
+                      {shouldSuggestDataSaver(connectionType)
+                        ? 'Suggested on mobile data. Off by default on Wi-Fi.'
+                        : 'Off by default on Wi-Fi.'}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={dataSaverEnabled}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setDataSaverEnabled(next);
+                      try {
+                        window.localStorage.setItem(`mp_data_saver_${currentUser.id}`, next ? '1' : '0');
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    aria-label="Data saver mode"
+                  />
+                </div>
+                <div className="text-xs text-ink-3">
+                  Saved this session: {formatSavedData(sessionSavedBytes)}
+                </div>
+                <div className="text-xs text-ink-3">
+                  Connection: {isWifiConnection(connectionType) ? 'Wi-Fi' : 'Mobile/unknown'}
+                </div>
+              </div>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-line">
                 <span className="text-sm font-medium">Automatic Media Download</span>
                 <select
