@@ -62,6 +62,9 @@ import {
   type E2eeStorage,
 } from './e2ee';
 import { isEncryptedMessageBody, safeMessagePreview, validateE2eeKeyPublishInput } from '../../server/e2ee';
+import { en } from '../i18n/en';
+import { siswati } from '../i18n/siswati';
+import { t } from '../i18n/core';
 import dgram from 'node:dgram';
 import http from 'node:http';
 import {
@@ -2165,4 +2168,26 @@ test('offline queue helpers enqueue, remove, and parse safely', () => {
   const serialized = serializeOfflineQueue(queue);
   assert.deepEqual(parseOfflineQueue(serialized), queue);
   assert.deepEqual(parseOfflineQueue('{bad json'), []);
+});
+
+test('i18n: every English key exists in siSwati dictionary', () => {
+  for (const key of Object.keys(en)) {
+    assert.ok(Object.prototype.hasOwnProperty.call(siswati, key), `missing siSwati key: ${key}`);
+    assert.notEqual(siswati[key], '', `empty siSwati value: ${key}`);
+  }
+});
+
+test('i18n: fallback to English for missing key', () => {
+  const missingKey = '__test_missing_key__';
+  assert.equal(t(missingKey, 'ss'), missingKey);
+  // A real English key present in both returns siSwati when available.
+  assert.equal(t('common.save', 'ss'), siswati['common.save']);
+  // Fallback: temporarily remove a key from siSwati and confirm English value is returned.
+  const saved = siswati['common.cancel'];
+  delete (siswati as Record<string, string>)['common.cancel'];
+  try {
+    assert.equal(t('common.cancel', 'ss'), en['common.cancel']);
+  } finally {
+    (siswati as Record<string, string>)['common.cancel'] = saved;
+  }
 });
