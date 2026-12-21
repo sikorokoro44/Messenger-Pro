@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Bot,
@@ -18,18 +18,21 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch, createWebSocketClient, setAccessToken, tryRefreshSession } from './lib/api';
+import { conversationCacheKey, readCachedJson, writeCachedJson } from './lib/offlineCache';
 import { isWebAuthnSupported, signBrowserPasskeyAssertion } from './lib/webauthnClient';
 import { AuthFlow } from './components/AuthFlow';
 import { PatternPad } from './components/PatternPad';
 import { ChatsWorkspace } from './components/ChatsWorkspace';
-import { ContactsView } from './components/ContactsView';
-import { CallsWorkspace, type ActiveCallState } from './components/CallsWorkspace';
-import { CommunitiesView } from './components/CommunitiesView';
-import { SocialAndStatusView } from './components/SocialAndStatusView';
-import { ProductivityView } from './components/ProductivityView';
-import { AiAssistantView } from './components/AiAssistantView';
-import { SettingsView } from './components/SettingsView';
-import { AdminDashboard } from './components/AdminDashboard';
+import type { ActiveCallState } from './components/CallsWorkspace';
+const ContactsView = lazy(() => import('./components/ContactsView').then((m) => ({ default: m.ContactsView })));
+const CommunitiesView = lazy(() => import('./components/CommunitiesView').then((m) => ({ default: m.CommunitiesView })));
+const SocialAndStatusView = lazy(() => import('./components/SocialAndStatusView').then((m) => ({ default: m.SocialAndStatusView })));
+const ProductivityView = lazy(() => import('./components/ProductivityView').then((m) => ({ default: m.ProductivityView })));
+const AiAssistantView = lazy(() => import('./components/AiAssistantView').then((m) => ({ default: m.AiAssistantView })));
+const SettingsView = lazy(() => import('./components/SettingsView').then((m) => ({ default: m.SettingsView })));
+const AdminDashboard = lazy(() => import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
+const CallsWorkspace = lazy(() => import('./components/CallsWorkspace').then((m) => ({ default: m.CallsWorkspace })));
+void CallsWorkspace;
 import type {
   CallSignalPayload,
   ContactRecord,
@@ -109,6 +112,7 @@ export default function App() {
         apiFetch<{ announcements: PlatformAnnouncement[] }>('/api/announcements'),
       ]);
       setConversations(convRes.conversations);
+      if (currentUser?.id) writeCachedJson(conversationCacheKey(currentUser.id), convRes.conversations);
       setContacts(cntRes.contacts);
       setNotifications(ntfRes.notifications);
       setAnnouncements(annRes.announcements || []);
@@ -135,6 +139,13 @@ export default function App() {
     };
     boot();
   }, []);
+
+  // Restore cached chat list immediately, then refreshData replaces it.
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    const cached = readCachedJson<ConversationSummary[]>(conversationCacheKey(currentUser.id));
+    if (cached && cached.length > 0) setConversations(cached);
+  }, [currentUser?.id]);
 
   // Register PWA Service Worker
   useEffect(() => {
@@ -655,7 +666,7 @@ export default function App() {
                 <Icon className="w-[18px] h-[18px]" />
                 <span className="truncate max-w-full px-1">{item.label}</span>
                 {item.badge && item.badge > 0 ? (
-                  <span className="absolute top-1 right-1.5 min-w-[16px] h-[16px] px-0.5 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                  <span className="absolute top-1 right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
                     {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 ) : null}
@@ -665,6 +676,7 @@ export default function App() {
         </nav>
 
         <main id="main-workspace" className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+          <Suspense fallback={<div className="flex-1 grid place-items-center text-sm text-muted">Loading section…</div>}>
           {activeNav === 'chats' && (
             <ChatsWorkspace
               currentUser={currentUser}
@@ -744,6 +756,7 @@ export default function App() {
             />
           )}
           {activeNav === 'admin' && <AdminDashboard currentUser={currentUser} />}
+          </Suspense>
         </main>
       </div>
 
