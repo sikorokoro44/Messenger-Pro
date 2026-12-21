@@ -526,11 +526,11 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
                           <span className="font-semibold text-[15px] truncate">{c.local_alias || c.display_name}</span>
-                          {c.verified && <CheckCircle2 className="w-4 h-4 accent-text shrink-0" aria-label="Verified" />}
-                          {c.is_favorite && <Star className="w-3.5 h-3.5 text-amber-500 shrink-0 fill-amber-500" aria-label="Favorite" />}
+                          {c.verified && <CheckCircle2 className="w-4 h-4 accent-text shrink-0" aria-label={t("Verified")} />}
+                          {c.is_favorite && <Star className="w-3.5 h-3.5 text-amber-500 shrink-0 fill-amber-500" aria-label={t("Favorite")} />}
                         </span>
                         <span className="block text-xs text-ink-3 truncate mt-0.5">
-                          {online ? 'Online' : contactLastSeenLabel(c.last_seen_at)} · {formatPhoneDisplay(c.phone_e164)}
+                          {online ? t("Online") : contactLastSeenLabel(c.last_seen_at, lang)} · {formatPhoneDisplay(c.phone_e164)}
                         </span>
                       </span>
                     </button>
@@ -539,7 +539,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onStartCall(c.contact_user_id, c.display_name, 'voice')}
-                        aria-label={`Call ${c.display_name}`}
+                        aria-label={t('Call {name}', { name: c.display_name })}
                         className="icon-btn"
                       >
                         <Phone className="w-[18px] h-[18px]" />
@@ -547,7 +547,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenDirectChat(c.contact_user_id)}
-                        aria-label={`Message ${c.display_name}`}
+                        aria-label={t('Message {name}', { name: c.display_name })}
                         className="icon-btn accent-text bg-[color-mix(in_srgb,var(--accent-color)_11%,transparent)]"
                       >
                         <MessageSquare className="w-[18px] h-[18px]" />
@@ -566,7 +566,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
         <>
           <button
             type="button"
-            aria-label="Close contact profile"
+            aria-label={t("Close contact profile")}
             onClick={() => setSelectedContact(null)}
             className="sm:hidden fixed inset-0 z-40 bg-black/40"
           />
@@ -575,7 +575,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               <button type="button" onClick={() => setSelectedContact(null)} className="btn btn-ghost -ml-2">
                 <X className="w-4 h-4" /> Back
               </button>
-              <span className="text-xs font-semibold text-ink-3">Contact</span>
+              <span className="text-xs font-semibold text-ink-3">{t("Contact")}</span>
             </div>
 
             <div className="flex flex-col items-center text-center space-y-2 pt-2">
@@ -592,8 +592,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               </div>
               <div className="text-xs text-ink-3">
                 {selectedContact.presence_status !== 'offline' && selectedContact.presence_status !== 'invisible'
-                  ? 'Online'
-                  : contactLastSeenLabel(selectedContact.last_seen_at)}
+                  ? t("Online")
+                  : contactLastSeenLabel(selectedContact.last_seen_at, lang)}
               </div>
               {(selectedContact.bio || selectedContact.status_text) && (
                 <p className="text-sm text-ink-2">{selectedContact.bio || selectedContact.status_text}</p>
@@ -627,7 +627,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             <div className="p-3.5 rounded-2xl surface-2 space-y-1.5">
               <div className="flex items-center gap-1.5 text-xs font-semibold">
                 <QrCode className="w-3.5 h-3.5 accent-text" />
-                <span>Safety number</span>
+                <span>{t("Safety number")}</span>
               </div>
               <p className="font-mono text-[11px] leading-relaxed tabular-nums text-ink-2 break-all">
                 {computeSafetyNumber(currentUser.public_key, selectedContact.public_key)}
@@ -636,25 +636,25 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
             <div className="space-y-3">
               <div>
-                <label htmlFor="contact-alias" className="field-label">Local alias</label>
+                <label htmlFor="contact-alias" className="field-label">{t("Local alias")}</label>
                 <input
                   id="contact-alias"
                   value={selectedContact.local_alias || ''}
                   onChange={(e) => setSelectedContact({ ...selectedContact, local_alias: e.target.value })}
                   onBlur={() => updateContact(selectedContact.contact_user_id, { local_alias: selectedContact.local_alias })}
-                  placeholder="Other name for this contact"
+                  placeholder={t("Other name for this contact")}
                   className="input min-h-[42px] text-sm"
                 />
               </div>
               <div>
-                <label htmlFor="contact-notes" className="field-label">Private notes</label>
+                <label htmlFor="contact-notes" className="field-label">{t("Private notes")}</label>
                 <textarea
                   id="contact-notes"
                   rows={3}
                   value={selectedContact.notes}
                   onChange={(e) => setSelectedContact({ ...selectedContact, notes: e.target.value })}
                   onBlur={() => updateContact(selectedContact.contact_user_id, { notes: selectedContact.notes })}
-                  placeholder="Only you can see these notes"
+                  placeholder={t("Only you can see these notes")}
                   className="input text-sm"
                 />
               </div>
@@ -694,7 +694,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 }}
                 className="w-full min-h-[46px] px-4 rounded-2xl text-sm flex items-center justify-between text-ink-2 hover:bg-[var(--surface-2)] transition-colors"
               >
-                <span>Remove contact</span>
+                <span>{t("Remove contact")}</span>
                 <Trash2 className="w-4 h-4" />
               </button>
             </div>
@@ -704,7 +704,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
       {/* Contact Discovery Permission Modal */}
       {showPermissionModal && (
-        <div role="dialog" aria-modal="true" aria-label="Contact access permission" className="sheet-overlay" onClick={() => setShowPermissionModal(false)}>
+        <div role="dialog" aria-modal="true" aria-label={t("Contact access permission")} className="sheet-overlay" onClick={() => setShowPermissionModal(false)}>
           <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
             <div className="flex items-center justify-between">
@@ -712,7 +712,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 <Lock className="w-4 h-4 accent-text" />
                 Contact access permission
               </h2>
-              <button type="button" onClick={() => setShowPermissionModal(false)} aria-label="Close permission prompt" className="icon-btn">
+              <button type="button" onClick={() => setShowPermissionModal(false)} aria-label={t("Close permission prompt")} className="icon-btn">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -721,9 +721,9 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 Messenger Pro requests your permission before reading phone numbers from your device contacts or local contact files.
               </p>
               <ul className="list-disc pl-4 space-y-1">
-                <li>Your raw phone numbers are hashed locally with SHA-256 before leaving your device.</li>
-                <li>Your entire address book is never uploaded, shared, or stored on Messenger Pro servers.</li>
-                <li>Only users who enabled contact discoverability in Privacy Controls are shown.</li>
+                <li>{t("Your raw phone numbers are hashed locally with SHA-256 before leaving your device.")}</li>
+                <li>{t("Your entire address book is never uploaded, shared, or stored on Messenger Pro servers.")}</li>
+                <li>{t("Only users who enabled contact discoverability in Privacy Controls are shown.")}</li>
               </ul>
             </div>
             <div className="flex items-center justify-end gap-2 pt-2">
