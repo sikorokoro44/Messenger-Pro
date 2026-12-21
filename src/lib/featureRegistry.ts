@@ -338,6 +338,7 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
       'Language selection', 'Localization', 'Right-to-left layout', 'Accessibility settings', 'Screen reader support',
       'TalkBack support', 'High contrast', 'Reduced motion', 'Keyboard navigation', 'Accessible touch targets',
       'Data usage settings', 'Low-data mode', 'Automatic media download', 'Wi-Fi-only downloads', 'Mobile-data download controls',
+      'Storage management', 'Cache clearing', 'Cache size display', 'Background data settings', 'Battery optimization guidance',
       'AI chat assistant', 'AI message drafting', 'AI message rewriting', 'AI grammar correction', 'AI translation',
       'AI conversation summaries', 'AI voice transcription', 'AI text summarization', 'AI smart replies', 'AI search assistance',
       'AI image understanding', 'AI attachment summarization', 'AI task extraction', 'AI reminder suggestions', 'AI moderation assistance',
