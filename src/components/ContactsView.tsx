@@ -313,7 +313,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                     }}
                     className="min-h-[40px] px-4 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl whitespace-nowrap"
                   >
-                    {matchingBusy ? 'Hashing & Matching...' : 'Match Numbers Privately'}
+                    {matchingBusy ? t('Hashing & Matching...') : t('Match Numbers Privately')}
                   </button>
                 </div>
               </div>
@@ -499,10 +499,10 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 </h3>
                 <p className="text-sm text-ink-3 mt-1 max-w-[250px] mx-auto">
                   {search.trim()
-                    ? 'Try another name or phone number.'
+                    ? t('Try another name or phone number.')
                     : filter !== 'all'
-                      ? 'Pick another filter above.'
-                      : 'Add someone by phone number above. Then send them a message.'}
+                      ? t('Pick another filter above.')
+                      : t('Add someone by phone number above. Then send them a message.')}
                 </p>
               </div>
             ) : (
@@ -666,7 +666,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 onClick={() => updateContact(selectedContact.contact_user_id, { is_favorite: !selectedContact.is_favorite })}
                 className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
-                <span>{selectedContact.is_favorite ? 'Remove from favorites' : 'Add to favorites'}</span>
+                <span>{selectedContact.is_favorite ? t('Remove from favorites') : t('Add to favorites')}</span>
                 <Star className={`w-4 h-4 ${selectedContact.is_favorite ? 'text-amber-500 fill-amber-500' : 'text-ink-3'}`} />
               </button>
               <button
@@ -674,7 +674,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 onClick={() => updateContact(selectedContact.contact_user_id, { is_pinned: !selectedContact.is_pinned })}
                 className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
-                <span>{selectedContact.is_pinned ? 'Unpin contact' : 'Pin contact'}</span>
+                <span>{selectedContact.is_pinned ? t('Unpin contact') : t('Pin contact')}</span>
                 <Pin className="w-4 h-4 accent-text" />
               </button>
               <button
@@ -682,7 +682,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 onClick={() => updateContact(selectedContact.contact_user_id, { is_blocked: !selectedContact.is_blocked })}
                 className="w-full min-h-[46px] px-4 rounded-2xl text-sm flex items-center justify-between text-red-600 dark:text-red-400 bg-red-500/10 hover:bg-red-500/15 transition-colors"
               >
-                <span>{selectedContact.is_blocked ? 'Unblock contact' : 'Block contact'}</span>
+                <span>{selectedContact.is_blocked ? t('Unblock contact') : t('Block contact')}</span>
                 <Ban className="w-4 h-4" />
               </button>
               <button

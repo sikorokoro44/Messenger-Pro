@@ -53,6 +53,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onLogout,
   onLogoutAll,
 }) => {
+  const t = useT();
   const [tab, setTab] = useState<SettingsTab>('account');
   const [displayName, setDisplayName] = useState(currentUser.display_name);
   const [usernameInput, setUsernameInput] = useState(currentUser.username || '');
@@ -73,7 +74,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [appLockSecret, setAppLockSecret] = useState('');
   const [appLockCurrentSecret, setAppLockCurrentSecret] = useState('');
   const [passkeys, setPasskeys] = useState<Array<{ id: string; credential_id: string; device_label: string; created_at: string; last_used_at: string | null }>>([]);
-  const [passkeyLabel, setPasskeyLabel] = useState('Device Fingerprint / Passkey');
+  const [passkeyLabel, setPasskeyLabel] = useState(t('Device Fingerprint / Passkey'));
   const [pushStatus, setPushStatus] = useState<{ subscribed: boolean; count: number }>({ subscribed: false, count: 0 });
   const [browserPushPermission, setBrowserPushPermission] = useState<string>(
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
@@ -99,7 +100,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     readSessionSavedBytes(`mp_data_saved_${currentUser.id}`),
   );
   const connectionType = detectConnectionType();
-  const t = useT();
   const lang = useLanguage().lang;
 
   useEffect(() => {
@@ -192,7 +192,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const copyOwnPhone = async () => {
     setErrorMsg(null);
     const ok = await copyToClipboard(currentUser.phone_e164);
-    setFeedback(ok ? 'Phone number copied.' : 'Could not copy the phone number. Select it and copy it manually.');
+    setFeedback(ok ? t('Phone number copied.') : t('Could not copy the phone number. Select it and copy it manually.'));
   };
 
   const patchSettings = async (patch: Record<string, unknown>) => {
@@ -320,7 +320,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       htmlFor="profile-photo-input"
                       className={`btn btn-secondary text-xs cursor-pointer ${avatarBusy ? 'opacity-60 pointer-events-none' : ''}`}
                     >
-                      {avatarBusy ? t("Preparing\u2026") : 'Choose photo'}
+                      {avatarBusy ? t("Preparing\u2026") : t('Choose photo')}
                     </label>
                     <input
                       id="profile-photo-input"
@@ -677,7 +677,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <KeyRound className="w-4 h-4 accent-text" /> Authenticator App (TOTP 2FA)
                     </div>
                     <p className="text-xs text-ink-3 mt-0.5">
-                      Status: {currentUser.totp_enabled ? t("Enabled") : 'Not configured'}
+                      Status: {currentUser.totp_enabled ? t("Enabled") : t('Not configured')}
                     </p>
                   </div>
                   {currentUser.totp_enabled ? (
@@ -815,7 +815,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             credentialId: created.credentialId,
                             attestationObjectB64u: created.attestationObjectB64u,
                             clientDataJsonB64u: created.clientDataJsonB64u,
-                            deviceLabel: passkeyLabel.trim() || 'Biometric Passkey',
+                            deviceLabel: passkeyLabel.trim() || t('Biometric Passkey'),
                           }),
                         });
                         await loadSecurityAndData();
@@ -899,7 +899,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="input font-mono text-sm"
                   />
                 ) : (
-                  <PatternPad value={appLockSecret} onChange={setAppLockSecret} label="New pattern (tap 4–9 unique dots)" />
+                  <PatternPad value={appLockSecret} onChange={setAppLockSecret} label={t("New pattern (tap 4–9 unique dots)")} />
                 )}
                 <div className="flex gap-2">
                   <button
@@ -935,7 +935,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }}
                     className="btn btn-primary text-xs"
                   >
-                    {currentUser.app_lock_enabled || currentUser.pin_enabled ? 'Update App Lock' : 'Enable App Lock'}
+                    {currentUser.app_lock_enabled || currentUser.pin_enabled ? t('Update App Lock') : t('Enable App Lock')}
                   </button>
                   {(currentUser.app_lock_enabled || currentUser.pin_enabled) && (
                     <button
@@ -1041,7 +1041,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div key={s.id} className="p-4 flex items-start justify-between gap-3">
                     <div>
                       <div className="text-sm font-semibold">
-                        {s.device_name} {s.is_current && '(Current Device)'}
+                        {s.device_name} {s.is_current && t('(Current Device)')}
                       </div>
                       <div className="text-xs font-mono text-ink-3 break-words">
                         {s.device_os} · {s.ip_addr} · Created {formatDateTime(new Date(s.created_at), lang)}
