@@ -1731,8 +1731,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 <EyeOff className="w-4 h-4 shrink-0" />
                                 <span>
                                   {m.view_once_opened_at
-                                    ? 'View-Once Media Opened'
-                                    : `View-Once Media Sent (${m.attachment?.filename || 'media'})`}
+                                    ? t('View-Once Media Opened')
+                                    : t('View-Once Media Sent ({name})', { name: m.attachment?.filename || 'media' })}
                                 </span>
                               </div>
                             ) : m.attachment ? (
@@ -2646,7 +2646,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                       onClick={() => void addGroupMembers()}
                       className="btn btn-primary w-full min-h-[42px]"
                     >
-                      {addingMembers ? 'Adding...' : `Add ${selectedNewMembers.length || ''} Member${selectedNewMembers.length === 1 ? '' : 's'}`}
+                      {addingMembers ? t('Adding...') : t('Add {count} Member(s)', { count: selectedNewMembers.length || '' })}
                     </button>
                   </div>
                 )}

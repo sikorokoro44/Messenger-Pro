@@ -21,7 +21,7 @@ import { apiFetch, createWebSocketClient, setAccessToken, tryRefreshSession } fr
 import { conversationCacheKey, readCachedJson, writeCachedJson } from './lib/offlineCache';
 import { isWebAuthnSupported, signBrowserPasskeyAssertion } from './lib/webauthnClient';
 import { AuthFlow } from './components/AuthFlow';
-import { LanguageProvider, getDeviceLanguage, normalizeLang, setDeviceLanguage, useT } from './i18n';
+import { LanguageProvider, getDeviceLanguage, normalizeLang, setDeviceLanguage, t as coreT } from './i18n';
 import { PatternPad } from './components/PatternPad';
 import { ChatsWorkspace } from './components/ChatsWorkspace';
 import type { ActiveCallState } from './components/CallsWorkspace';
@@ -56,11 +56,12 @@ type NavDestination =
   | 'admin';
 
 export default function App() {
-  const t = useT();
   const [booting, setBooting] = useState(true);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [deviceLang, setDeviceLang] = useState(getDeviceLanguage());
+  const appLanguage = normalizeLang(currentUser && settings ? settings.language : deviceLang);
+  const t = (key: string) => coreT(key, appLanguage);
   const [activeNav, setActiveNav] = useState<NavDestination>('chats');
 
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -413,7 +414,7 @@ export default function App() {
                 value={unlockPin}
                 onChange={(e) => setUnlockPin(e.target.value.replace(/\D/g, ''))}
                 placeholder="••••••"
-                aria-label="App Lock PIN"
+                aria-label={t('App Lock PIN')}
                 className="input text-center font-mono text-xl tracking-[0.4em] min-h-[52px]"
                 required
               />
@@ -461,15 +462,15 @@ export default function App() {
   const unreadMsgs = conversations.reduce((s, c) => s + c.unread_count, 0);
 
   const navItems: Array<{ id: NavDestination; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }> = [
-    { id: 'chats', label: 'Chats', icon: MessageSquare, badge: unreadMsgs },
-    { id: 'contacts', label: 'Contacts', icon: Users },
-    { id: 'calls', label: 'Calls', icon: Phone },
-    { id: 'communities', label: 'Guilds', icon: Hash },
-    { id: 'social', label: 'Social', icon: Globe },
-    { id: 'productivity', label: 'Tasks', icon: CheckSquare },
-    { id: 'ai', label: 'AI', icon: Bot },
-    { id: 'settings', label: 'Settings', icon: Settings },
-    { id: 'admin', label: 'Registry', icon: ShieldAlert },
+    { id: 'chats', label: t('Chats'), icon: MessageSquare, badge: unreadMsgs },
+    { id: 'contacts', label: t('Contacts'), icon: Users },
+    { id: 'calls', label: t('Calls'), icon: Phone },
+    { id: 'communities', label: t('Guilds'), icon: Hash },
+    { id: 'social', label: t('Social'), icon: Globe },
+    { id: 'productivity', label: t('Tasks'), icon: CheckSquare },
+    { id: 'ai', label: t('AI'), icon: Bot },
+    { id: 'settings', label: t('Settings'), icon: Settings },
+    { id: 'admin', label: t('Registry'), icon: ShieldAlert },
   ];
 
   const openConversation = (id: string | null) => {
@@ -490,8 +491,6 @@ export default function App() {
     setActiveNav('chats');
   };
 
-  const appLanguage = normalizeLang(currentUser && settings ? settings.language : deviceLang);
-
   return (
     <LanguageProvider language={appLanguage} onLanguageChange={setDeviceLang}>
     <div className="h-[100dvh] app-bg flex flex-col overflow-hidden">
@@ -507,7 +506,7 @@ export default function App() {
           type="button"
           onClick={() => setActiveNav('chats')}
           className="flex items-center gap-2.5 min-w-0 text-left"
-          aria-label="Messenger Pro home"
+          aria-label={t('Messenger Pro home')}
         >
           <div className="w-8 h-8 rounded-xl accent-bg text-white flex items-center justify-center shadow-sm shrink-0">
             <MessageSquare className="w-4 h-4" />
@@ -515,7 +514,7 @@ export default function App() {
           <span className="font-display font-bold text-[17px] tracking-tight truncate">Messenger Pro</span>
           <span
             className={`hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full ${wsConnected ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10' : 'text-amber-700 dark:text-amber-300 bg-amber-500/10'}`}
-            title={wsConnected ? 'Connected in real time' : 'Reconnecting'}
+            title={wsConnected ? t('Connected in real time') : t('Reconnecting')}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${wsConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
             {wsConnected ? 'Online' : 'Reconnecting'}
@@ -526,7 +525,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setShowSearch(true)}
-            aria-label="Search messages and people"
+            aria-label={t('Search messages and people')}
             className="hidden md:inline-flex items-center gap-2 h-9 px-3.5 rounded-full surface-2 text-ink-3 text-xs hover:text-ink transition-colors"
           >
             <Search className="w-3.5 h-3.5" />
@@ -536,7 +535,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setShowSearch(true)}
-            aria-label="Search messages and people"
+            aria-label={t('Search messages and people')}
             className="icon-btn md:hidden"
           >
             <Search className="w-[18px] h-[18px]" />
@@ -545,7 +544,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setShowNotifs((s) => !s)}
-            aria-label="Notifications"
+            aria-label={t('Notifications')}
             className="icon-btn relative"
           >
             <Bell className="w-[18px] h-[18px]" />
@@ -560,7 +559,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setAppLocked(true)}
-              aria-label="Lock app"
+              aria-label={t('Lock app')}
               className="icon-btn hidden sm:inline-flex"
             >
               <Lock className="w-[18px] h-[18px]" />
@@ -570,7 +569,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveNav('settings')}
-            aria-label="Account settings"
+            aria-label={t('Account settings')}
             className="flex items-center gap-2 p-0.5 sm:pl-1 sm:pr-2 sm:py-1 rounded-full hover:bg-[var(--surface-2)] transition-colors"
           >
             <div className="avatar avatar-sm">
@@ -640,7 +639,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setDismissedAnnouncementIds((prev) => [...prev, latest.id])}
-              aria-label="Dismiss announcement"
+              aria-label={t('Dismiss announcement')}
               className="p-1 text-slate-400 hover:text-white shrink-0"
             >
               <X className="w-3.5 h-3.5" />
@@ -652,7 +651,7 @@ export default function App() {
       {/* Main Content + Desktop Rail */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <nav
-          aria-label="Primary Workspace Navigation"
+          aria-label={t('Primary Workspace Navigation')}
           className="hidden md:flex w-[76px] flex-col items-center py-3 gap-1 border-r border-line surface overflow-y-auto shrink-0 scrollbar-none"
         >
           {navItems.map((item) => {
@@ -768,14 +767,14 @@ export default function App() {
 
       {/* Mobile Bottom Tab Bar */}
       <nav
-        aria-label="Mobile Navigation"
+        aria-label={t('Mobile Navigation')}
         className={`${mobileThreadOpen ? 'hidden' : 'md:hidden'} surface border-t border-line grid grid-cols-5 items-center shrink-0 pb-safe`}
       >
         {[
-          { id: 'chats', label: 'Chats', icon: MessageSquare, badge: unreadMsgs },
-          { id: 'contacts', label: 'Contacts', icon: Users },
-          { id: 'calls', label: 'Calls', icon: Phone },
-          { id: 'communities', label: 'Guilds', icon: Hash },
+          { id: 'chats', label: t('Chats'), icon: MessageSquare, badge: unreadMsgs },
+          { id: 'contacts', label: t('Contacts'), icon: Users },
+          { id: 'calls', label: t('Calls'), icon: Phone },
+          { id: 'communities', label: t('Guilds'), icon: Hash },
         ].map((tab) => {
           const Icon = tab.icon;
           const active = activeNav === tab.id;
@@ -807,7 +806,7 @@ export default function App() {
           type="button"
           onClick={() => setShowMobileMore((prev) => !prev)}
           aria-expanded={showMobileMore}
-          aria-label="More sections"
+          aria-label={t('More sections')}
           className={`min-h-[56px] flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
             ['social', 'productivity', 'ai', 'settings', 'admin'].includes(activeNav) || showMobileMore
               ? 'accent-text'
@@ -823,7 +822,7 @@ export default function App() {
 
       {/* Mobile "More" Sheet */}
       {showMobileMore && (
-        <div className="sheet-overlay md:hidden" role="dialog" aria-modal="true" aria-label="More sections" onClick={() => setShowMobileMore(false)}>
+        <div className="sheet-overlay md:hidden" role="dialog" aria-modal="true" aria-label={t('More sections')} onClick={() => setShowMobileMore(false)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
             <div className="flex items-center justify-between mb-4">
@@ -831,7 +830,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowMobileMore(false)}
-                aria-label="Close more menu"
+                aria-label={t('Close more menu')}
                 className="icon-btn"
               >
                 <X className="w-4 h-4" />
@@ -839,11 +838,11 @@ export default function App() {
             </div>
             <div className="grid grid-cols-3 gap-2.5">
               {[
-                { id: 'social', label: 'Social', icon: Globe },
-                { id: 'productivity', label: 'Tasks', icon: CheckSquare },
-                { id: 'ai', label: 'AI', icon: Bot },
-                { id: 'settings', label: 'Settings', icon: Settings },
-                { id: 'admin', label: 'Registry', icon: ShieldAlert },
+                { id: 'social', label: t('Social'), icon: Globe },
+                { id: 'productivity', label: t('Tasks'), icon: CheckSquare },
+                { id: 'ai', label: t('AI'), icon: Bot },
+                { id: 'settings', label: t('Settings'), icon: Settings },
+                { id: 'admin', label: t('Registry'), icon: ShieldAlert },
               ].map((item) => {
                 const Icon = item.icon;
                 const active = activeNav === item.id;
@@ -876,12 +875,12 @@ export default function App() {
         <>
           <button
             type="button"
-            aria-label="Close notifications"
+            aria-label={t('Close notifications')}
             onClick={() => setShowNotifs(false)}
             className="fixed inset-0 z-40 bg-black/30"
           />
           <aside
-            aria-label="Notifications"
+            aria-label={t('Notifications')}
             className="fixed right-2 left-2 sm:left-auto top-16 z-50 sm:w-96 max-h-[75dvh] surface border border-line rounded-3xl shadow-xl flex flex-col overflow-hidden animate-rise"
           >
             <div className="p-4 border-b border-line flex items-center justify-between">
@@ -897,7 +896,7 @@ export default function App() {
                 >
                   Mark all read
                 </button>
-                <button type="button" onClick={() => setShowNotifs(false)} aria-label="Close notifications" className="icon-btn">
+                <button type="button" onClick={() => setShowNotifs(false)} aria-label={t('Close notifications')} className="icon-btn">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -958,11 +957,11 @@ export default function App() {
                     setGlobalResults(null);
                   }
                 }}
-                placeholder="Search messages, contacts, communities, tasks…"
-                aria-label="Search query"
+                placeholder={t('Search messages, contacts, communities, tasks…')}
+                aria-label={t('Search query')}
                 className="flex-1 bg-transparent text-[15px] focus:outline-none min-h-[40px]"
               />
-              <button type="button" onClick={() => setShowSearch(false)} aria-label="Close search" className="icon-btn">
+              <button type="button" onClick={() => setShowSearch(false)} aria-label={t('Close search')} className="icon-btn">
                 <X className="w-5 h-5" />
               </button>
             </div>

@@ -824,7 +824,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         setErrorMsg((err as Error).message);
                       }
                     }}
-                    className="btn btn-primary text-xs whitespace-nowrap"
+                    className="btn btn-primary text-xs break-words"
                   >
                     {t('Enroll Fingerprint / Passkey')}
                   </button>
@@ -1175,7 +1175,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {t('settings.dataSaved', { bytes: formatSavedData(sessionSavedBytes) })}
                 </div>
                 <div className="text-xs text-ink-3">
-                  Connection: {isWifiConnection(connectionType) ? 'Wi-Fi' : 'Mobile/unknown'}
+                  Connection: {isWifiConnection(connectionType) ? t('Wi-Fi') : t('Mobile/unknown')}
                 </div>
               </div>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-line">

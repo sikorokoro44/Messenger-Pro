@@ -311,7 +311,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                       const normalized = extractNormalizedPhonesFromText(localNumbersInput, currentUser.country_code || '+1');
                       runHashMatching(normalized);
                     }}
-                    className="min-h-[40px] px-4 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl whitespace-nowrap"
+                    className="min-h-[40px] px-4 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl break-words"
                   >
                     {matchingBusy ? t('Hashing & Matching...') : t('Match Numbers Privately')}
                   </button>

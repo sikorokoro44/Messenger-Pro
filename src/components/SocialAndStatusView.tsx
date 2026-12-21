@@ -249,7 +249,7 @@ export const SocialAndStatusView: React.FC<SocialAndStatusViewProps> = ({ curren
             <div className="space-y-4">
               {filteredPosts.length === 0 && (
                 <div className="card p-8 text-center text-sm text-ink-3">
-                  No posts yet. Share an update above to start the feed.
+                  {t('No posts yet. Share an update above to start the feed.')}
                 </div>
               )}
               {filteredPosts.map((post) => (

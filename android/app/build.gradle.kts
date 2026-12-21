@@ -12,8 +12,8 @@ android {
         applicationId = "com.messengerpro.app"
         minSdk = 26 // Android 8.0+
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.1.9"
+        versionCode = 14
+        versionName = "1.1.10"
 
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
