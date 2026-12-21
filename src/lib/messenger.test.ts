@@ -1919,7 +1919,7 @@ test('Messenger essentials UI wires profile photo, chat controls, search, presen
   assert.match(chats, /Delete Chat/);
   assert.match(chats, /Clear Messages/);
   assert.match(chats, /Block User|Unblock User/);
-  assert.match(chats, /Report \{reportTarget\.label\}/);
+  assert.match(chats, /Report \{label\}/);
   assert.match(chats, /Delete message for me/);
   assert.match(chats, /Delete message for everyone/);
   assert.match(chats, /lastSeenLabel/);
