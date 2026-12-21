@@ -1,9 +1,0 @@
-diff --git a/src/i18n/en.ts b/src/i18n/en.ts
-index 7943f29..0ca4323 100644
---- a/src/i18n/en.ts
-+++ b/src/i18n/en.ts
-@@ -698,0 +699,2 @@ export const en: Dictionary = {
-+  'Send SMS code': 'Send SMS code',
-+  'Verify & Sign In': 'Verify & Sign In',
-@@ -817,0 +820 @@ export const en: Dictionary = {
-+  'This account has no registered passkey and no trusted device is signed in. You can still sign in with an SMS code sent to this number.': 'This account has no registered passkey and no trusted device is signed in. You can still sign in with an SMS code sent to this number.',

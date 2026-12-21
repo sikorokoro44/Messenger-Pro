@@ -1,9 +1,0 @@
-diff --git a/src/i18n/siswati.ts b/src/i18n/siswati.ts
-index 60b36e5..e568922 100644
---- a/src/i18n/siswati.ts
-+++ b/src/i18n/siswati.ts
-@@ -710,0 +711,2 @@ export const siswati: Dictionary = {
-+  'Send SMS code': 'Tfumela ikhodi ye-SMS',
-+  'Verify & Sign In': 'Cinisekisa & Ngena',
-@@ -829,0 +832 @@ export const siswati: Dictionary = {
-+  'This account has no registered passkey and no trusted device is signed in. You can still sign in with an SMS code sent to this number.': 'Le-akhawunti ayinayo sikhiya sekuphasa lebhalisiwe futsi akuna sitjentiswa lesitsembekile lesingene. Ungangena ngekhodi ye-SMS letfumelelwe kunombolo.',

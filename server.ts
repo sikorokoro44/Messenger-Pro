@@ -800,15 +800,31 @@ app.post('/api/auth/otp/request', async (req, res) => {
     return;
   }
 
-  const existing = db.prepare('SELECT 1 FROM users WHERE phone_e164 = ?').get(phoneE164);
-  if (existing) {
+  const bodyRecord = req.body as Record<string, unknown>;
+  const requestedPurpose = String(bodyRecord.purpose ?? bodyRecord.mode ?? '').trim().toLowerCase();
+  const isSignIn = requestedPurpose === 'signin' || requestedPurpose === 'login' || requestedPurpose === 'sms_signin' || requestedPurpose === 'sms_login';
+  const otpPurpose = isSignIn ? 'signin' : 'registration';
+
+  const userRow = db.prepare('SELECT * FROM users WHERE phone_e164 = ?').get(phoneE164) as Record<string, unknown> | undefined;
+  if (isSignIn) {
+    if (!userRow) {
+      res.status(404).json({
+        error: 'No account was found for this phone number. Create a new account with an SMS code first.',
+        code: 'account_not_found',
+      });
+      return;
+    }
+    const signInCheck = canAccountSignIn(userRow);
+    if (!signInCheck.ok) {
+      res.status(403).json({ error: signInCheck.error, code: 'account_not_signable' });
+      return;
+    }
+  } else if (db.prepare('SELECT 1 FROM users WHERE phone_e164 = ?').get(phoneE164)) {
     res.status(409).json({
       error: 'An account already exists for this phone number. Sign in with your passkey or a trusted device instead.',
       code: 'account_exists',
       existingAccount: true,
-      methods: accountMethodsFor(
-        db.prepare('SELECT * FROM users WHERE phone_e164 = ?').get(phoneE164) as Record<string, unknown>
-      ),
+      methods: accountMethodsFor(userRow as Record<string, unknown>),
     });
     return;
   }
@@ -824,7 +840,7 @@ app.post('/api/auth/otp/request', async (req, res) => {
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
   const latest = db
-    .prepare(`SELECT * FROM otp_challenges WHERE phone_e164 = ? AND purpose = 'registration' ORDER BY created_at DESC LIMIT 1`)
+    .prepare(`SELECT * FROM otp_challenges WHERE phone_e164 = ? AND purpose = '${otpPurpose}' ORDER BY created_at DESC LIMIT 1`)
     .get(phoneE164) as Record<string, unknown> | undefined;
   if (latest?.resend_available_at) {
     const retryAfterMs = Date.parse(String(latest.resend_available_at)) - nowMs;
@@ -851,7 +867,7 @@ app.post('/api/auth/otp/request', async (req, res) => {
   let dispatch: SmsDispatchResult;
   try {
     dispatch = await sendSmsOtp(
-      { to: phoneE164, code, purpose: 'registration' },
+      { to: phoneE164, code, purpose: otpPurpose },
       process.env
     );
   } finally {
@@ -871,7 +887,7 @@ app.post('/api/auth/otp/request', async (req, res) => {
   }
 
   // Only a provider-accepted request supersedes earlier pending codes.
-  db.prepare(`UPDATE otp_challenges SET status = 'expired' WHERE phone_e164 = ? AND purpose = 'registration' AND status = 'pending'`).run(
+  db.prepare(`UPDATE otp_challenges SET status = 'expired' WHERE phone_e164 = ? AND purpose = '${otpPurpose}' AND status = 'pending'`).run(
     phoneE164
   );
 
@@ -883,7 +899,7 @@ app.post('/api/auth/otp/request', async (req, res) => {
     INSERT INTO otp_challenges (
       id, phone_e164, code_hash, attempts, delivered_via, status, gateway_message_id,
       purpose, resend_available_at, consumed_at, request_ip, display_name, expires_at, created_at
-    ) VALUES (?, ?, ?, 0, ?, 'pending', ?, 'registration', ?, NULL, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, 0, ?, 'pending', ?, '${otpPurpose}', ?, NULL, ?, ?, ?, ?)
   `).run(
     otpId,
     phoneE164,
@@ -940,7 +956,7 @@ app.post('/api/auth/otp/verify', async (req, res) => {
   }
 
   const row = db
-    .prepare(`SELECT * FROM otp_challenges WHERE id = ? AND phone_e164 = ? AND purpose = 'registration'`)
+    .prepare(`SELECT * FROM otp_challenges WHERE id = ? AND phone_e164 = ?`)
     .get(otpId, phone.e164) as Record<string, unknown> | undefined;
   if (!row) {
     res.status(401).json({ error: 'This SMS code request was not found for that number.', code: 'otp_not_found' });
@@ -974,6 +990,45 @@ app.post('/api/auth/otp/verify', async (req, res) => {
     .run(attempt.attemptsUsed, consumedAt, otpId);
   if (consumed.changes !== 1) {
     res.status(401).json({ error: 'This SMS code has already been used.', code: 'otp_consumed' });
+    return;
+  }
+
+  const challengePurpose = String(row.purpose || 'registration').toLowerCase();
+  const isSignInChallenge =
+    challengePurpose === 'signin' ||
+    challengePurpose === 'login' ||
+    challengePurpose === 'sms_signin' ||
+    challengePurpose === 'sms_login';
+
+  if (isSignInChallenge) {
+    const account = db.prepare('SELECT * FROM users WHERE phone_e164 = ?').get(phone.e164) as Record<string, unknown> | undefined;
+    if (!account) {
+      res.status(404).json({ error: 'Account not found for this phone number.', code: 'account_not_found' });
+      return;
+    }
+    const signInCheck = canAccountSignIn(account);
+    if (!signInCheck.ok) {
+      res.status(403).json({ error: signInCheck.error, code: 'account_not_signable' });
+      return;
+    }
+    const now = new Date().toISOString();
+    db.prepare('UPDATE users SET last_login_at = ?, presence_status = ? WHERE id = ?').run(now, 'available', account.id);
+    const updatedUser = db.prepare('SELECT * FROM users WHERE id = ?').get(account.id) as Record<string, unknown>;
+    const { accessToken, sessionId } = issueSessionAndTokens(
+      res,
+      updatedUser,
+      'Web Browser',
+      'Web',
+      ip
+    );
+    logAuthEvent(String(account.id), phone.e164, 'sms_otp_login_success', ip, 0, { otpId, sessionId });
+    res.status(200).json({
+      accessToken,
+      sessionId,
+      user: formatUserRow(updatedUser),
+      settings: getSettingsForUser(String(account.id)),
+      phoneVerified: true,
+    });
     return;
   }
 

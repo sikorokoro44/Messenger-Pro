@@ -77,6 +77,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
   // SMS-first registration. A passkey is enrolled after the account exists.
   const [otpChallenge, setOtpChallenge] = useState<OtpChallenge | null>(null);
   const [otpCode, setOtpCode] = useState('');
+  const [otpPurpose, setOtpPurpose] = useState<'register' | 'signin'>('register');
 
   // Keep the new signup step at the top so the sticky header never covers the card.
   useEffect(() => {
@@ -139,6 +140,8 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
   const requestOtp = async (e?: React.FormEvent) => {
     e?.preventDefault();
     resetErrors();
+    const purpose = step === 'login' ? 'signin' : 'register';
+    setOtpPurpose(purpose);
     const phoneE164 = validateIdentity();
     if (!phoneE164) return null;
 
@@ -153,7 +156,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         deliveredVia: string;
       }>('/api/auth/otp/request', {
         method: 'POST',
-        body: JSON.stringify({ dialCode, nationalNumber, displayName: '' }),
+        body: JSON.stringify({ dialCode, nationalNumber, displayName: '', purpose }),
       });
       setOtpChallenge({
         otpId: res.otpId,
@@ -194,14 +197,18 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         accessToken: string;
         user: UserProfile;
         settings: UserSettings;
-        phoneVerified: boolean;
-        passkeyEnrollmentRequired: boolean;
+        phoneVerified?: boolean;
+        passkeyEnrollmentRequired?: boolean;
       }>('/api/auth/otp/verify', {
         method: 'POST',
-        body: JSON.stringify({ otpId: otpChallenge.otpId, phoneE164: otpChallenge.phoneE164, code: normalizedCode, ...deviceInfo() }),
+        body: JSON.stringify({ otpId: otpChallenge.otpId, phoneE164: otpChallenge.phoneE164, code: normalizedCode, purpose: otpPurpose, ...deviceInfo() }),
       });
       setOtpChallenge(null);
       setOtpCode('');
+      if (otpPurpose === 'signin') {
+        finishAuthentication(res);
+        return;
+      }
       setAccessToken(res.accessToken);
       setPendingAuth(res);
       setDisplayName(res.user.display_name || '');
@@ -756,7 +763,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 resetErrors();
                 setOtpChallenge(null);
                 setOtpCode('');
-                setStep('register');
+                setStep(otpPurpose === 'signin' ? 'login' : 'register');
               }}
               className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-2 hover:text-ink mb-5 min-h-[36px]"
             >
@@ -801,7 +808,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 className="btn btn-primary w-full min-h-[50px] text-[15px]"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-                <span>{loading ? t("Verifying\u2026") : t('Verify & Create Account')}</span>
+                <span>{loading ? t("Verifying\u2026") : (otpPurpose === 'signin' ? t('Verify & Sign In') : t('Verify & Create Account'))}</span>
               </button>
             </form>
 
@@ -824,7 +831,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                     resetErrors();
                     setOtpChallenge(null);
                     setOtpCode('');
-                    setStep('register');
+                    setStep(otpPurpose === 'signin' ? 'login' : 'register');
                   }}
                   className="text-xs text-ink-3 hover:text-ink hover:underline font-medium"
                 >{t('Use a different number')}</button>
@@ -1010,11 +1017,20 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                     <span>{t("Approve on a trusted device")}</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => void requestOtp()}
+                  disabled={loading}
+                  className="btn btn-soft w-full min-h-[48px]"
+                >
+                  <Phone className="w-4 h-4" />
+                  <span>{t('Send SMS code')}</span>
+                </button>
                 {!loginMethods.passkey && !loginMethods.deviceApproval && (
                   <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-[11px] text-amber-800 dark:text-amber-200 flex gap-2">
                     <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>
-                      {t('This account has no registered passkey and no trusted device is signed in. SMS codes are only used to create accounts; recovery is limited to a passkey or trusted device you already control.')}
+                      {t('This account has no registered passkey and no trusted device is signed in. You can still sign in with an SMS code sent to this number.')}
                     </span>
                   </div>
                 )}

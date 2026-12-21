@@ -95,7 +95,10 @@ export function evaluateOtpAttempt(
   maxAttempts = OTP_MAX_ATTEMPTS,
   env: Record<string, string | undefined> = process.env
 ): OtpAttemptResult {
-  if (challenge.purpose !== 'registration') return { ok: false, reason: 'status', attemptsUsed: challenge.attempts };
+  const allowedPurposes = new Set(['registration', 'signin', 'sign_in', 'sms_signin', 'sms-signin']);
+  if (!allowedPurposes.has(String(challenge.purpose || ''))) {
+    return { ok: false, reason: 'status', attemptsUsed: challenge.attempts };
+  }
   if (challenge.consumedAt || challenge.status === 'verified' || challenge.status === 'consumed') {
     return { ok: false, reason: 'consumed', attemptsUsed: challenge.attempts, nextStatus: 'consumed' };
   }

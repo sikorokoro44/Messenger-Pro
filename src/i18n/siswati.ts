@@ -708,6 +708,8 @@ export const siswati: Dictionary = {
   'Enter a valid international phone number.': 'Faka inombolo yelucingo lesemtsetfweni yemave emhlaba.',
   'Save & Continue': 'Gcina futsi uchubeke',
   'Send SMS Code': 'Tfumela ikhodi ye-SMS',
+  'Send SMS code': 'Tfumela ikhodi ye-SMS',
+  'Verify & Sign In': 'Cinisekisa & Ngena',
   'Sending code…': 'Kutfumela ikhodi...',
   'Verify & Create Account': 'Cinisekisa & Dala i-akhawunti',
   ' · View Once': '· Buka Kanye',
@@ -827,6 +829,7 @@ export const siswati: Dictionary = {
   'Passkeys are unavailable here; you can still create the account and enroll a passkey later from a supported browser.': 'Tikhiya tekuphasa atitfolakali lapha; usengakwazi kudala i-akhawunti futsi ubhalise sikhiya sekuphasa emva kwesikhatsi kusiphequluli lesisekelako.',
   'Profile Photo (optional)': 'Sitfombe sePhrofayili (kukhetsa ngekutsandza)',
   'This account has no registered passkey and no trusted device is signed in. SMS codes are only used to create accounts; recovery is limited to a passkey or trusted device you already control.': 'Le-akhawunti ayinayo sikhiya sekuphasa lebhalisiwe futsi akuna sitjentiswa lesitsembekile lesingene. Tikhodi te-SMS tisetjentiswa kuphela kudala ti-akhawunti; kubuyisela kulinganiselwe kusikhiya sekuphasa noma sitjentiswa lesitsembekile losuvele ulawula.',
+  'This account has no registered passkey and no trusted device is signed in. You can still sign in with an SMS code sent to this number.': 'Le-akhawunti ayinayo sikhiya sekuphasa lebhalisiwe futsi akuna sitjentiswa lesitsembekile lesingene. Ungangena ngekhodi ye-SMS letfumelelwe kunombolo.',
 
   // chats extra
   'Open contacts': 'Vula tincomo',

@@ -696,6 +696,8 @@ export const en: Dictionary = {
   'Enter a valid international phone number.': 'Enter a valid international phone number.',
   'Save & Continue': 'Save & Continue',
   'Send SMS Code': 'Send SMS Code',
+  'Send SMS code': 'Send SMS code',
+  'Verify & Sign In': 'Verify & Sign In',
   'Sending code…': 'Sending code…',
   'Verify & Create Account': 'Verify & Create Account',
   ' · View Once': ' · View Once',
@@ -815,6 +817,7 @@ export const en: Dictionary = {
   'Passkeys are unavailable here; you can still create the account and enroll a passkey later from a supported browser.': 'Passkeys are unavailable here; you can still create the account and enroll a passkey later from a supported browser.',
   'Profile Photo (optional)': 'Profile Photo (optional)',
   'This account has no registered passkey and no trusted device is signed in. SMS codes are only used to create accounts; recovery is limited to a passkey or trusted device you already control.': 'This account has no registered passkey and no trusted device is signed in. SMS codes are only used to create accounts; recovery is limited to a passkey or trusted device you already control.',
+  'This account has no registered passkey and no trusted device is signed in. You can still sign in with an SMS code sent to this number.': 'This account has no registered passkey and no trusted device is signed in. You can still sign in with an SMS code sent to this number.',
 
   // chats extra
   'Open contacts': 'Open contacts',
