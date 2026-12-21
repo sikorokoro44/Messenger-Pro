@@ -21,7 +21,7 @@ import { COUNTRY_CODES, countryFlag, validatePhoneNumber } from '../lib/phone';
 import { apiFetch, setAccessToken } from '../lib/api';
 import { isWebAuthnSupported, createBrowserPasskey, signBrowserPasskeyAssertion } from '../lib/webauthnClient';
 import type { UserProfile, UserSettings } from '../lib/types';
-import { useLanguage, setDeviceLanguage } from '../i18n';
+import { useLanguage, setDeviceLanguage, formatTime } from '../i18n';
 
 interface AuthFlowProps {
   onAuthenticated: (user: UserProfile, settings: UserSettings) => void;
@@ -554,7 +554,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
   );
 
   const signupStepIndex = step === 'register' ? 0 : step === 'verifyOtp' ? 1 : step === 'profileSetup' ? 2 : step === 'enrollPasskey' ? 3 : -1;
-  const signupSteps = ['Phone', 'Code', 'Profile', 'Passkey'];
+  const signupSteps = [t('Phone'), t('Code'), t('Profile'), t('Passkey')];
 
   return (
     <div className="min-h-[100dvh] app-bg flex flex-col">
@@ -709,7 +709,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         {step !== 'welcome' && signupStepIndex >= 0 && (
           <div className="w-full max-w-md mx-auto mb-4 lg:hidden">
             <div className="flex items-center justify-between text-[11px] font-semibold text-ink-3 mb-2 px-1">
-              <span>Step {signupStepIndex + 1} of {signupSteps.length}</span>
+              <span>{t('Step {n} of {total}', { n: signupStepIndex + 1, total: signupSteps.length })}</span>
               <span>{signupSteps[signupStepIndex]}</span>
             </div>
             <div className="h-1.5 rounded-full surface-2 overflow-hidden">
@@ -786,7 +786,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             </div>
             <p className="text-xs text-ink-3 mb-5">
               Enter the six-digit code sent to <span className="font-mono font-semibold">{otpChallenge.maskedPhone}</span>. It expires at{' '}
-              {new Date(otpChallenge.expiresAt).toLocaleTimeString()}.
+              {formatTime(new Date(otpChallenge.expiresAt))}.
             </p>
 
             {notice && (
@@ -1198,7 +1198,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 <span className="font-semibold">{t("Request:")}</span> <span className="font-mono">{approval.approvalId}</span>
               </div>
               <div>
-                <span className="font-semibold">{t("Expires:")}</span> {new Date(approval.expiresAt).toLocaleTimeString()}
+                <span className="font-semibold">{t("Expires:")}</span> {formatTime(new Date(approval.expiresAt))}
               </div>
               <div>
                 <span className="font-semibold">{t("Status:")}</span> {approval.status}
