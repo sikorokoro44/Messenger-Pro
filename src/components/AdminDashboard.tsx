@@ -166,20 +166,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-ink-3 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="search"
                   value={featureSearch}
                   onChange={(e) => setFeatureSearch(e.target.value)}
                   placeholder="Search by ID (MP-0001) or feature name..."
-                  className="w-full min-h-[40px] pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  className="input pl-10 text-sm"
                 />
               </div>
               <select
                 aria-label="Filter by phase"
                 value={phaseFilter}
                 onChange={(e) => setPhaseFilter(Number(e.target.value))}
-                className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                className="input w-auto text-xs"
               >
                 <option value={0}>All 10 Phases (1,000 items)</option>
                 {registryData.phases.map((p) => (
@@ -192,7 +192,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                 aria-label="Filter by status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                className="input w-auto text-xs"
               >
                 <option value="ALL">All Statuses</option>
                 <option value="VERIFIED">VERIFIED</option>
@@ -212,47 +212,50 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                   a.click();
                   URL.revokeObjectURL(url);
                 }}
-                className="min-h-[40px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                className="btn btn-secondary text-xs"
               >
-                <Download className="w-3.5 h-3.5 text-blue-600" />
+                <Download className="w-3.5 h-3.5 accent-text" />
                 <span>Export CSV</span>
               </button>
             </div>
 
             {selectedFeature && (
-              <div className="p-4 rounded-2xl border border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/20 space-y-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-blue-600">{selectedFeature.id} · {selectedFeature.title}</span>
-                  <button type="button" onClick={() => setSelectedFeature(null)} className="text-slate-500">Close</button>
+              <div className="p-4 rounded-2xl border border-[color-mix(in_srgb,var(--accent-color)_22%,transparent)] bg-[color-mix(in_srgb,var(--accent-color)_8%,transparent)] space-y-2 text-xs break-words">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono font-bold accent-text">{selectedFeature.id} · {selectedFeature.title}</span>
+                  <button type="button" onClick={() => setSelectedFeature(null)} className="btn btn-ghost text-xs">Close</button>
                 </div>
                 <p>{selectedFeature.description}</p>
-                <div className="font-mono text-slate-600 dark:text-slate-400">
+                <div className="font-mono text-ink-2 break-all">
                   Files: {selectedFeature.files.join(', ')} | Evidence: {selectedFeature.evidence}
                 </div>
               </div>
             )}
 
-            <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-              <div className="max-h-[460px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="card overflow-hidden">
+              <div className="max-h-[460px] overflow-y-auto divide-y divide-line">
+                {filteredFeatures.length === 0 && (
+                  <div className="p-8 text-center text-sm text-ink-3">No features match these filters.</div>
+                )}
                 {filteredFeatures.slice(0, 200).map((f) => (
                   <button
                     key={f.id}
                     type="button"
                     onClick={() => setSelectedFeature(f)}
-                    className="w-full px-4 py-3 text-left flex items-center justify-between gap-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 text-xs"
+                    className="w-full px-3 sm:px-4 py-3 text-left flex items-center justify-between gap-2 sm:gap-4 hover:bg-[var(--surface-2)] text-xs"
                   >
                     <div className="min-w-0 flex items-center gap-3">
-                      <span className="font-mono font-semibold text-blue-600 shrink-0">{f.id}</span>
+                      <span className="font-mono font-semibold accent-text shrink-0 text-[11px] sm:text-xs">{f.id}</span>
                       <span className="font-medium truncate">{f.title}</span>
-                      <span className="text-slate-400 hidden sm:inline truncate">· Phase {f.phase}</span>
+                      <span className="text-ink-3 hidden sm:inline truncate">· Phase {f.phase}</span>
                     </div>
                     <span
-                      className={`font-mono font-semibold shrink-0 inline-flex items-center gap-1 ${
+                      className={`font-mono font-semibold shrink-0 inline-flex items-center gap-1 text-[10px] sm:text-xs ${
                         f.status === 'VERIFIED'
                           ? 'text-emerald-600'
                           : f.status === 'BLOCKED'
-                            ? 'text-amber-600'
-                            : 'text-blue-600'
+                            ? 'text-[var(--warn)]'
+                            : 'accent-text'
                       }`}
                     >
                       {f.status === 'VERIFIED' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
@@ -262,7 +265,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                 ))}
               </div>
               {filteredFeatures.length > 200 && (
-                <div className="p-3 text-center text-xs text-slate-500 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800">
+                <div className="p-3 text-center text-xs text-ink-3 surface-2 border-t border-line">
                   Showing first 200 of {filteredFeatures.length} matching items. Filter by phase or search ID to inspect specific entries.
                 </div>
               )}
@@ -273,16 +276,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
         {tab === 'diagnostics' && health && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="text-xs text-slate-500">Runtime Engine</div>
+              <div className="card p-4 sm:p-5 space-y-2">
+                <div className="text-xs text-ink-3">Runtime Engine</div>
                 <div className="text-sm font-semibold">SQLite WAL Persistence + Express + WebSockets</div>
-                <div className="text-xs font-mono text-slate-500">
+                <div className="text-xs font-mono text-ink-3">
                   Users: {health.userCount} · Active WS Connections: {health.websocketConnections}
                 </div>
               </div>
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="text-xs text-slate-500">External Provider Status (Honest Telemetry)</div>
-                <div className="space-y-1 text-xs font-mono">
+              <div className="card p-4 sm:p-5 space-y-2">
+                <div className="text-xs text-ink-3">External Provider Status (Honest Telemetry)</div>
+                <div className="space-y-1.5 text-xs font-mono break-words">
                   <div>SMS_REGISTRATION: {health.integrations.smsRegistrationConfigured ? 'Configured (Real Provider)' : 'Fail-Closed (Provider Not Configured)'}</div>
                   <div>MESSAGING_TRANSPORT: {health.integrations.internetOnlyMessaging ? 'Internet-Only (No Telecom Dependency)' : 'Unknown'}</div>
                   <div>GEMINI_API_KEY: {health.integrations.geminiAi ? 'Configured' : 'Not Configured'}</div>
@@ -300,7 +303,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                           const res = await apiFetch<NonNullable<typeof supabaseLive>>('/api/admin/supabase-status');
                           setSupabaseLive(res);
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-blue-600 text-white text-xs font-semibold"
+                        className="btn btn-primary text-xs"
                       >
                         Verify Live Supabase Connection
                       </button>
@@ -310,20 +313,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                           const res = await apiFetch<NonNullable<typeof turnLive>>('/api/admin/turn-status');
                           setTurnLive(res);
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-blue-600 text-white text-xs font-semibold"
+                        className="btn btn-primary text-xs"
                       >
                         Verify Live TURN Relay
                       </button>
                     </div>
                     {supabaseLive && (
-                      <div className="text-xs font-mono text-slate-600 dark:text-slate-300">
+                      <div className="text-xs font-mono text-ink-2 break-words">
                         Supabase Probe ({supabaseLive.projectHost || 'not configured'}): {supabaseLive.authHealthy ? 'HEALTHY' : 'UNAVAILABLE'} · Auth Admin: {String(supabaseLive.authAdminReady)} · Profiles: {String(supabaseLive.profilesTableReady)} · Anon RLS Enforced: {String(Boolean(supabaseLive.rlsStatus?.enforcedForAnon))}
                         {supabaseLive.latencyMs !== null ? ` · ${supabaseLive.latencyMs}ms` : ''}
                         {supabaseLive.error ? ` · ${supabaseLive.error}` : ''}
                       </div>
                     )}
                     {turnLive && (
-                      <div className="text-xs font-mono text-slate-600 dark:text-slate-300">
+                      <div className="text-xs font-mono text-ink-2 break-words">
                         TURN Relay Probe: {turnLive.authenticated ? 'AUTHENTICATED' : turnLive.turnResponding ? 'RESPONDING' : turnLive.reachable ? 'REACHABLE' : 'UNREACHABLE'} · Configured: {String(turnLive.configured)} · Endpoints: {turnLive.endpointsTested}
                         {turnLive.latencyMs !== null ? ` · ${turnLive.latencyMs}ms` : ''}
                         {turnLive.error ? ` · ${turnLive.error}` : ''}
@@ -339,16 +342,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
         {tab === 'users' && (
           <div className="space-y-4">
             {!adminOverview ? (
-              <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 text-sm text-slate-500">
+              <div className="card p-6 text-sm text-ink-3">
                 Sign in with an administrator account (e.g. Elena Vance +14155550101) to manage platform users.
               </div>
             ) : (
-              <div className="border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="card overflow-hidden divide-y divide-line">
                 {adminOverview.users.map((u) => (
-                  <div key={u.id} className="p-4 flex items-center justify-between gap-4 text-xs">
-                    <div>
+                  <div key={u.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
                       <div className="font-semibold text-sm">{u.display_name || 'Unnamed'} ({u.role})</div>
-                      <div className="font-mono text-slate-500">
+                      <div className="font-mono text-ink-3 break-words">
                         {u.phone_e164} · @{u.username || 'none'} · {u.suspended ? 'SUSPENDED' : 'ACTIVE'}
                       </div>
                     </div>
@@ -362,9 +365,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                           });
                           loadData();
                         }}
-                        className={`px-3 py-1.5 rounded-lg font-semibold ${
-                          u.suspended ? 'bg-emerald-600 text-white' : 'border border-red-200 text-red-600'
-                        }`}
+                        className={`btn text-xs shrink-0 ${u.suspended ? 'btn-primary' : 'btn-danger'}`}
                       >
                         {u.suspended ? 'Reinstate' : 'Suspend'}
                       </button>
@@ -378,9 +379,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
 
         {tab === 'moderation' && (
           <div className="space-y-6">
-            {adminMsg && <div className="p-3 rounded-xl bg-emerald-50 text-xs text-emerald-800">{adminMsg}</div>}
+            {adminMsg && <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-200">{adminMsg}</div>}
             {!adminOverview ? (
-              <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 text-sm text-slate-500">
+              <div className="card p-6 text-sm text-ink-3">
                 Administrator or moderator role required for moderation actions.
               </div>
             ) : (
@@ -396,16 +397,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                     setAnnouncementBody('');
                     setAdminMsg('Platform announcement published.');
                   }}
-                  className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-3"
+                  className="p-4 sm:p-5 rounded-2xl border border-line surface-2 space-y-3"
                 >
                   <h2 className="font-display text-base font-bold flex items-center gap-2">
-                    <Megaphone className="w-4 h-4 text-blue-600" /> Publish Platform Announcement
+                    <Megaphone className="w-4 h-4 accent-text" /> Publish Platform Announcement
                   </h2>
                   <input
                     value={announcementTitle}
                     onChange={(e) => setAnnouncementTitle(e.target.value)}
                     placeholder="Announcement headline"
-                    className="w-full min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                    className="input text-sm"
                     required
                   />
                   <textarea
@@ -413,10 +414,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                     value={announcementBody}
                     onChange={(e) => setAnnouncementBody(e.target.value)}
                     placeholder="Announcement details..."
-                    className="w-full p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                    className="input text-sm"
                     required
                   />
-                  <button type="submit" className="px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-xl">
+                  <button type="submit" className="btn btn-primary text-xs self-start">
                     Broadcast Announcement
                   </button>
                 </form>
@@ -424,15 +425,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                 <div className="space-y-2">
                   <h2 className="font-display text-base font-bold">Abuse Reports Queue ({adminOverview.reports.length})</h2>
                   {adminOverview.reports.length === 0 ? (
-                    <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 text-sm text-slate-500">
+                    <div className="card p-6 text-sm text-ink-3">
                       No open abuse reports.
                     </div>
                   ) : (
                     adminOverview.reports.map((r) => (
-                      <div key={r.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
-                        <div>
+                      <div key={r.id} className="p-4 rounded-xl border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0">
                           <div className="font-semibold">{r.target_type}: {r.target_id} ({r.status})</div>
-                          <div className="text-slate-500">{r.reason} · Reported by {r.reporter_name}</div>
+                          <div className="text-ink-3 break-words">{r.reason} · Reported by {r.reporter_name}</div>
                         </div>
                         <button
                           type="button"
@@ -443,7 +444,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                             });
                             loadData();
                           }}
-                          className="px-3 py-1.5 bg-slate-900 text-white rounded-lg"
+                          className="btn btn-primary text-xs shrink-0"
                         >
                           Resolve
                         </button>
@@ -453,7 +454,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                 </div>
 
                 {/* Malware Quarantine SHA-256 Registry */}
-                <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="card p-4 sm:p-5 space-y-3">
                   <h2 className="font-display text-base font-bold">Malware &amp; Attachment Hash Quarantine ({quarantineList.length})</h2>
                   <form
                     onSubmit={async (e) => {
@@ -473,27 +474,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                       value={newQuarantineHash}
                       onChange={(e) => setNewQuarantineHash(e.target.value)}
                       placeholder="64-hex SHA-256 digest to block"
-                      className="flex-1 min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs"
+                      className="input min-w-0 flex-1 font-mono text-xs"
                       required
                     />
                     <input
                       value={newQuarantineReason}
                       onChange={(e) => setNewQuarantineReason(e.target.value)}
                       placeholder="Threat reason"
-                      className="sm:w-56 min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                      className="input text-xs sm:w-56"
                       required
                     />
-                    <button type="submit" className="min-h-[38px] px-4 bg-red-600 text-white text-xs font-semibold rounded-lg">
+                    <button type="submit" className="btn btn-danger-solid text-xs">
                       Quarantine Hash
                     </button>
                   </form>
                   {quarantineList.length > 0 && (
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl">
+                    <div className="divide-y divide-line border border-line rounded-xl">
                       {quarantineList.map((q) => (
-                        <div key={q.sha256} className="p-3 flex items-center justify-between gap-2 text-xs">
-                          <div className="min-w-0">
+                        <div key={q.sha256} className="p-3 flex items-center justify-between gap-3 text-xs">
+                          <div className="min-w-0 flex-1">
                             <div className="font-mono truncate">{q.sha256}</div>
-                            <div className="text-slate-500">{q.reason}</div>
+                            <div className="text-ink-3 break-words">{q.reason}</div>
                           </div>
                           <button
                             type="button"
@@ -501,7 +502,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                               await apiFetch(`/api/admin/quarantine/${q.sha256}`, { method: 'DELETE' });
                               loadData();
                             }}
-                            className="px-2.5 py-1 border border-slate-200 dark:border-slate-700 rounded-lg"
+                            className="btn btn-secondary text-xs shrink-0"
                           >
                             Remove
                           </button>
