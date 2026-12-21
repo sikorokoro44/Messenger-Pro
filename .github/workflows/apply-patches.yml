@@ -23,6 +23,7 @@ jobs:
             gzip -dc /tmp/e2ee.patch.gz > /tmp/e2ee.patch
             git apply --whitespace=nowarn /tmp/e2ee.patch
             rm -rf patches
+            git fetch --depth=2 origin main
             git show HEAD~1:.github/workflows/apply-patches.yml > .github/workflows/apply-patches.yml
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
