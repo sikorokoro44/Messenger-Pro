@@ -1322,7 +1322,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   </button>
                   {onOpenContacts && (
                     <button type="button" onClick={onOpenContacts} className="btn btn-secondary w-full">
-                      <Users className="w-4 h-4" /> Open contacts
+                      <Users className="w-4 h-4" /> {t('Open contacts')}
                     </button>
                   )}
                 </div>
@@ -1409,7 +1409,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             </div>
             <h2 className="font-display text-xl font-bold">{t("Your messages, in one place")}</h2>
             <p className="text-sm text-ink-2 max-w-xs mt-2 leading-relaxed">
-              Pick a chat on the left to read it here. Or start a new chat with a contact.
+              {t('Pick a chat on the left to read it here. Or start a new chat with a contact.')}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
               <button type="button" onClick={() => setShowNewChat(true)} className="btn btn-primary">
@@ -1551,7 +1551,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   onClick={() => setShowSafetyModal(true)}
                   className="underline font-semibold shrink-0"
                 >
-                  Check safety number
+                  {t('Check safety number')}
                 </button>
               </div>
             )}
@@ -1612,7 +1612,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
             {isOffline && (
               <div role="status" className="px-3 py-2 surface-2 border-b border-line text-xs text-amber-800 dark:text-amber-200 shrink-0">
-                No internet, showing saved messages.
+                {t('No internet, showing saved messages.')}
               </div>
             )}
             {errorBanner && (
@@ -1646,7 +1646,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               {loadingMsgs && messages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-sm text-ink-3 gap-2 py-10">
                   <span className="w-5 h-5 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden="true" />
-                  Loading messages…
+                  {t('Loading messages…')}
                 </div>
               ) : displayedMessages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-center py-10 px-4">
@@ -2117,7 +2117,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <div className="p-3 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 space-y-2 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-blue-700 dark:text-blue-300 inline-flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5" /> In-Chat AI Copilot
+                      <Sparkles className="w-3.5 h-3.5" /> {t('In-Chat AI Copilot')}
                     </span>
                     <div className="flex items-center gap-2">
                       <button
@@ -2165,7 +2165,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     {editingMsg && <span>Editing: {messageText(editingMsg)}</span>}
                     {replyTo && (
                       <span>
-                        Replying to <strong>{replyTo.sender_name}</strong>: {messageText(replyTo)}
+                        {t('Replying to')} <strong>{replyTo.sender_name}</strong>: {messageText(replyTo)}
                       </span>
                     )}
                     {pendingAttachment && (
@@ -2461,7 +2461,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <div className="max-h-48 overflow-y-auto space-y-0.5 surface-2 rounded-2xl p-1.5 thin-scroll">
                   {contacts.length === 0 ? (
                     <p className="text-xs text-ink-3 p-3 text-center">
-                      No contacts yet. Add a contact from the Contacts tab first, then create the group.
+                      {t('No contacts yet. Add a contact from the Contacts tab first, then create the group.')}
                     </p>
                   ) : (
                     contacts.map((c) => {
@@ -2532,10 +2532,10 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 onClick={() => setPollOptions((p) => [...p, ''])}
                 className="text-xs text-blue-600 font-medium"
               >
-                + Add option
+                {t('+ Add option')}
               </button>
               <button type="submit" className="btn btn-primary w-full">
-                Post Poll
+                {t('Post Poll')}
               </button>
             </form>
           </div>
@@ -2583,11 +2583,11 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                         }}
                         className="px-3 py-1.5 rounded-lg surface border border-line text-xs font-semibold"
                       >
-                        Copy safety number
+                        {t('Copy safety number')}
                       </button>
                       {e2eeVerified ? (
                         <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
-                          <ShieldCheck className="w-3.5 h-3.5" /> Safety number confirmed
+                          <ShieldCheck className="w-3.5 h-3.5" /> {t('Safety number confirmed')}
                         </span>
                       ) : (
                         <button
@@ -3055,7 +3055,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 onClick={() => setLinkConfirmUrl(null)}
                 className="btn btn-primary"
               >
-                Open Link
+                {t('Open Link')}
               </a>
             </div>
           </div>
