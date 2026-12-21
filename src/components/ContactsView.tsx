@@ -30,7 +30,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   const [selectedContact, setSelectedContact] = useState<ContactRecord | null>(null);
   const [addQuery, setAddQuery] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [discoverResults, setDiscoverResults] = useState<Array<{ id: string; display_name: string; username: string | null; phone_e164: string }>>([]);
+  const [discoverResults, setDiscoverResults] = useState<Array<{ id: string; display_name: string; username: string | null; phone_e164?: string }>>([]);
 
   // Contact discovery permission & privacy-preserving matching
   const [showPermissionModal, setShowPermissionModal] = useState(false);
@@ -90,7 +90,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
         body: JSON.stringify({ query: addQuery.trim() }),
       });
       setAddQuery('');
-      setFeedback('Contact added to your directory.');
+      setDiscoverResults([]);
+      setFeedback('Contact added to your directory. Tap the message icon to start a chat.');
       await onRefreshContacts();
     } catch (err) {
       setFeedback((err as Error).message);
@@ -99,13 +100,16 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
   const handleDiscover = async (q: string) => {
     setAddQuery(q);
-    if (q.trim().length < 2) {
+    const trimmed = q.trim();
+    // A phone number is added directly with the Add Contact button. Name and
+    // username searches use the discover endpoint.
+    if (trimmed.length < 2 || /^[+]?[\d][\d\s().-]*$/.test(trimmed)) {
       setDiscoverResults([]);
       return;
     }
     try {
-      const res = await apiFetch<{ users: Array<{ id: string; display_name: string; username: string | null; phone_e164: string }> }>(
-        `/api/users/discover?q=${encodeURIComponent(q)}`
+      const res = await apiFetch<{ users: Array<{ id: string; display_name: string; username: string | null; phone_e164?: string }> }>(
+        `/api/users/discover?q=${encodeURIComponent(trimmed)}`
       );
       setDiscoverResults(res.users);
     } catch {
@@ -360,7 +364,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 type="text"
                 value={addQuery}
                 onChange={(e) => handleDiscover(e.target.value)}
-                placeholder="Add by phone (+14155550102) or @username..."
+                placeholder="Add by phone (+268 7860 1720) or @username..."
                 className="flex-1 min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
               />
               <button
@@ -377,21 +381,37 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 {discoverResults.map((u) => (
                   <div key={u.id} className="p-2.5 flex items-center justify-between text-xs">
                     <div>
-                      <span className="font-semibold">{u.display_name}</span> · <span className="font-mono">{u.phone_e164}</span>
+                      <span className="font-semibold">{u.display_name}</span>
+                      {u.phone_e164 && <span> · <span className="font-mono">{u.phone_e164}</span></span>}
                       {u.username && <span> · @{u.username}</span>}
                     </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await apiFetch('/api/contacts', { method: 'POST', body: JSON.stringify({ contactUserId: u.id }) });
-                        setDiscoverResults([]);
-                        setAddQuery('');
-                        await onRefreshContacts();
-                      }}
-                      className="px-2.5 py-1 bg-slate-900 dark:bg-blue-600 text-white rounded-md font-medium"
-                    >
-                      Add
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await apiFetch('/api/contacts', { method: 'POST', body: JSON.stringify({ contactUserId: u.id }) });
+                          setDiscoverResults([]);
+                          setAddQuery('');
+                          await onRefreshContacts();
+                        }}
+                        className="px-2.5 py-1 bg-slate-900 dark:bg-blue-600 text-white rounded-md font-medium"
+                      >
+                        Add
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await apiFetch('/api/contacts', { method: 'POST', body: JSON.stringify({ contactUserId: u.id }) });
+                          setDiscoverResults([]);
+                          setAddQuery('');
+                          await onRefreshContacts();
+                          await onOpenDirectChat(u.id);
+                        }}
+                        className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 font-medium"
+                      >
+                        Message
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

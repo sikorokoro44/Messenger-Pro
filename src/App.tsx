@@ -170,7 +170,15 @@ export default function App() {
 
     const client = createWebSocketClient(
       (event, payload) => {
-        if (event === 'message:new' || event === 'message:edited' || event === 'message:deleted' || event === 'message:reacted' || event === 'conversation:read') {
+        if (
+          event === 'message:new' ||
+          event === 'message:edited' ||
+          event === 'message:deleted' ||
+          event === 'message:reacted' ||
+          event === 'conversation:read' ||
+          event === 'conversation:updated' ||
+          event === 'auth:ack'
+        ) {
           setWsLastEventTs(Date.now());
           if (event === 'message:new') {
             setAriaAnnouncement('New message received');

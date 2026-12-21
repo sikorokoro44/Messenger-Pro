@@ -122,12 +122,28 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [uploading, setUploading] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recordingSec, setRecordingSec] = useState(0);
-  const [offlineQueue, setOfflineQueue] = useState<Array<{ conversationId: string; body: string }>>([]);
+  const offlineQueueKey = `mp_offline_queue_${currentUser.id}`;
+  const [offlineQueue, setOfflineQueue] = useState<Array<{ conversationId: string; body: string; replyToId?: string | null }>>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem(offlineQueueKey) : null;
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter((item) => item && typeof item.conversationId === 'string' && typeof item.body === 'string')
+        : [];
+    } catch {
+      return [];
+    }
+  });
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [groupMembers, setGroupMembers] = useState<Array<{ id: string; display_name: string; username: string | null; role: string }>>([]);
+  const [selectedNewMembers, setSelectedNewMembers] = useState<string[]>([]);
+  const [addingMembers, setAddingMembers] = useState(false);
   const [linkConfirmUrl, setLinkConfirmUrl] = useState<string | null>(null);
   const [activeEmojiMsgId, setActiveEmojiMsgId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const typingTimeoutRef = useRef<number | null>(null);
+  const flushOfflineQueueRef = useRef<() => Promise<void>>(async () => {});
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -218,28 +234,69 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     return () => clearInterval(t);
   }, [recording]);
 
-  // Flush offline queue when online
+  // Persist queued messages and flush them when the connection returns.
   useEffect(() => {
-    const flush = async () => {
-      if (!navigator.onLine || offlineQueue.length === 0) return;
-      const items = [...offlineQueue];
-      setOfflineQueue([]);
-      for (const item of items) {
-        try {
-          await apiFetch(`/api/conversations/${item.conversationId}/messages`, {
-            method: 'POST',
-            body: JSON.stringify({ body: item.body }),
-          });
-        } catch {
-          setOfflineQueue((q) => [...q, item]);
-        }
+    try {
+      window.localStorage.setItem(offlineQueueKey, JSON.stringify(offlineQueue));
+    } catch {
+      // Storage can be full or blocked; the in-memory queue still works.
+    }
+  }, [offlineQueue, offlineQueueKey]);
+
+  const flushOfflineQueue = async () => {
+    if (typeof navigator === 'undefined' || !navigator.onLine || offlineQueue.length === 0) return;
+    const items = [...offlineQueue];
+    setOfflineQueue([]);
+    let failedCount = 0;
+    for (const item of items) {
+      try {
+        await apiFetch(`/api/conversations/${item.conversationId}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({ body: item.body, reply_to_id: item.replyToId || null }),
+        });
+      } catch {
+        failedCount += 1;
+        setOfflineQueue((q) => [...q, item]);
       }
-      if (activeConversationId) fetchMessages(activeConversationId);
-      onRefreshConversations();
+    }
+    if (failedCount === 0) {
+      setErrorBanner(null);
+    } else {
+      setErrorBanner(`${failedCount} queued message(s) could not be sent yet. Tap "Send queued" to try again.`);
+    }
+    if (activeConversationId) fetchMessages(activeConversationId);
+    await onRefreshConversations();
+  };
+  flushOfflineQueueRef.current = flushOfflineQueue;
+
+  useEffect(() => {
+    const onOnline = () => {
+      void flushOfflineQueueRef.current();
     };
-    window.addEventListener('online', flush);
-    return () => window.removeEventListener('online', flush);
-  }, [offlineQueue, activeConversationId]);
+    window.addEventListener('online', onOnline);
+    if (typeof navigator !== 'undefined' && navigator.onLine) void flushOfflineQueueRef.current();
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    };
+  }, [activeConversationId]);
+
+  const handleDraftChange = (val: string) => {
+    setDraftText(val);
+    if (!activeConversationId) return;
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    if (val.length > 0) {
+      onSendTyping(activeConversationId, true);
+      typingTimeoutRef.current = window.setTimeout(() => {
+        onSendTyping(activeConversationId, false);
+      }, 2500);
+    } else {
+      onSendTyping(activeConversationId, false);
+    }
+  };
 
   const filteredConversations = useMemo(() => {
     const now = new Date();
@@ -288,9 +345,15 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     if (!draftText.trim() && !pendingAttachment) return;
 
     if (!navigator.onLine) {
-      setOfflineQueue((q) => [...q, { conversationId: activeConversationId, body: draftText.trim() }]);
+      setOfflineQueue((q) => [
+        ...q,
+        { conversationId: activeConversationId, body: draftText.trim(), replyToId: replyTo?.id || null },
+      ]);
       setDraftText('');
-      setErrorBanner('Offline: message queued and will send automatically when reconnected.');
+      setReplyTo(null);
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      onSendTyping(activeConversationId, false);
+      setErrorBanner('Offline: message queued. It will send automatically when you are back online.');
       return;
     }
 
@@ -327,6 +390,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       setShowSchedulePicker(false);
       setScheduledFor('');
       setViewOnceUpload(false);
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
       onSendTyping(activeConversationId, false);
       await fetchMessages(activeConversationId);
       await onRefreshConversations();
@@ -336,6 +400,10 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   };
 
   const handleFileUpload = async (file: File, forceViewOnce?: boolean) => {
+    if (file.size > 10 * 1024 * 1024) {
+      setErrorBanner('File is too large. Maximum size is 10 MB.');
+      return;
+    }
     setUploading(true);
     setErrorBanner(null);
     const useViewOnce = forceViewOnce ?? viewOnceUpload;
@@ -447,6 +515,39 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       onSelectConversation(res.conversationId);
     } catch (err) {
       setErrorBanner((err as Error).message);
+    }
+  };
+
+  const openThreadOptions = async () => {
+    setShowSafetyModal(true);
+    setSelectedNewMembers([]);
+    if (activeConv?.type === 'group') {
+      try {
+        const res = await apiFetch<{ members: typeof groupMembers }>(`/api/conversations/${activeConv.id}/members`);
+        setGroupMembers(res.members);
+      } catch {
+        setGroupMembers([]);
+      }
+    }
+  };
+
+  const addGroupMembers = async () => {
+    if (!activeConv || selectedNewMembers.length === 0) return;
+    setAddingMembers(true);
+    setErrorBanner(null);
+    try {
+      await apiFetch(`/api/conversations/${activeConv.id}/members`, {
+        method: 'POST',
+        body: JSON.stringify({ memberIds: selectedNewMembers }),
+      });
+      setSelectedNewMembers([]);
+      const res = await apiFetch<{ members: typeof groupMembers }>(`/api/conversations/${activeConv.id}/members`);
+      setGroupMembers(res.members);
+      await onRefreshConversations();
+    } catch (err) {
+      setErrorBanner((err as Error).message);
+    } finally {
+      setAddingMembers(false);
     }
   };
 
@@ -645,7 +746,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             <ShieldCheck className="w-10 h-10 text-blue-600 mb-3" />
             <h2 className="font-display text-xl font-semibold">Select a conversation</h2>
             <p className="text-sm text-slate-500 max-w-md mt-2">
-              Choose an existing thread on the left or start a new encrypted one-to-one chat from your Contacts directory.
+              Choose an existing thread on the left, or open Contacts to start a new one-to-one chat.
             </p>
           </div>
         ) : (
@@ -679,7 +780,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     {typingMap[activeConv.id]
                       ? `${typingMap[activeConv.id]} is typing...`
                       : activeConv.type === 'direct'
-                        ? `${activeConv.peer_presence || 'offline'} · E2EE Verified`
+                        ? `${activeConv.peer_presence || 'offline'}`
                         : `${activeConv.member_count || 1} members · ${activeConv.type}`}
                   </p>
                 </div>
@@ -724,8 +825,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowSafetyModal(true)}
-                  aria-label="Encryption and Thread Settings"
+                  onClick={() => void openThreadOptions()}
+                  aria-label="Thread Settings"
                   className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
                 >
                   <MoreVertical className="w-4 h-4" />
@@ -773,7 +874,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 </div>
               )}
               {loadingMsgs && messages.length === 0 ? (
-                <div className="text-center text-sm text-slate-500 py-8">Loading encrypted message history...</div>
+                <div className="text-center text-sm text-slate-500 py-8">Loading messages...</div>
               ) : displayedMessages.length === 0 ? (
                 <div className="text-center text-sm text-slate-500 py-8">No messages yet. Say hello below.</div>
               ) : (
@@ -965,7 +1066,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                           ))}
 
                           {!m.deleted_for_everyone && (
-                            <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center gap-1">
+                            <div className="flex items-center gap-1 flex-wrap">
                               <button
                                 type="button"
                                 aria-label="React to message"
@@ -1179,10 +1280,25 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 </div>
               )}
 
+              {offlineQueue.length > 0 && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-200">
+                  <span>{offlineQueue.length} message(s) waiting to send.</span>
+                  <button
+                    type="button"
+                    onClick={() => void flushOfflineQueue()}
+                    disabled={typeof navigator !== 'undefined' && !navigator.onLine}
+                    className="px-2.5 py-1 rounded-md bg-amber-600 text-white font-semibold disabled:opacity-50"
+                  >
+                    Send queued
+                  </button>
+                </div>
+              )}
+
               <form onSubmit={sendMessage} className="flex items-center gap-2">
                 <input
                   ref={fileInputRef}
                   type="file"
+                  accept="image/*,video/*,audio/*,.pdf,.txt,.docx,.xlsx,.zip"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
@@ -1199,6 +1315,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 >
                   <Paperclip className="w-4 h-4" />
                 </button>
+                {uploading && <span className="text-xs text-slate-500 shrink-0">Uploading...</span>}
                 <button
                   type="button"
                   onClick={toggleVoiceRecording}
@@ -1260,10 +1377,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   aria-label="Message input"
                   value={recording ? `Recording voice message (${recordingSec}s)...` : draftText}
                   disabled={recording}
-                  onChange={(e) => {
-                    setDraftText(e.target.value);
-                    if (activeConversationId) onSendTyping(activeConversationId, e.target.value.length > 0);
-                  }}
+                  onChange={(e) => handleDraftChange(e.target.value)}
                   placeholder={e2eeEnvelopeMode ? 'Write E2EE encrypted message...' : 'Write a message...'}
                   className="flex-1 min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
@@ -1318,20 +1432,26 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               <div>
                 <span className="block text-xs font-medium mb-2">Add Members</span>
                 <div className="max-h-40 overflow-y-auto space-y-1 border border-slate-200 dark:border-slate-800 rounded-lg p-2">
-                  {contacts.map((c) => (
-                    <label key={c.contact_user_id} className="flex items-center gap-2 p-1.5 text-sm cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={selectedGroupMembers.includes(c.contact_user_id)}
-                        onChange={(e) => {
-                          setSelectedGroupMembers((prev) =>
-                            e.target.checked ? [...prev, c.contact_user_id] : prev.filter((id) => id !== c.contact_user_id)
-                          );
-                        }}
-                      />
-                      <span>{c.display_name || c.phone_e164}</span>
-                    </label>
-                  ))}
+                  {contacts.length === 0 ? (
+                    <p className="text-xs text-slate-500 p-2">
+                      No contacts yet. Add a contact from the Contacts tab first, then create the group.
+                    </p>
+                  ) : (
+                    contacts.map((c) => (
+                      <label key={c.contact_user_id} className="flex items-center gap-2 p-1.5 text-sm cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={selectedGroupMembers.includes(c.contact_user_id)}
+                          onChange={(e) => {
+                            setSelectedGroupMembers((prev) =>
+                              e.target.checked ? [...prev, c.contact_user_id] : prev.filter((id) => id !== c.contact_user_id)
+                            );
+                          }}
+                        />
+                        <span>{c.local_alias || c.display_name || c.phone_e164}</span>
+                      </label>
+                    ))
+                  )}
                 </div>
               </div>
               <button type="submit" className="w-full min-h-[44px] bg-blue-600 text-white rounded-xl font-semibold text-sm">
@@ -1402,6 +1522,50 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 </div>
                 <p className="font-mono text-sm tracking-wider tabular-nums text-slate-800 dark:text-slate-200">{safetyNumber}</p>
                 <p className="text-xs text-slate-500">Compare this 30-digit fingerprint with {activeConv.title} to verify key integrity.</p>
+              </div>
+            )}
+            {activeConv.type === 'group' && (
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+                <div className="font-semibold">Group Members</div>
+                <div className="space-y-1">
+                  {groupMembers.map((m) => (
+                    <div key={m.id} className="flex items-center justify-between gap-2">
+                      <span>{m.display_name || m.username || m.id}</span>
+                      <span className="font-mono text-slate-500">{m.role}</span>
+                    </div>
+                  ))}
+                </div>
+                {contacts.filter((c) => !groupMembers.some((m) => m.id === c.contact_user_id)).length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div className="font-semibold">Add Members from Contacts</div>
+                    <div className="max-h-32 overflow-y-auto space-y-1">
+                      {contacts
+                        .filter((c) => !groupMembers.some((m) => m.id === c.contact_user_id))
+                        .map((c) => (
+                          <label key={c.contact_user_id} className="flex items-center gap-2 p-1 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={selectedNewMembers.includes(c.contact_user_id)}
+                              onChange={(e) =>
+                                setSelectedNewMembers((prev) =>
+                                  e.target.checked ? [...prev, c.contact_user_id] : prev.filter((id) => id !== c.contact_user_id)
+                                )
+                              }
+                            />
+                            <span>{c.local_alias || c.display_name || c.phone_e164}</span>
+                          </label>
+                        ))}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={addingMembers || selectedNewMembers.length === 0}
+                      onClick={() => void addGroupMembers()}
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-50"
+                    >
+                      {addingMembers ? 'Adding...' : `Add ${selectedNewMembers.length || ''} Member${selectedNewMembers.length === 1 ? '' : 's'}`}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
             <div className="space-y-2">

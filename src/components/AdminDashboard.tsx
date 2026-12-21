@@ -138,7 +138,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
         </div>
 
         {registryData && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
             <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
               <div className="text-xs text-slate-500">Total Catalogue IDs</div>
               <div className="text-2xl font-bold font-mono tabular-nums mt-1">{registryData.total}</div>
@@ -146,6 +146,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
             <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
               <div className="text-xs text-emerald-600 font-medium">Verified</div>
               <div className="text-2xl font-bold font-mono tabular-nums mt-1">{registryData.counts.VERIFIED || 0}</div>
+            </div>
+            <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <div className="text-xs text-blue-600 font-medium">In Progress</div>
+              <div className="text-2xl font-bold font-mono tabular-nums mt-1">{registryData.counts.IN_PROGRESS || 0}</div>
             </div>
             <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
               <div className="text-xs text-blue-600 font-medium">Implemented</div>
@@ -192,6 +196,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
               >
                 <option value="ALL">All Statuses</option>
                 <option value="VERIFIED">VERIFIED</option>
+                <option value="IN_PROGRESS">IN_PROGRESS</option>
                 <option value="IMPLEMENTED">IMPLEMENTED</option>
                 <option value="BLOCKED">BLOCKED</option>
               </select>
