@@ -732,8 +732,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               <div className="p-3 rounded-xl surface-2 border border-line text-[11px] text-ink-2 flex gap-2">
                 <ShieldCheck className="w-4 h-4 shrink-0 accent-text mt-0.5" />
                 <span>
-                  The code is generated and hashed server-side and expires in five minutes. No code is shown in the browser or API response.
-                  App Lock (PIN or pattern) is optional and off by default.
+                  {t('The code is generated and hashed server-side and expires in five minutes. No code is shown in the browser or API response. App Lock (PIN or pattern) is optional and off by default.')}
                 </span>
               </div>
 
@@ -766,7 +765,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               <ShieldCheck className="w-5 h-5 accent-text" />
               <h1 className="font-display text-2xl font-bold">{t("Verify SMS Code")}</h1>
             </div>
-            <p className="text-xs text-ink-3 mb-5">{t('Enter the six-digit code sent to')}<span className="font-mono font-semibold">{otpChallenge.maskedPhone}</span>. It expires at{' '}
+            <p className="text-xs text-ink-3 mb-5">{t('Enter the six-digit code sent to')}<span className="font-mono font-semibold">{otpChallenge.maskedPhone}</span>. {t('It expires at')}{' '}
               {formatTime(new Date(otpChallenge.expiresAt))}.
             </p>
 
@@ -832,7 +831,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               </div>
               {!passkeySupported && (
                 <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">
-                  Passkeys are unavailable here; you can still create the account and enroll a passkey later from a supported browser.
+                  {t('Passkeys are unavailable here; you can still create the account and enroll a passkey later from a supported browser.')}
                 </p>
               )}
             </div>
@@ -873,7 +872,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               </div>
               <div>
                 <label htmlFor="profile-photo" className="field-label">
-                  Profile Photo (optional)
+                  {t('Profile Photo (optional)')}
                 </label>
                 <input
                   id="profile-photo"
@@ -1015,8 +1014,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                   <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-[11px] text-amber-800 dark:text-amber-200 flex gap-2">
                     <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>
-                      This account has no registered passkey and no trusted device is signed in. SMS codes are only used to create accounts;
-                      recovery is limited to a passkey or trusted device you already control.
+                      {t('This account has no registered passkey and no trusted device is signed in. SMS codes are only used to create accounts; recovery is limited to a passkey or trusted device you already control.')}
                     </span>
                   </div>
                 )}
