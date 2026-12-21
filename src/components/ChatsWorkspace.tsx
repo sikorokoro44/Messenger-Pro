@@ -1982,7 +1982,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               </button>
                               <button
                                 type="button"
-                                aria-label={m.is_pinned ? 'Unpin message' : 'Pin message'}
+                                aria-label={m.is_pinned ? t('Unpin message') : t('Pin message')}
                                 onClick={async () => {
                                   try {
                                     await apiFetch(`/api/messages/${m.id}/star`, {
@@ -2003,7 +2003,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               </button>
                               <button
                                 type="button"
-                                aria-label="Forward message"
+                                aria-label={t("Forward message")}
                                 onClick={() => {
                                   if (isEncrypted) {
                                     showActionNotice('Encrypted messages cannot be forwarded.');
@@ -2018,7 +2018,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               </button>
                               <button
                                 type="button"
-                                aria-label="Copy message text"
+                                aria-label={t("Copy message text")}
                                 onClick={async () => {
                                   const ok = await copyToClipboard(displayBody);
                                   showActionNotice(ok ? 'Message copied.' : 'Could not copy this message.');
@@ -2029,8 +2029,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               </button>
                               <button
                                 type="button"
-                                aria-label="Delete message for me"
-                                title="Delete for me"
+                                aria-label={t("Delete message for me")}
+                                title={t("Delete for me")}
                                 onClick={() => setDeleteTarget({ message: m, scope: 'me' })}
                                 className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
@@ -2039,8 +2039,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               {!isMine && (
                                 <button
                                   type="button"
-                                  aria-label="Report message"
-                                  title="Report message"
+                                  aria-label={t("Report message")}
+                                  title={t("Report message")}
                                   onClick={() => {
                                     setReportReason('');
                                     setReportError(null);
@@ -2056,7 +2056,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                   {!isEncrypted && (
                                     <button
                                       type="button"
-                                      aria-label="Edit message"
+                                      aria-label={t("Edit message")}
                                       onClick={() => {
                                         setEditingMsg(m);
                                         setDraftText(m.body);
@@ -2068,8 +2068,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                   )}
                                   <button
                                     type="button"
-                                    aria-label="Delete message for everyone"
-                                    title="Delete for everyone"
+                                    aria-label={t("Delete message for everyone")}
+                                    title={t("Delete for everyone")}
                                     onClick={() => setDeleteTarget({ message: m, scope: 'everyone' })}
                                     className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-red-50 dark:hover:bg-red-950/40 text-red-500"
                                   >
@@ -2136,7 +2136,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                       >
                         Summarize Thread
                       </button>
-                      <button type="button" onClick={() => setShowAiStrip(false)} aria-label="Close AI copilot">
+                      <button type="button" onClick={() => setShowAiStrip(false)} aria-label={t("Close AI copilot")}>
                         <X className="w-4 h-4" />
                       </button>
                     </div>
@@ -2180,7 +2180,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     )}
                     {showSchedulePicker && (
                       <div className="flex items-center gap-2 mt-1">
-                        <label htmlFor="schedule-dt">Schedule send:</label>
+                        <label htmlFor="schedule-dt">{t("Schedule send:")}</label>
                         <input
                           id="schedule-dt"
                           type="datetime-local"
@@ -2193,7 +2193,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   </div>
                   <button
                     type="button"
-                    aria-label="Clear composer attachment or reply"
+                    aria-label={t("Clear composer attachment or reply")}
                     onClick={() => {
                       setReplyTo(null);
                       setEditingMsg(null);
@@ -2235,7 +2235,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  aria-label="Attach photo or file"
+                  aria-label={t("Attach photo or file")}
                   disabled={uploading}
                   className="icon-btn surface-2 shrink-0 mb-0.5 sm:mb-0"
                 >
@@ -2244,7 +2244,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={toggleVoiceRecording}
-                  aria-label={recording ? 'Stop voice recording' : 'Record voice message'}
+                  aria-label={recording ? t('Stop voice recording') : t('Record voice message')}
                   className={`icon-btn shrink-0 mb-0.5 sm:mb-0 ${
                     recording
                       ? 'bg-red-600 text-white hover:bg-red-700'
@@ -2256,7 +2256,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowPollModal(true)}
-                  aria-label="Create poll"
+                  aria-label={t("Create poll")}
                   className="hidden sm:inline-flex icon-btn surface-2 shrink-0"
                 >
                   <BarChart2 className="w-[18px] h-[18px]" />
@@ -2264,7 +2264,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowSchedulePicker((s) => !s)}
-                  aria-label="Schedule message"
+                  aria-label={t("Schedule message")}
                   className="hidden sm:inline-flex icon-btn surface-2 shrink-0"
                 >
                   <Clock className="w-[18px] h-[18px]" />
@@ -2272,7 +2272,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowAiStrip((s) => !s)}
-                  aria-label="Toggle AI assistant"
+                  aria-label={t("Toggle AI assistant")}
                   className={`hidden sm:inline-flex icon-btn shrink-0 ${
                     showAiStrip ? 'accent-bg text-white hover:opacity-90' : 'surface-2'
                   }`}
@@ -2283,7 +2283,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowSafetyModal(true)}
-                    aria-label="Encryption status and safety number"
+                    aria-label={t("Encryption status and safety number")}
                     title={e2eeFullyActive ? 'Encrypted on this device. Open safety number.' : 'Encryption is not active yet. Open safety number.'}
                     className={`hidden sm:inline-flex icon-btn shrink-0 ${
                       e2eeFullyActive ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'surface-2'
@@ -2295,7 +2295,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
                 <input
                   type="text"
-                  aria-label="Message input"
+                  aria-label={t("Message input")}
                   value={recording ? `Recording voice message (${recordingSec}s)…` : draftText}
                   disabled={recording}
                   onChange={(e) => handleDraftChange(e.target.value)}
@@ -2305,7 +2305,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
                 <button
                   type="submit"
-                  aria-label="Send message"
+                  aria-label={t("Send message")}
                   disabled={recording || (!draftText.trim() && !pendingAttachment)}
                   className="btn btn-primary min-h-[44px] min-w-[44px] px-3 sm:px-4 rounded-full shrink-0 mb-0.5 sm:mb-0 disabled:opacity-40"
                 >
@@ -2320,12 +2320,12 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
       {/* New Chat Sheet */}
       {showNewChat && (
-        <div role="dialog" aria-modal="true" aria-label="New chat" className="sheet-overlay" onClick={() => setShowNewChat(false)}>
+        <div role="dialog" aria-modal="true" aria-label={t("New chat")} className="sheet-overlay" onClick={() => setShowNewChat(false)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-display text-lg font-bold">New chat</h2>
-              <button type="button" onClick={() => setShowNewChat(false)} aria-label="Close new chat" className="icon-btn">
+              <h2 className="font-display text-lg font-bold">{t("New chat")}</h2>
+              <button type="button" onClick={() => setShowNewChat(false)} aria-label={t("Close new chat")} className="icon-btn">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -2342,8 +2342,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <Users className="w-5 h-5" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-sm">New group</span>
-                <span className="block text-xs text-ink-3">Bring your people together in one chat</span>
+                <span className="block font-semibold text-sm">{t("New group")}</span>
+                <span className="block text-xs text-ink-3">{t("Bring your people together in one chat")}</span>
               </span>
               <Plus className="w-4 h-4 text-ink-3" />
             </button>
@@ -2354,21 +2354,21 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 type="search"
                 value={newChatSearch}
                 onChange={(e) => setNewChatSearch(e.target.value)}
-                placeholder="Search your contacts"
-                aria-label="Search contacts"
+                placeholder={t("Search your contacts")}
+                aria-label={t("Search contacts")}
                 className="input pl-10 rounded-full surface-2 border-transparent text-sm"
               />
             </div>
 
-            <div className="text-[11px] font-bold uppercase tracking-wide text-ink-3 px-1 pt-1 pb-1.5">Contacts</div>
+            <div className="text-[11px] font-bold uppercase tracking-wide text-ink-3 px-1 pt-1 pb-1.5">{t("Contacts")}</div>
             <div className="-mx-1 max-h-[42dvh] overflow-y-auto thin-scroll">
               {contacts.length === 0 ? (
                 <div className="text-center px-4 py-6">
                   <div className="w-12 h-12 rounded-2xl surface-2 accent-text flex items-center justify-center mx-auto mb-3">
                     <UserPlus className="w-5 h-5" />
                   </div>
-                  <p className="text-sm font-semibold">No contacts yet</p>
-                  <p className="text-xs text-ink-3 mt-1 mb-4">Add someone by phone number first. Then you can chat here.</p>
+                  <p className="text-sm font-semibold">{t("No contacts yet")}</p>
+                  <p className="text-xs text-ink-3 mt-1 mb-4">{t("Add someone by phone number first. Then you can chat here.")}</p>
                   {onOpenContacts && (
                     <button
                       type="button"
