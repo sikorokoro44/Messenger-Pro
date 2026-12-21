@@ -21,6 +21,7 @@ import { apiFetch, createWebSocketClient, setAccessToken, tryRefreshSession } fr
 import { conversationCacheKey, readCachedJson, writeCachedJson } from './lib/offlineCache';
 import { isWebAuthnSupported, signBrowserPasskeyAssertion } from './lib/webauthnClient';
 import { AuthFlow } from './components/AuthFlow';
+import { LanguageProvider, getDeviceLanguage, normalizeLang, setDeviceLanguage } from './i18n';
 import { PatternPad } from './components/PatternPad';
 import { ChatsWorkspace } from './components/ChatsWorkspace';
 import type { ActiveCallState } from './components/CallsWorkspace';
@@ -58,6 +59,7 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [settings, setSettings] = useState<UserSettings | null>(null);
+  const [deviceLang, setDeviceLang] = useState(getDeviceLanguage());
   const [activeNav, setActiveNav] = useState<NavDestination>('chats');
 
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -487,7 +489,10 @@ export default function App() {
     setActiveNav('chats');
   };
 
+  const appLanguage = normalizeLang(currentUser && settings ? settings.language : deviceLang);
+
   return (
+    <LanguageProvider language={appLanguage} onLanguageChange={setDeviceLang}>
     <div className="h-[100dvh] app-bg flex flex-col overflow-hidden">
       <a href="#main-workspace" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-3 accent-bg text-white rounded-lg">
         Skip to workspace
@@ -1046,5 +1051,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </LanguageProvider>
   );
 }
