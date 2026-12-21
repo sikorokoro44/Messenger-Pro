@@ -98,64 +98,6 @@ index b605ce3..2928461 100644
 +                    const normalized = normalizeLang(lang);
 +                    setDeviceLanguage(normalized);
 +                    setStoredUserLanguage(currentUser.id, normalized);
-+                  }}
-                   className="input w-auto text-xs"
-                 >
--                  <option value="en">English (US)</option>
--                  <option value="es">Español</option>
--                  <option value="fr">Français</option>
--                  <option value="de">Deutsch</option>
--                  .option value="ar">العربية</option>
-+                  <option value="en">English</option>
-+                  <option value="ss">siSwati</option>
-                 </select>
-               </div>
-               <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
-@@ -398,6 +400,11 @@ const VERIFIED_CORE: Record<number, string> = {
-   398: 'Chat list and recent messages are restored from local cache on open, then refreshed from the server; offline state is shown.',
-   921: 'Data usage settings include a Data Saver toggle, connection detection, and session data-saved totals.',
-   922: 'Low-data mode reduces image quality and thumbnail size; off by default on Wi-Fi and suggested on mobile data.',
-+  65: 'Default interface language is English; user and device language choice is persisted and applied app-wide.',
-+  68: 'Account locale is stored in settings.language and synced per user; device language is stored in localStorage.',
-+  96: 'Language settings tab offers English and siSwati and persists the choice per user and per device.',
-+  911: 'First screen after install offers a language choice before sign up; device language is applied immediately.',
-+  912: 'Localization layer uses typed dictionaries (src/i18n/en.ts, src/i18n/siswati.ts) with fallback to English; unit-tested.',
-   656: 'Block and unblock are available from thread options and contacts, stored in contacts.is_blocked, and blocked direct chats reject new messages.',
-   657: 'Report user opens a reason dialog and stores an abuse_reports row with target_type user.',
-   658: 'Report message opens a reason dialog and stores an abuse_reports row with target_type message.',
-@@ -62,6 +65,9 @@ import {
-   type E2eeStorage,
- } from './e2ee';
- import { isEncryptedMessageBody, safeMessagePreview, validateE2eeKeyPublishInput } from '../../server/e2ee';
-+import { en } from '../i18n/en';
-+import { siswati } from '../i18n/siswati';
-+import { t } from '../i18n/core';
- import dgram from 'node:dgram';
- import http from 'node:http';
- import {
-@@ -2166,3 +2169,25 @@ test('offline queue helpers enqueue, remove, and parse safely', () => {
-   assert.deepEqual(parseOfflineQueue(serialized), queue);
-   assert.deepEqual(parseOfflineQueue('{bad json'), []);
- });
-+
-+test('i18n: every English key exists in siSwati dictionary', () => {
-+  for (const key of Object.keys(en)) {
-+    assert.ok(Object.prototype.hasOwnProperty.call(siswati, key), `missing siSwati key: ${key}`);
-+    assert.notEqual(siswati[key], '', `empty siSwati value: ${key}`);
-+  }
-+});
-+
-+test('i18n: fallback to English for missing key', () => {
-+  const missingKey = '__test_missing_key__';
-+  assert.equal(t(missingKey, 'ss'), missingKey);
-+  // A real English key present in both returns siSwati when available.
-+  assert.equal(t('common.save', 'ss'), siswati['common.save']);
-+  // Fallback: temporarily remove a key from siSwati and confirm English value is returned.
-+  const saved = siswati['common.cancel'];
-+  delete (siswati as Record<string, string>)['common.cancel'];
-+  try {
-+    assert.equal(t('common.cancel', 'ss'), en['common.cancel']);
-+  } finally {
-+    (siswati as Record<string, string>)['common.cancel'] = saved;
-+  }
-+});
++                  }
+                 <option value="en">English</option>
++                 <option value="ss">siSwati</option>
