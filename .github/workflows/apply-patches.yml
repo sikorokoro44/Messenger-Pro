@@ -16,9 +16,14 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Apply patches
         run: |
-          if ls patches/*.patch >/dev/null 2>&1; then
-            for p in patches/*.patch; do
-              git apply "$p"
+          shopt -s nullglob
+          files=(patches/*.patch patches/*.patch.gz)
+          if [ ${#files[@]} -gt 0 ]; then
+            for p in "${files[@]}"; do
+              case "$p" in
+                *.patch.gz) gzip -dc "$p" | git apply ;;
+                *) git apply "$p" ;;
+              esac
             done
             rm -rf patches
             git config user.name "github-actions[bot]"
