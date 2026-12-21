@@ -928,6 +928,10 @@ export const siswati: Dictionary = {
   'Save Task': 'Gcina umsebenti',
   'Moderation Result:': 'Umphumela wekulinganisa:',
   'Flagged': 'Kumakwe',
+  'More': 'Lokunyenti',
+  'Notifications': 'Tatiso',
+  'Use fingerprint or face': 'Sebentisa uphawu lweminwe noma buso',
+  'Welcome back': 'Wemukelekile kabusha',
 
   // AdminDashboard
   'Honest tracking of all 1,000 catalogue targets (MP-0001–MP-1000), platform health, and moderation controls.': 'Kulandzela lokucotfo kwato tonkhe tinhloso letingu-1 000 (MP-0001–MP-1000), imphilo yeplathifomu, kanye nekulinganisa.',

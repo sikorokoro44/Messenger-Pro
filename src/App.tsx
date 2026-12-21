@@ -21,7 +21,7 @@ import { apiFetch, createWebSocketClient, setAccessToken, tryRefreshSession } fr
 import { conversationCacheKey, readCachedJson, writeCachedJson } from './lib/offlineCache';
 import { isWebAuthnSupported, signBrowserPasskeyAssertion } from './lib/webauthnClient';
 import { AuthFlow } from './components/AuthFlow';
-import { LanguageProvider, getDeviceLanguage, normalizeLang, setDeviceLanguage } from './i18n';
+import { LanguageProvider, getDeviceLanguage, normalizeLang, setDeviceLanguage, useT } from './i18n';
 import { PatternPad } from './components/PatternPad';
 import { ChatsWorkspace } from './components/ChatsWorkspace';
 import type { ActiveCallState } from './components/CallsWorkspace';
@@ -56,6 +56,7 @@ type NavDestination =
   | 'admin';
 
 export default function App() {
+  const t = useT();
   const [booting, setBooting] = useState(true);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [settings, setSettings] = useState<UserSettings | null>(null);
@@ -389,7 +390,7 @@ export default function App() {
             <Lock className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="font-display text-xl font-bold">Welcome back</h1>
+            <h1 className="font-display text-xl font-bold">{t('Welcome back')}</h1>
             <p className="text-sm text-ink-2 mt-1">
               {appLockMode === 'pattern' ? 'Draw your pattern to open your chats.' : 'Enter your PIN to open your chats.'}
             </p>
@@ -448,7 +449,7 @@ export default function App() {
               className="btn btn-secondary w-full"
             >
               <Fingerprint className="w-4 h-4 accent-text" />
-              <span>Use fingerprint or face</span>
+              <span>{t('Use fingerprint or face')}</span>
             </button>
           )}
         </div>
@@ -816,7 +817,7 @@ export default function App() {
           <span className={`flex items-center justify-center w-11 h-7 rounded-full ${['social', 'productivity', 'ai', 'settings', 'admin'].includes(activeNav) ? 'bg-[color-mix(in_srgb,var(--accent-color)_12%,transparent)]' : ''}`}>
             <LayoutGrid className="w-[19px] h-[19px]" />
           </span>
-          <span>More</span>
+          <span>{t('More')}</span>
         </button>
       </nav>
 
@@ -826,7 +827,7 @@ export default function App() {
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-base font-bold">More</h2>
+              <h2 className="font-display text-base font-bold">{t('More')}</h2>
               <button
                 type="button"
                 onClick={() => setShowMobileMore(false)}
@@ -884,7 +885,7 @@ export default function App() {
             className="fixed right-2 left-2 sm:left-auto top-16 z-50 sm:w-96 max-h-[75dvh] surface border border-line rounded-3xl shadow-xl flex flex-col overflow-hidden animate-rise"
           >
             <div className="p-4 border-b border-line flex items-center justify-between">
-              <h2 className="font-display font-bold text-base">Notifications</h2>
+              <h2 className="font-display font-bold text-base">{t('Notifications')}</h2>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -975,7 +976,7 @@ export default function App() {
                 <>
                   {globalResults.messages.length > 0 && (
                     <div className="space-y-1">
-                      <div className="text-[11px] font-bold uppercase tracking-wide text-ink-3 px-2">Messages</div>
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-ink-3 px-2">{t('Messages')}</div>
                       {globalResults.messages.map((m) => (
                         <button
                           key={m.id}
@@ -1000,7 +1001,7 @@ export default function App() {
                   )}
                   {globalResults.contacts.length > 0 && (
                     <div className="space-y-1">
-                      <div className="text-[11px] font-bold uppercase tracking-wide text-ink-3 px-2">Contacts</div>
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-ink-3 px-2">{t('Contacts')}</div>
                       {globalResults.contacts.map((c) => (
                         <button
                           key={c.id}
@@ -1028,7 +1029,7 @@ export default function App() {
                   )}
                   {globalResults.tasks.length > 0 && (
                     <div className="space-y-1">
-                      <div className="text-[11px] font-bold uppercase tracking-wide text-ink-3 px-2">Tasks</div>
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-ink-3 px-2">{t('Tasks')}</div>
                       {globalResults.tasks.map((t) => (
                         <button
                           key={t.id}

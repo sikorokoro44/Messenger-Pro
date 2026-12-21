@@ -916,6 +916,10 @@ export const en: Dictionary = {
   'Save Task': 'Save Task',
   'Moderation Result:': 'Moderation Result:',
   'Flagged': 'Flagged',
+  'More': 'More',
+  'Notifications': 'Notifications',
+  'Use fingerprint or face': 'Use fingerprint or face',
+  'Welcome back': 'Welcome back',
 
   // AdminDashboard
   'Honest tracking of all 1,000 catalogue targets (MP-0001–MP-1000), platform health, and moderation controls.': 'Honest tracking of all 1,000 catalogue targets (MP-0001–MP-1000), platform health, and moderation controls.',
