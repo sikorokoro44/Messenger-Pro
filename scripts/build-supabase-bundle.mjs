@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds supabase/apply-mp-schema.sql from the three ordered migrations.
+// Builds supabase/apply-mp-schema.sql from the four ordered migrations.
 //
 // The individual migrations stay canonical (they are what Supabase CLI applies
 // in order). The bundle exists because pasting three separate files into the
@@ -33,15 +33,19 @@ export const BUNDLE_OUTPUT = 'supabase/apply-mp-schema.sql';
 export const BUNDLE_SOURCES = [
   {
     file: 'supabase/migrations/202612040010_mp_durable_persistence.sql',
-    phase: 'PHASE 1/3 - tables, indexes, and private attachment bucket',
+    phase: 'PHASE 1/4 - tables, indexes, and private attachment bucket',
   },
   {
     file: 'supabase/migrations/202612040012_mp_sms_otp_registration.sql',
-    phase: 'PHASE 2/3 - additive SMS OTP columns and index',
+    phase: 'PHASE 2/4 - additive SMS OTP columns and index',
+  },
+  {
+    file: 'supabase/migrations/202612210001_mp_messenger_essentials.sql',
+    phase: 'PHASE 3/4 - everyday messenger columns, message hides and new-table RLS',
   },
   {
     file: 'supabase/migrations/202612040011_mp_durable_rls.sql',
-    phase: 'PHASE 3/3 - enable RLS and grant only service_role',
+    phase: 'PHASE 4/4 - enable RLS and grant only service_role',
   },
 ];
 
@@ -70,6 +74,7 @@ export function buildBundle(root = process.cwd()) {
 -- project's SQL editor. It is the same DDL as:
 --   supabase/migrations/202612040010_mp_durable_persistence.sql
 --   supabase/migrations/202612040012_mp_sms_otp_registration.sql
+--   supabase/migrations/202612210001_mp_messenger_essentials.sql
 --   supabase/migrations/202612040011_mp_durable_rls.sql
 --
 -- Properties:
