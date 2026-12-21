@@ -433,80 +433,114 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           </form>
 
           {/* Filter & Sort Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <div className="space-y-3">
+            <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
               {(['all', 'online', 'favorites', 'blocked'] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setFilter(f)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg capitalize ${
-                    filter === f ? 'bg-white dark:bg-slate-900 shadow-sm text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'
-                  }`}
+                  className={`chip capitalize ${filter === f ? 'chip-active' : ''}`}
                 >
-                  {f}
+                  {f === 'favorites' ? 'Favorites' : f}
                 </button>
               ))}
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-4 h-4 text-ink-3 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Filter directory..."
-                  className="min-h-[38px] pl-8 pr-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  placeholder="Search contacts"
+                  aria-label="Search contacts"
+                  className="input min-h-[42px] pl-10 rounded-full surface-2 border-transparent text-sm"
                 />
               </div>
               <select
                 aria-label="Sort contacts"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as 'favorites' | 'alpha' | 'recent')}
-                className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                className="input min-h-[42px] w-auto max-w-[40%] rounded-full surface-2 border-transparent text-xs font-medium pr-2"
               >
-                <option value="favorites">Favorites First</option>
-                <option value="alpha">Alphabetical</option>
-                <option value="recent">Recently Active</option>
+                <option value="favorites">Favorites first</option>
+                <option value="alpha">A to Z</option>
+                <option value="recent">Recently active</option>
               </select>
             </div>
           </div>
 
           {/* Contact Rows */}
-          <div className="border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="card overflow-hidden divide-y divide-[var(--line)]">
             {filtered.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">No contacts match this view.</div>
+              <div className="text-center px-6 py-12">
+                <div className="w-16 h-16 rounded-2xl surface-2 accent-text flex items-center justify-center mx-auto mb-4">
+                  <Users className="w-7 h-7" />
+                </div>
+                <h3 className="font-display text-base font-bold">
+                  {search.trim() ? 'No contacts found' : filter !== 'all' ? `No ${filter} contacts` : contacts.length === 0 ? 'No contacts yet' : 'Nothing here yet'}
+                </h3>
+                <p className="text-sm text-ink-3 mt-1 max-w-[250px] mx-auto">
+                  {search.trim()
+                    ? 'Try another name or phone number.'
+                    : filter !== 'all'
+                      ? 'Pick another filter above.'
+                      : 'Add someone by phone number above. Then send them a message.'}
+                </p>
+              </div>
             ) : (
               filtered.map((c) => {
                 const online = c.presence_status !== 'offline' && c.presence_status !== 'invisible';
+                return (
+                  <div key={c.contact_user_id} className="p-3 flex items-center justify-between gap-2 hover:bg-[var(--surface-2)] transition-colors">
                     <button
                       type="button"
-                      onClick={() => onOpenDirectChat(c.contact_user_id)}
-                      aria-label={`Message ${c.display_name}`}
-                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950 text-blue-600"
+                      onClick={() => setSelectedContact(c)}
+                      className="flex items-center gap-3 text-left min-w-0 flex-1 rounded-xl"
                     >
-                      <MessageSquare className="w-4 h-4" />
+                      <span className="avatar avatar-md relative">
+                        {c.avatar_url ? (
+                          <img src={c.avatar_url} alt={c.display_name} referrerPolicy="no-referrer" />
+                        ) : (
+                          contactInitials(c.local_alias || c.display_name)
+                        )}
+                        <span className={`absolute -bottom-0.5 -right-0.5 status-dot ${online ? 'status-dot-online' : ''}`} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5">
+                          <span className="font-semibold text-[15px] truncate">{c.local_alias || c.display_name}</span>
+                          {c.verified && <CheckCircle2 className="w-4 h-4 accent-text shrink-0" aria-label="Verified" />}
+                          {c.is_favorite && <Star className="w-3.5 h-3.5 text-amber-500 shrink-0 fill-amber-500" aria-label="Favorite" />}
+                        </span>
+                        <span className="block text-xs text-ink-3 truncate mt-0.5">
+                          {online ? 'Online' : 'Offline'} · {formatPhoneDisplay(c.phone_e164)}
+                        </span>
+                      </span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onStartCall(c.contact_user_id, c.display_name, 'voice')}
-                      aria-label={`Voice call ${c.display_name}`}
-                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                    >
-                      <Phone className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onStartCall(c.contact_user_id, c.display_name, 'video')}
-                      aria-label={`Video call ${c.display_name}`}
-                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                    >
-                      <Video className="w-4 h-4" />
-                    </button>
+
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onStartCall(c.contact_user_id, c.display_name, 'voice')}
+                        aria-label={`Call ${c.display_name}`}
+                        className="icon-btn"
+                      >
+                        <Phone className="w-[18px] h-[18px]" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenDirectChat(c.contact_user_id)}
+                        aria-label={`Message ${c.display_name}`}
+                        className="icon-btn accent-text bg-[color-mix(in_srgb,var(--accent-color)_11%,transparent)]"
+                      >
+                        <MessageSquare className="w-[18px] h-[18px]" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
@@ -545,70 +579,40 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             </p>
           </div>
 
-          <div className="space-y-3">
-            <div>
-              <label htmlFor="contact-alias" className="block text-xs font-medium mb-1">Local Alias</label>
-              <input
-                id="contact-alias"
-                value={selectedContact.local_alias || ''}
-                onChange={(e) => setSelectedContact({ ...selectedContact, local_alias: e.target.value })}
-                onBlur={() => updateContact(selectedContact.contact_user_id, { local_alias: selectedContact.local_alias })}
-                placeholder="Custom display nickname"
-                className="w-full min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-              />
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="contact-alias" className="field-label">Local alias</label>
+                <input
+                  id="contact-alias"
+                  value={selectedContact.local_alias || ''}
+                  onChange={(e) => setSelectedContact({ ...selectedContact, local_alias: e.target.value })}
+                  onBlur={() => updateContact(selectedContact.contact_user_id, { local_alias: selectedContact.local_alias })}
+                  placeholder="Other name for this contact"
+                  className="input min-h-[42px] text-sm"
+                />
+              </div>
             </div>
-            <div>
-              <label htmlFor="contact-notes" className="block text-xs font-medium mb-1">Private Notes</label>
-              <textarea
-                id="contact-notes"
-                rows={3}
-                value={selectedContact.notes}
-                onChange={(e) => setSelectedContact({ ...selectedContact, notes: e.target.value })}
-                onBlur={() => updateContact(selectedContact.contact_user_id, { notes: selectedContact.notes })}
-                className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-              />
-            </div>
-          </div>
 
-          <div className="space-y-2 pt-2">
-            <button
-              type="button"
-              onClick={() => updateContact(selectedContact.contact_user_id, { is_favorite: !selectedContact.is_favorite })}
-              className="w-full min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs flex items-center justify-between"
-            >
-              <span>{selectedContact.is_favorite ? 'Remove from Favorites' : 'Add to Favorites'}</span>
-              <Star className="w-4 h-4 text-amber-500" />
-            </button>
-            <button
-              type="button"
-              onClick={() => updateContact(selectedContact.contact_user_id, { is_pinned: !selectedContact.is_pinned })}
-              className="w-full min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs flex items-center justify-between"
-            >
-              <span>{selectedContact.is_pinned ? 'Unpin Contact' : 'Pin Contact'}</span>
-              <Pin className="w-4 h-4 text-blue-600" />
-            </button>
-            <button
-              type="button"
-              onClick={() => updateContact(selectedContact.contact_user_id, { is_blocked: !selectedContact.is_blocked })}
-              className="w-full min-h-[40px] px-3 rounded-lg border border-red-200 dark:border-red-900 text-red-600 text-xs flex items-center justify-between"
-            >
-              <span>{selectedContact.is_blocked ? 'Unblock Contact' : 'Block Contact'}</span>
-              <Ban className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                await apiFetch(`/api/contacts/${selectedContact.contact_user_id}`, { method: 'DELETE' });
-                setSelectedContact(null);
-                await onRefreshContacts();
-              }}
-              className="w-full min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 text-xs flex items-center justify-between"
-            >
-              <span>Remove Contact</span>
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
-        </aside>
+            <div className="space-y-1.5 pt-1">
+              <button
+                type="button"
+                onClick={() => updateContact(selectedContact.contact_user_id, { is_favorite: !selectedContact.is_favorite })}
+                className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
+              >
+                <span>{selectedContact.is_favorite ? 'Remove from favorites' : 'Add to favorites'}</span>
+                <Star className={`w-4 h-4 ${selectedContact.is_favorite ? 'text-amber-500 fill-amber-500' : 'text-ink-3'}`} />
+              </button>
+              <button
+                type="button"
+                onClick={() => updateContact(selectedContact.contact_user_id, { is_pinned: !selectedContact.is_pinned })}
+                className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
+              >
+                <span>{selectedContact.is_pinned ? 'Unpin contact' : 'Pin contact'}</span>
+                <Pin className="w-4 h-4 accent-text" />
+              </button>
+              <button
+            </div>
+          </aside>
       )}
 
       {/* Contact Discovery Permission Modal */}
