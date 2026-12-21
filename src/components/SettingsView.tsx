@@ -730,7 +730,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       value={appLockCurrentSecret}
                       onChange={(e) => setAppLockCurrentSecret(e.target.value)}
                       placeholder="Current PIN/pattern"
-                      className="flex-1 min-w-[160px] min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-sm"
+                      className="flex-1 min-w-[160px] input w-auto font-mono text-sm"
                     />
                   ) : null}
                 </div>
@@ -742,7 +742,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={pinInput}
                     onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
                     placeholder="New 4–6 digit PIN"
-                    className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-sm"
+                    className="input font-mono text-sm"
                   />
                 ) : (
                   <PatternPad value={appLockSecret} onChange={setAppLockSecret} label="New pattern (tap 4–9 unique dots)" />
@@ -779,7 +779,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         setErrorMsg((err as Error).message);
                       }
                     }}
-                    className="min-h-[40px] px-4 bg-blue-600 text-white text-xs font-semibold rounded-xl"
+                    className="btn btn-primary text-xs"
                   >
                     {currentUser.app_lock_enabled || currentUser.pin_enabled ? 'Update App Lock' : 'Enable App Lock'}
                   </button>
@@ -800,7 +800,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           setErrorMsg((err as Error).message);
                         }
                       }}
-                      className="min-h-[40px] px-3 border border-slate-200 dark:border-slate-700 text-xs rounded-xl"
+                      className="btn btn-secondary text-xs"
                     >
                       Disable
                     </button>
@@ -812,20 +812,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'devices' && (
             <div className="space-y-5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="font-display text-2xl font-bold">Active Devices & Sessions</h1>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={loadSecurityAndData}
-                    className="px-3 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-xl font-medium inline-flex items-center gap-1.5"
+                    className="px-3 py-2 text-xs border border-line rounded-xl font-medium inline-flex items-center gap-1.5"
                   >
                     <RefreshCw className="w-3.5 h-3.5" /> Refresh
                   </button>
                   <button
                     type="button"
                     onClick={onLogoutAll}
-                    className="px-3 py-2 text-xs text-red-600 border border-red-200 dark:border-red-900 rounded-xl font-semibold"
+                    className="btn btn-danger text-xs"
                   >
                     Log Out Everywhere
                   </button>
@@ -838,12 +838,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     Pending Trusted Device Approvals ({approvals.length})
                   </div>
                   {approvals.map((a) => (
-                    <div key={a.id} className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900 flex items-center justify-between gap-3 text-xs">
+                    <div key={a.id} className="p-3 rounded-xl surface border border-amber-200 dark:border-amber-900 flex items-center justify-between gap-3 text-xs">
                       <div>
                         <div className="font-semibold">
-                          {a.device_name} ({a.device_os}) · <span className="uppercase font-mono text-blue-600">{a.purpose}</span>
+                          {a.device_name} ({a.device_os}) · <span className="uppercase font-mono accent-text">{a.purpose}</span>
                         </div>
-                        <div className="text-slate-500 font-mono">
+                        <div className="text-ink-3 font-mono">
                           IP: {a.ip_addr} · Expires {new Date(a.expires_at).toLocaleTimeString()}
                         </div>
                       </div>
@@ -858,7 +858,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             setFeedback('Device request approved.');
                             await loadSecurityAndData();
                           }}
-                          className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg font-semibold"
+                          className="btn btn-primary text-xs"
                         >
                           Approve
                         </button>
@@ -872,7 +872,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             setFeedback('Device request rejected.');
                             await loadSecurityAndData();
                           }}
-                          className="px-3 py-1.5 border border-red-200 text-red-600 rounded-lg font-semibold"
+                          className="btn btn-danger text-xs"
                         >
                           Reject
                         </button>
@@ -882,14 +882,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               )}
 
-              <div className="border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="card overflow-hidden divide-y divide-line">
                 {sessions.map((s) => (
-                  <div key={s.id} className="p-4 flex items-center justify-between gap-4">
+                  <div key={s.id} className="p-4 flex items-start justify-between gap-3">
                     <div>
                       <div className="text-sm font-semibold">
                         {s.device_name} {s.is_current && '(Current Device)'}
                       </div>
-                      <div className="text-xs font-mono text-slate-500">
+                      <div className="text-xs font-mono text-ink-3 break-words">
                         {s.device_os} · {s.ip_addr} · Created {new Date(s.created_at).toLocaleString()}
                       </div>
                     </div>
@@ -900,7 +900,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           await apiFetch(`/api/auth/sessions/${s.id}`, { method: 'DELETE' });
                           loadSecurityAndData();
                         }}
-                        className="px-3 py-1.5 text-xs text-red-600 border border-red-200 rounded-lg"
+                        className="btn btn-danger text-xs"
                       >
                         Revoke
                       </button>
@@ -913,7 +913,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'backup' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="font-display text-2xl font-bold">Encrypted Backup & Restore</h1>
                 <button
                   type="button"
@@ -922,17 +922,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     await loadSecurityAndData();
                     setFeedback('Encrypted snapshot created.');
                   }}
-                  className="min-h-[40px] px-4 bg-blue-600 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-2"
+                  className="btn btn-primary text-xs"
                 >
                   <RefreshCw className="w-3.5 h-3.5" /> Create Backup Now
                 </button>
               </div>
               <div className="space-y-3">
                 {backups.map((b) => (
-                  <div key={b.id} className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+                  <div key={b.id} className="card p-4 flex items-center justify-between gap-4">
                     <div className="min-w-0">
                       <div className="font-semibold text-sm">{b.label}</div>
-                      <div className="text-xs font-mono text-slate-500 truncate">
+                      <div className="text-xs font-mono text-ink-3 truncate">
                         SHA-256: {b.encrypted_hash.slice(0, 18)}... · {b.item_count} records · {b.size_bytes} bytes
                       </div>
                     </div>
@@ -943,7 +943,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           await apiFetch(`/api/backups/${b.id}/restore`, { method: 'POST' });
                           setFeedback('Backup integrity verified and restored.');
                         }}
-                        className="px-3 py-1.5 text-xs bg-slate-900 dark:bg-blue-600 text-white rounded-lg"
+                        className="px-3 py-1.5 text-xs btn btn-primary rounded-lg"
                       >
                         Restore
                       </button>
@@ -954,7 +954,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           loadSecurityAndData();
                         }}
                         aria-label={`Delete backup ${b.label}`}
-                        className="p-2 text-slate-400 hover:text-red-600"
+                        className="icon-btn hover:text-[var(--danger)]"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -969,22 +969,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="space-y-4">
               <h1 className="font-display text-2xl font-bold">Data & Storage Management</h1>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-                  <div className="text-xs text-slate-500">Uploaded Attachments</div>
+                <div className="card p-4">
+                  <div className="text-xs text-ink-3">Uploaded Attachments</div>
                   <div className="text-2xl font-bold font-mono tabular-nums mt-1">{storage?.file_count ?? 0}</div>
                 </div>
-                <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-                  <div className="text-xs text-slate-500">Storage Footprint</div>
+                <div className="card p-4">
+                  <div className="text-xs text-ink-3">Storage Footprint</div>
                   <div className="text-2xl font-bold font-mono tabular-nums mt-1">
                     {((storage?.attachments_bytes ?? 0) / 1024).toFixed(1)} KB
                   </div>
                 </div>
-                <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-                  <div className="text-xs text-slate-500">Messages Sent</div>
+                <div className="card p-4">
+                  <div className="text-xs text-ink-3">Messages Sent</div>
                   <div className="text-2xl font-bold font-mono tabular-nums mt-1">{storage?.message_count ?? 0}</div>
                 </div>
               </div>
-              <label className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
                 <span className="text-sm font-medium">Low-Data Mode (reduce media preloading)</span>
                 <input
                   type="checkbox"
@@ -992,23 +992,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onChange={(e) => patchSettings({ low_data_mode: e.target.checked })}
                 />
               </label>
-              <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-line">
                 <span className="text-sm font-medium">Automatic Media Download</span>
                 <select
                   aria-label="Automatic media download"
                   value={settings.auto_download}
                   onChange={(e) => patchSettings({ auto_download: e.target.value })}
-                  className="min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  className="input text-xs sm:w-auto sm:max-w-[240px]"
                 >
                   <option value="always">Always (Wi-Fi &amp; Mobile Data)</option>
                   <option value="wifi">Wi-Fi Only</option>
                   <option value="never">Manual Tap Only</option>
                 </select>
               </div>
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+              <div className="p-4 rounded-xl border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <div className="text-sm font-medium">Clear Local &amp; Cached Data</div>
-                  <div className="text-xs text-slate-500">Purges local draft caches, expired notification buffers, and search cache.</div>
+                  <div className="text-xs text-ink-3">Purges local draft caches, expired notification buffers, and search cache.</div>
                 </div>
                 <button
                   type="button"
@@ -1024,7 +1024,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     await loadSecurityAndData();
                     setFeedback(`Cleared ${(res.clearedNotifications || 0) + (res.clearedExpiredStatuses || 0)} cached entries.`);
                   }}
-                  className="min-h-[38px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold shrink-0"
+                  className="btn btn-secondary text-xs self-start sm:self-auto"
                 >
                   Clear Cache
                 </button>
@@ -1042,14 +1042,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     type="button"
                     onClick={() => patchSettings({ theme: th })}
                     className={`p-4 rounded-2xl border text-sm font-semibold capitalize ${
-                      settings.theme === th ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/30 text-blue-600' : 'border-slate-200 dark:border-slate-800'
+                      settings.theme === th ? 'border-[var(--accent-color)] bg-[color-mix(in_srgb,var(--accent-color)_8%,transparent)] accent-text' : 'border-line'
                     }`}
                   >
                     {th} Theme
                   </button>
                 ))}
               </div>
-              <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
                 <span className="text-sm font-medium">Accent Color</span>
                 <div className="flex items-center gap-2">
                   {['#2563eb', '#059669', '#7c3aed', '#d97706', '#e11d48'].map((hex) => (
@@ -1059,20 +1059,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       aria-label={`Accent color ${hex}`}
                       onClick={() => patchSettings({ accent_color: hex })}
                       className={`w-7 h-7 rounded-full border-2 ${
-                        settings.accent_color === hex ? 'border-slate-900 dark:border-white scale-110' : 'border-transparent'
+                        settings.accent_color === hex ? 'border-[var(--ink)] scale-110' : 'border-transparent'
                       }`}
                       style={{ backgroundColor: hex }}
                     />
                   ))}
                 </div>
               </div>
-              <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
                 <span className="text-sm font-medium">Chat Wallpaper</span>
                 <select
                   aria-label="Chat wallpaper"
                   value={settings.chat_wallpaper || 'default'}
                   onChange={(e) => patchSettings({ chat_wallpaper: e.target.value })}
-                  className="min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  className="input w-auto text-xs"
                 >
                   <option value="default">Clean Neutral</option>
                   <option value="ocean">Ocean Mist</option>
@@ -1081,26 +1081,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <option value="midnight">Deep Midnight</option>
                 </select>
               </div>
-              <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
                 <span className="text-sm font-medium">Font Size</span>
                 <select
                   aria-label="Font size"
                   value={settings.font_size}
                   onChange={(e) => patchSettings({ font_size: e.target.value })}
-                  className="min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  className="input w-auto text-xs"
                 >
                   <option value="sm">Small</option>
                   <option value="md">Default</option>
                   <option value="lg">Large</option>
                 </select>
               </div>
-              <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
                 <span className="text-sm font-medium">Display Density</span>
                 <select
                   aria-label="Display density"
                   value={settings.density}
                   onChange={(e) => patchSettings({ density: e.target.value })}
-                  className="min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  className="input w-auto text-xs"
                 >
                   <option value="comfortable">Comfortable</option>
                   <option value="compact">Compact</option>
@@ -1112,13 +1112,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {tab === 'language' && (
             <div className="space-y-4">
               <h1 className="font-display text-2xl font-bold">Language & Directionality</h1>
-              <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
                 <span className="text-sm font-medium">Interface Language</span>
                 <select
                   aria-label="Interface language"
                   value={settings.language}
                   onChange={(e) => patchSettings({ language: e.target.value })}
-                  className="min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  className="input w-auto text-xs"
                 >
                   <option value="en">English (US)</option>
                   <option value="es">Español</option>
@@ -1127,7 +1127,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <option value="ar">العربية</option>
                 </select>
               </div>
-              <label className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer">
+              <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
                 <span className="text-sm font-medium">Right-to-Left (RTL) Layout</span>
                 <input
                   type="checkbox"
@@ -1141,7 +1141,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {tab === 'accessibility' && (
             <div className="space-y-4">
               <h1 className="font-display text-2xl font-bold">Accessibility</h1>
-              <label className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer">
+              <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
                 <span className="text-sm font-medium">High Contrast Mode</span>
                 <input
                   type="checkbox"
@@ -1149,7 +1149,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onChange={(e) => patchSettings({ high_contrast: e.target.checked })}
                 />
               </label>
-              <label className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer">
+              <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
                 <span className="text-sm font-medium">Reduced Motion</span>
                 <input
                   type="checkbox"
@@ -1162,7 +1162,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'help' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="font-display text-2xl font-bold">Help, Support & Release Info</h1>
                 <button
                   type="button"
@@ -1175,29 +1175,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         : `Messenger Pro v${info.currentVersion} is up to date (${info.channel}).`
                     );
                   }}
-                  className="min-h-[38px] px-4 bg-blue-600 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5"
+                  className="btn btn-primary text-xs"
                 >
                   <RefreshCw className="w-3.5 h-3.5" /> Check for Updates
                 </button>
               </div>
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2 text-sm">
+              <div className="card p-4 sm:p-5 space-y-2 text-sm">
                 <div className="font-semibold">Messenger Pro v{versionInfo?.currentVersion || '1.0.0'}</div>
-                <p className="text-slate-600 dark:text-slate-400">
+                <p className="text-ink-2">
                   Internet-only messaging with SMS-verified registration, WebAuthn passkeys, single-use trusted-device approvals, optional PIN/pattern App Lock, privacy-hashed contact discovery, WebSocket synchronization, and 1,000 tracked platform capabilities (MP-0001–MP-1000). SMS is used only when creating a new account; sign-in still requires a passkey or trusted device.
                 </p>
-                <p className="text-xs font-mono text-slate-500">
+                <p className="text-xs font-mono text-ink-3">
                   Support &amp; Security Incident Desk: Inspect live diagnostics and the 1,000-Feature Registry in the Admin &amp; Governance tab.
                 </p>
               </div>
               {versionInfo && (
-                <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+                <div className="card p-4 sm:p-5 space-y-3 text-xs">
                   <div className="font-semibold text-sm">
                     Version History (Channel: {versionInfo.channel} · Up to Date: {!versionInfo.updateAvailable ? 'Yes' : 'Update Available'})
                   </div>
                   {versionInfo.changelog.map((rel) => (
-                    <div key={rel.version} className="space-y-1 border-t border-slate-100 dark:border-slate-800 pt-2">
-                      <div className="font-mono font-semibold text-blue-600">v{rel.version} · {rel.date}</div>
-                      <ul className="list-disc pl-4 space-y-0.5 text-slate-600 dark:text-slate-400">
+                    <div key={rel.version} className="space-y-1 border-t border-line pt-2">
+                      <div className="font-mono font-semibold accent-text">v{rel.version} · {rel.date}</div>
+                      <ul className="list-disc pl-4 space-y-0.5 text-ink-2">
                         {rel.notes.map((n) => (
                           <li key={n}>{n}</li>
                         ))}
