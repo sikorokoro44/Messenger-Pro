@@ -1692,6 +1692,31 @@ test('Phone discovery defaults away from everyone and name searches never leak p
   assert.doesNotMatch(match, /canViewerDiscoverTargetByPhone/);
 });
 
+test('Core messenger registry marks only evidenced features verified and leaves the rest in progress', () => {
+  const verified = FEATURE_REGISTRY.filter((f) => f.status === 'VERIFIED');
+  assert.ok(verified.length > 50 && verified.length < 200, `expected a small verified set, got ${verified.length}`);
+  assert.ok(FEATURE_REGISTRY.filter((f) => f.status === 'IN_PROGRESS').length > 700);
+  for (const feature of verified) {
+    assert.ok(feature.evidence.length > 20, `${feature.id} needs concrete evidence`);
+    assert.doesNotMatch(feature.evidence, /verified via unit & live API\/browser checks/);
+  }
+  for (const n of [1, 4, 9, 131, 201, 203, 216, 217, 271, 301, 361, 385, 501, 518, 531]) {
+    assert.equal(FEATURE_REGISTRY[n - 1].status, 'VERIFIED', `MP-${String(n).padStart(4, '0')}`);
+  }
+});
+
+test('Contact add by phone normalizes full and local numbers without a public phone directory', () => {
+  const server = repoFile('server.ts');
+  const start = server.indexOf("app.post('/api/contacts'");
+  const end = server.indexOf("app.patch('/api/contacts/:contactUserId'", start);
+  const add = server.slice(start, end);
+  assert.match(add, /raw\.startsWith\('\+'\)/);
+  assert.match(add, /validatePhoneNumber\(dial, digits\)/);
+  assert.match(add, /phone_e164 = \?/);
+  assert.doesNotMatch(add, /canViewerDiscoverTargetByPhone/);
+  assert.match(server, /app\.post\('\/api\/conversations\/:id\/members'/);
+});
+
 test('Production deployment is Render Free + Supabase, without a persistent Render disk', () => {
   const readme = repoFile('README.md');
   const env = repoFile('.env.example');

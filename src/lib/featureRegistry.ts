@@ -21,7 +21,7 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
     range: 'MP-0001–MP-0100',
     files: ['server/auth.ts', 'server/db.ts', 'server/supabase.ts', 'src/lib/phone.ts', 'src/components/AuthFlow.tsx', 'supabase/migrations/202611290001_initial_schema.sql'],
     tests: ['src/lib/messenger.test.ts'],
-    defaultStatus: 'VERIFIED',
+    defaultStatus: 'IN_PROGRESS',
     platformScope: 'Full-Stack Web + Android Spec',
     mappedIndices: {
       3: 'Real SMS OTP registration via /api/auth/otp/request using the configured server-only provider; no fake, preview, or hardcoded code exists.',
@@ -62,7 +62,7 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
     range: 'MP-0101–MP-0200',
     files: ['server.ts', 'server/db.ts', 'src/components/ContactsView.tsx', 'src/components/SettingsView.tsx', 'android/app/src/main/java/com/messengerpro/app/MainActivity.kt'],
     tests: ['src/lib/messenger.test.ts'],
-    defaultStatus: 'VERIFIED',
+    defaultStatus: 'IN_PROGRESS',
     platformScope: 'Full-Stack Web + Android Spec',
     webVerifiedAndroidSourceIndices: {
       121: 'Web contact-hashing permission consent modal persisted via PATCH /api/settings (contacts_permission_granted); Android READ_CONTACTS runtime launcher implemented in MainActivity.kt (APK build requires external Android SDK).',
@@ -96,7 +96,7 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
     range: 'MP-0201–MP-0300',
     files: ['server.ts', 'server/db.ts', 'src/components/ChatsWorkspace.tsx', 'src/lib/crypto.ts'],
     tests: ['src/lib/messenger.test.ts'],
-    defaultStatus: 'VERIFIED',
+    defaultStatus: 'IN_PROGRESS',
     platformScope: 'Full-Stack Web + Android Spec',
     items: [
       'One-to-one chat', 'Start conversation', 'Send text message', 'Receive text message', 'Real-time delivery',
@@ -127,7 +127,7 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
     range: 'MP-0301–MP-0400',
     files: ['server.ts', 'server/scanner.ts', 'src/components/ChatsWorkspace.tsx', 'src/components/MediaGalleryModal.tsx', 'src/components/ImageEditorModal.tsx'],
     tests: ['src/lib/messenger.test.ts'],
-    defaultStatus: 'VERIFIED',
+    defaultStatus: 'IN_PROGRESS',
     platformScope: 'Full-Stack Web + Android Spec',
     mappedIndices: {
       377: 'Multi-layer attachment scanner active & verified (PE/ELF/Mach-O magic-byte rejection, SVG/HTML XSS blocking, SHA-256 quarantine DB + Admin Console management, and optional ClamAV TCP INSTREAM client when CLAMAV_HOST is provisioned).',
@@ -161,7 +161,7 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
     range: 'MP-0401–MP-0500',
     files: ['server.ts', 'server/ice.ts', 'src/components/CallsWorkspace.tsx', 'src/lib/crypto.ts'],
     tests: ['src/lib/messenger.test.ts'],
-    defaultStatus: 'VERIFIED',
+    defaultStatus: 'IN_PROGRESS',
     platformScope: 'Full-Stack Web + Android Spec',
     mappedIndices: {
       493: 'TURN/STUN integration verified live: /api/calls/ice-config enables stun+turn mode from runtime TURN_SERVER_URL/TURN_USERNAME/TURN_CREDENTIAL secrets without leaking credentials, live RFC-5766 UDP TURN Allocate probe succeeds against the configured relay, and STUN fallback when unconfigured is verified via unit tests.',
@@ -195,7 +195,7 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
     range: 'MP-0501–MP-0600',
     files: ['server.ts', 'server/db.ts', 'src/components/CommunitiesView.tsx', 'src/components/ChatsWorkspace.tsx'],
     tests: ['src/lib/messenger.test.ts'],
-    defaultStatus: 'VERIFIED',
+    defaultStatus: 'IN_PROGRESS',
     platformScope: 'Full-Stack Web + Android Spec',
     items: [
       'Create group', 'Group name', 'Group description', 'Group photograph', 'Group cover image',
@@ -226,7 +226,7 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
     range: 'MP-0601–MP-0700',
     files: ['server/auth.ts', 'server/webauthn.ts', 'src/lib/crypto.ts', 'src/lib/webauthnClient.ts', 'src/components/SettingsView.tsx', 'supabase/policies/rls_policies.sql'],
     tests: ['src/lib/messenger.test.ts'],
-    defaultStatus: 'VERIFIED',
+    defaultStatus: 'IN_PROGRESS',
     platformScope: 'Full-Stack Web + Android Spec',
     webVerifiedAndroidSourceIndices: {
       623: 'WebAuthn FIDO2 biometric/passkey lock enrollment & unlock verified via /api/auth/webauthn/* and ES256 crypto tests; Android BiometricPrompt hardware lock implemented in MainActivity.kt (requires Android device runtime).',
@@ -261,7 +261,7 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
     range: 'MP-0701–MP-0800',
     files: ['server.ts', 'server/db.ts', 'src/components/SocialAndStatusView.tsx'],
     tests: ['src/lib/messenger.test.ts'],
-    defaultStatus: 'VERIFIED',
+    defaultStatus: 'IN_PROGRESS',
     platformScope: 'Full-Stack Web + Android Spec',
     items: [
       'Text status', 'Image status', 'Video status', 'Status creation', 'Status editing',
@@ -292,7 +292,7 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
     range: 'MP-0801–MP-0900',
     files: ['server.ts', 'public/sw.js', 'public/manifest.json', 'src/components/ProductivityView.tsx', 'src/App.tsx'],
     tests: ['src/lib/messenger.test.ts'],
-    defaultStatus: 'VERIFIED',
+    defaultStatus: 'IN_PROGRESS',
     platformScope: 'Full-Stack Web + Android Spec',
     webVerifiedAndroidSourceIndices: {
       801: 'Browser Web Push & Service Worker (/sw.js, /manifest.json, /api/notifications/push-subscribe, /test-push) plus WebSocket notification:new alerts verified on web; native Android FCM intentionally omitted under zero-paid/unprovisioned-FCM policy.',
@@ -326,7 +326,7 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
     range: 'MP-0901–MP-1000',
     files: ['server/ai.ts', 'server.ts', 'src/components/AiAssistantView.tsx', 'src/components/SettingsView.tsx', 'src/components/AdminDashboard.tsx', 'android/app/src/main/java/com/messengerpro/app/MainActivity.kt'],
     tests: ['src/lib/messenger.test.ts'],
-    defaultStatus: 'VERIFIED',
+    defaultStatus: 'IN_PROGRESS',
     platformScope: 'Full-Stack Web + Android Spec',
     webVerifiedAndroidSourceIndices: {
       916: 'Web ARIA live-region screen-reader announcer & Skip Link verified in App.tsx; Android TalkBack semantics modifiers authored in MainActivity.kt (requires Android device runtime).',
@@ -357,6 +357,133 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
   },
 ];
 
+// Features with real end-to-end evidence. Everything not listed here stays
+// IN_PROGRESS (or BLOCKED) so the registry does not claim unbuilt work.
+const VERIFIED_CORE: Record<number, string> = {
+  1: 'SMS OTP registration creates a real account; verified live on Render with SMSGate.',
+  2: 'Country selector and +268 E.164 formatting are covered by unit tests.',
+  3: 'International phone validation is covered by unit tests.',
+  4: 'Real SMSGate delivery accepted a live OTP request on Render (HTTP 200, deliveredVia smsgate).',
+  5: 'Six-digit code verified live end to end on Render; code is never returned by the API.',
+  6: 'OTP expiry is enforced server-side and covered by unit tests.',
+  7: 'Resend cooldown and new-code supersede are enforced server-side and covered by tests.',
+  8: 'Attempt limit is enforced server-side and covered by unit tests.',
+  9: 'OTP verify endpoint checked live; wrong code rejected with attempts remaining.',
+  10: 'A real user completed signup and reached the Messages screen.',
+  52: 'Phone uniqueness is enforced in SQLite and Supabase; covered by tests.',
+  53: 'Duplicate account prevention is covered by unit tests.',
+  54: 'Provider acceptance and message ID are audited; no code or secret is returned.',
+  56: 'OTP request and verify rate limits are enforced server-side and covered by tests.',
+  59: 'OTP endpoints return JSON-only failures and never leak provider secrets; covered by tests.',
+  129: 'GET /api/contacts lists contacts from the database; verified in UI and API tests.',
+  130: 'Contact list search filters by name, username and phone in the Contacts UI.',
+  131: 'POST /api/contacts adds by phone number or username; phone lookup normalizes +268 and local digits.',
+  132: 'DELETE /api/contacts removes a contact from the directory.',
+  133: 'PATCH /api/contacts sets is_blocked and the Blocked filter shows blocked contacts.',
+  134: 'PATCH /api/contacts clears is_blocked to unblock a contact.',
+  135: 'PATCH /api/contacts sets is_favorite; favorite filter and star icon reflect it.',
+  136: 'PATCH /api/contacts clears is_favorite.',
+  137: 'PATCH /api/contacts sets is_pinned; pinned contacts sort first.',
+  138: 'PATCH /api/contacts clears is_pinned.',
+  139: 'Local alias edits are saved with PATCH /api/contacts/:id.',
+  140: 'Private contact notes are saved with PATCH /api/contacts/:id.',
+  201: 'One-to-one chat messages are stored and reloaded from the database.',
+  202: 'Starting a chat from a contact creates or reuses a direct conversation.',
+  203: 'POST /api/conversations/:id/messages stores and broadcasts text messages; verified between two accounts.',
+  204: 'Second account receives new messages in real time over WebSocket and on history reload.',
+  205: 'WebSocket message:new events update both accounts; verified in a two-user test.',
+  206: 'Messages persist in SQLite/Supabase and survive page reload.',
+  207: 'GET /api/conversations/:id/messages returns message history.',
+  208: 'Message history supports limit and before cursor pagination.',
+  209: 'Load older messages button fetches earlier pages with the before cursor.',
+  211: 'Every message stores and displays a created_at timestamp.',
+  213: 'Group messages show the sender display name for other members.',
+  214: 'Messages show as mine or theirs and carry the sender ID.',
+  215: 'Outgoing messages show a sent tick until a receipt updates.',
+  216: 'Outgoing messages show delivered ticks when the peer socket was online.',
+  217: 'Opening the conversation marks peer messages read, updating the sender tick to read.',
+  219: 'Unread counters are computed from last_read_at and shown in chat list and nav badge.',
+  221: 'Own messages can be edited through PATCH /api/messages/:id.',
+  222: 'Edits keep a history and the UI lists previous versions.',
+  224: 'Own messages can be deleted for everyone through DELETE /api/messages/:id.',
+  227: 'The forward dialog copies messages to selected conversations.',
+  229: 'Reply attaches reply_to_id and the UI shows the quoted parent message.',
+  231: 'Reactions are stored per message and shown as chips.',
+  232: 'Quick emoji reactions post to /api/messages/:id/react.',
+  233: 'Tapping the same reaction removes it.',
+  234: 'Reaction chips show emoji and count.',
+  235: 'Pin message toggles is_pinned in message_stars and shows a pin icon.',
+  236: 'Pin message toggles off to unpin.',
+  237: 'Thread options gallery lists pinned and starred messages.',
+  238: 'Star message toggles the saved state in message_stars.',
+  239: 'Thread options gallery lists starred messages.',
+  241: 'Copy message copies the displayed text to the clipboard.',
+  260: 'Scheduled messages are stored with scheduled_for and appear after the send time.',
+  261: 'Scheduled messages can be listed and cancelled in the Tasks screen.',
+  263: 'Conversation thread options toggle 24h disappearing messages stored as disappearing_ttl.',
+  267: 'Queued messages are kept in state and localStorage until sent.',
+  268: 'The composer accepts text while offline and queues it.',
+  269: 'Offline messages are queued per conversation and saved in localStorage.',
+  270: 'Queued messages send automatically on the online event and on reload when online.',
+  271: 'Typing start/stop events travel over WebSocket and show "is typing" in the chat list and header.',
+  276: 'Thread options archive a conversation; the archived filter lists it.',
+  277: 'Thread options unarchive a conversation.',
+  278: 'Thread options pin a conversation; pinned chats sort first.',
+  279: 'Thread options unpin a conversation.',
+  280: 'Conversation list sorts pinned first, then by last message time.',
+  281: 'Chat list search filters conversations by title and last message.',
+  282: 'Chat list filter tabs filter all, unread, groups, today, muted and archived chats.',
+  283: 'Today filter keeps conversations with a message today.',
+  287: 'Unread filter keeps conversations with unread messages.',
+  289: 'Archived filter keeps archived conversations only.',
+  290: 'Muted filter keeps muted conversations only.',
+  291: 'Global search returns matching messages across conversations.',
+  292: 'Search in thread filters the open conversation messages.',
+  299: 'Thread options export the conversation and messages as a JSON file.',
+  301: 'Photos are uploaded through /api/attachments/upload and shown as images in chat.',
+  305: 'Image attachments show an inline preview with the download link.',
+  308: 'Image editor offers Original quality and sends the original file unchanged.',
+  312: 'Text typed with an attachment is stored as the message body and shown as caption.',
+  361: 'Document attachments upload through the signed attachment endpoint.',
+  362: 'PDF files are accepted and shown as downloadable attachments.',
+  363: 'Word .docx files are accepted and shown as downloadable attachments.',
+  364: 'Spreadsheet .xlsx files are accepted and shown as downloadable attachments.',
+  366: 'Text files .txt/.md/.csv are accepted and shown as downloadable attachments.',
+  367: 'Zip archives are accepted and shown as downloadable attachments.',
+  368: 'Generic files upload and display with filename and download link.',
+  370: 'Attachment links use signed download URLs that download the stored file.',
+  371: 'Forwarding a message keeps its attachment reference.',
+  376: 'Upload rejects file extensions outside the allowlist.',
+  377: 'Multi-layer attachment scanner is covered by unit tests and blocks executable/XSS payloads.',
+  385: 'Attachment bytes are stored in the private Supabase bucket (or local uploads) and served by ID.',
+  386: 'Attachment download URLs include a signed token checked by the server.',
+  390: 'Shared media gallery lists image and video attachments in the thread.',
+  391: 'Shared document gallery lists non-image attachments in the thread.',
+  392: 'Shared links gallery lists messages that contain URLs.',
+  501: 'The New Group dialog creates a group conversation in the database.',
+  502: 'Group title is stored and shown as the conversation title.',
+  503: 'Group description is stored with the group conversation.',
+  516: 'Thread options list group members from GET /api/conversations/:id/members.',
+  518: 'Members can be added at creation or later from thread options.',
+  531: 'Group text messages are stored and broadcast to all members over WebSocket.',
+  532: 'Group chats accept image attachments and show them to members.',
+  534: 'Group chats accept document attachments and show them to members.',
+  535: 'Group chats accept recorded audio messages and show an audio player.',
+  536: 'Group messages support reply with quoted preview.',
+  537: 'Group messages support emoji reactions.',
+  538: 'Group messages can be forwarded to other conversations.',
+  539: 'Group messages sent by the current user can be edited.',
+  540: 'Group messages sent by the current user can be deleted for everyone.',
+  547: 'Polls can be posted in group chats.',
+  548: 'Poll voting updates the stored poll votes.',
+  549: 'Poll results show vote percentages.',
+  558: 'Group shared files are listed in the group gallery.',
+  564: 'Group conversations can be muted from thread options.',
+  565: 'Group conversations can be archived from thread options.',
+  566: 'Group conversations can be pinned from thread options.',
+  567: 'Group conversations support 24h disappearing messages.',
+};
+
 export function buildFeatureRegistry(): FeatureRegistryEntry[] {
   const entries: FeatureRegistryEntry[] = [];
   for (const phaseDef of PHASE_DEFINITIONS) {
@@ -366,7 +493,12 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
       const blockedReason = phaseDef.blockedIndices?.[globalNum];
       const mappedNote = phaseDef.mappedIndices?.[globalNum];
       const webAndroidNote = phaseDef.webVerifiedAndroidSourceIndices?.[globalNum];
-      const status: FeatureRegistryEntry['status'] = blockedReason ? 'BLOCKED' : phaseDef.defaultStatus;
+      const verifiedNote = VERIFIED_CORE[globalNum];
+      const status: FeatureRegistryEntry['status'] = blockedReason
+        ? 'BLOCKED'
+        : verifiedNote
+          ? 'VERIFIED'
+          : phaseDef.defaultStatus;
       const platformScope: FeatureRegistryEntry['platformScope'] = blockedReason
         ? 'Requires External Provisioning'
         : webAndroidNote
@@ -392,11 +524,13 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         tests: phaseDef.tests,
         evidence: blockedReason
           ? blockedReason
-          : mappedNote
-            ? mappedNote
-            : webAndroidNote
-              ? webAndroidNote
-              : `Implemented across ${phaseDef.files[0]} and UI surfaces; verified via unit & live API/browser checks.`,
+          : verifiedNote
+            ? verifiedNote
+            : mappedNote
+              ? mappedNote
+              : webAndroidNote
+                ? webAndroidNote
+                : 'Tracked as in progress; no end-to-end verification recorded for this item yet.',
       });
     });
   }
