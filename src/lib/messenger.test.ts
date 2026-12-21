@@ -28,6 +28,21 @@ import {
   formatRegistryCsv,
 } from './crypto';
 import { FEATURE_REGISTRY, PHASE_SUMMARIES } from './featureRegistry';
+import { calculateImageDimensions, shouldCompressImage, formatSavedBytes } from './imageCompression';
+import {
+  shouldAutoDownloadMedia,
+  shouldSuggestDataSaver,
+  imageQualityForDataSaver,
+  thumbnailLongEdgeForDataSaver,
+  formatSavedData,
+} from './dataSaver';
+import {
+  enqueueOfflineMessage,
+  removeOfflineMessage,
+  queueForConversation,
+  parseOfflineQueue,
+  serializeOfflineQueue,
+} from './offlineQueue';
 import {
   E2EE_PREFIX,
   base64ToBytes,
@@ -2105,4 +2120,49 @@ test('E2EE SQL migration is additive, stores public keys only and locks RLS to s
   assert.match(settings, /What is not protected/);
   assert.match(settings, /Metadata:/);
   assert.match(settings, /tab === 'encryption'/);
+});
+
+
+test('image compression helper calculates dimensions and decisions', () => {
+  assert.deepEqual(calculateImageDimensions(3200, 2400, 1600), { width: 1600, height: 1200 });
+  assert.deepEqual(calculateImageDimensions(800, 600, 1600), { width: 800, height: 600 });
+  assert.equal(shouldCompressImage('image/jpeg', 100000), true);
+  assert.equal(shouldCompressImage('image/gif', 100000), false);
+  assert.equal(shouldCompressImage('image/jpeg', 1000), false);
+  assert.equal(formatSavedBytes(1536), '1.5 KB');
+});
+
+test('data saver decisions follow connection and defaults', () => {
+  assert.equal(shouldSuggestDataSaver('cellular'), true);
+  assert.equal(shouldSuggestDataSaver('wifi'), false);
+  assert.equal(
+    shouldAutoDownloadMedia({ dataSaverEnabled: false, connectionType: 'wifi', isWifi: true, autoDownloadOnWifi: true }),
+    true,
+  );
+  assert.equal(
+    shouldAutoDownloadMedia({ dataSaverEnabled: true, connectionType: 'wifi', isWifi: true, autoDownloadOnWifi: true }),
+    false,
+  );
+  assert.equal(
+    shouldAutoDownloadMedia({ dataSaverEnabled: false, connectionType: 'cellular', isWifi: false, autoDownloadOnWifi: true }),
+    false,
+  );
+  assert.ok(imageQualityForDataSaver(true) < imageQualityForDataSaver(false));
+  assert.equal(thumbnailLongEdgeForDataSaver(true), 320);
+  assert.equal(formatSavedData(2 * 1024 * 1024), '2.00 MB');
+});
+
+test('offline queue helpers enqueue, remove, and parse safely', () => {
+  const item = { id: 'm1', conversationId: 'c1', body: 'hello', createdAt: '2026-01-01T00:00:00.000Z' };
+  let queue = enqueueOfflineMessage([], item);
+  assert.equal(queue.length, 1);
+  queue = enqueueOfflineMessage(queue, item);
+  assert.equal(queue.length, 1);
+  queue = enqueueOfflineMessage(queue, { ...item, id: 'm2', body: 'world' });
+  assert.equal(queueForConversation(queue, 'c1').length, 2);
+  queue = removeOfflineMessage(queue, 'm1');
+  assert.equal(queue.length, 1);
+  const serialized = serializeOfflineQueue(queue);
+  assert.deepEqual(parseOfflineQueue(serialized), queue);
+  assert.deepEqual(parseOfflineQueue('{bad json'), []);
 });
