@@ -6,6 +6,7 @@ import * as core from './core';
 export { type Lang, SUPPORTED_LANGS, LANG_LABELS } from './types';
 export { en, siswati } from './core';
 export { normalizeLang, t, formatTemplate } from './core';
+export * from './date';
 
 const DEVICE_LANG_KEY = 'mp_device_language';
 
