@@ -16,14 +16,15 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Apply patches
         run: |
-          shopt -s nullglob
-          files=(patches/*.patch patches/*.patch.gz)
-          if [ ${#files[@]} -gt 0 ]; then
-            for p in "${files[@]}"; do
-              case "$p" in
-                *.patch.gz) gzip -dc "$p" | git apply ;;
-                *) git apply "$p" ;;
-              esac
+          set -euo pipefail
+          if [ -f patches/READY ]; then
+            shopt -s nullglob
+            for n in 1 2 3 4 5 6; do
+              parts=(patches/ep_${n}_*.b64)
+              if [ ${#parts[@]} -gt 0 ]; then
+                cat "${parts[@]}" | base64 -d > /tmp/ep_${n}.patch.gz
+                gzip -dc /tmp/ep_${n}.patch.gz | git apply
+              fi
             done
             rm -rf patches
             git config user.name "github-actions[bot]"
@@ -36,5 +37,5 @@ jobs:
               git push
             fi
           else
-            echo "No pending patches"
+            echo "No ready patches"
           fi
