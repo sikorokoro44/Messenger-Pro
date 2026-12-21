@@ -3,9 +3,12 @@ package com.messengerpro.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -16,6 +19,7 @@ import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
@@ -59,6 +63,16 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Match the phone's light/dark setting from the first frame.
+        val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val chromeColor = if (isNight) Color.parseColor("#0B1016") else Color.parseColor("#F4F6F9")
+        window.decorView.setBackgroundColor(chromeColor)
+        window.statusBarColor = chromeColor
+        window.navigationBarColor = chromeColor
+        val insets = WindowCompat.getInsetsController(window, window.decorView)
+        insets.isAppearanceLightStatusBars = !isNight
+        insets.isAppearanceLightNavigationBars = !isNight
+
         // Ask for the permissions the app itself uses: notifications and media/files.
         // Camera and microphone are requested only when the web page asks for them.
         val permissionsToRequest = mutableListOf<String>()
@@ -74,6 +88,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView = WebView(this)
+        webView.setBackgroundColor(chromeColor)
+        webView.overScrollMode = View.OVER_SCROLL_NEVER
         setContentView(webView)
 
         val settings: WebSettings = webView.settings
