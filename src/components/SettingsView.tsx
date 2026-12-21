@@ -20,7 +20,7 @@ import {
   User,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { setDeviceLanguage, setStoredUserLanguage, normalizeLang, useT } from '../i18n';
+import { setDeviceLanguage, setStoredUserLanguage, normalizeLang, useT, useLanguage, formatTime, formatDateTime, formatDate } from '../i18n';
 import { calculateSecurityScore } from '../lib/crypto';
 import { createBrowserPasskey, isWebAuthnSupported } from '../lib/webauthnClient';
 import { copyToClipboard, prepareProfilePhoto } from '../lib/profilePhoto';
@@ -100,6 +100,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   );
   const connectionType = detectConnectionType();
   const t = useT();
+  const lang = useLanguage().lang;
 
   useEffect(() => {
     const refreshSaved = () => setSessionSavedBytes(readSessionSavedBytes(`mp_data_saved_${currentUser.id}`));
@@ -158,7 +159,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       onUserUpdated(res.user);
       setUsernameInput(res.user.username || '');
       setAvatarUrl(res.user.avatar_url);
-      setFeedback('Profile and presence updated.');
+      setFeedback(t('Profile and presence updated.'));
     } catch (err) {
       setErrorMsg((err as Error).message);
     }
@@ -180,7 +181,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         }),
       });
       setAvatarUrl(`/api/avatars/${res.attachment.id}`);
-      setFeedback('Photo ready. Tap Save Profile to show it on your account.');
+      setFeedback(t('Photo ready. Tap Save Profile to show it on your account.'));
     } catch (err) {
       setErrorMsg((err as Error).message);
     } finally {
@@ -201,7 +202,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       body: JSON.stringify(patch),
     });
     onSettingsUpdated(res.settings);
-    setFeedback('Settings saved.');
+    setFeedback(t('Settings saved.'));
   };
 
   let hasVerifiedSafetyNumber = false;
@@ -275,7 +276,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </label>
             <select
               id="settings-section-mobile"
-              aria-label="Settings section"
+              aria-label={t("Settings section")}
               value={tab}
               onChange={(e) => {
                 setFeedback(null);
@@ -303,7 +304,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'account' && (
             <form onSubmit={saveProfile} className="space-y-4">
-              <h1 className="font-display text-2xl font-bold">Account & Profile</h1>
+              <h1 className="font-display text-2xl font-bold">{t("Account & Profile")}</h1>
               <div className="rounded-2xl border border-line bg-[var(--surface-2)] p-3 flex items-center gap-3">
                 <div className="avatar avatar-xl shrink-0 overflow-hidden" aria-hidden="true">
                   {avatarUrl ? (
@@ -313,13 +314,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   )}
                 </div>
                 <div className="min-w-0 flex-1 space-y-2">
-                  <div className="text-xs text-ink-3">Profile photo</div>
+                  <div className="text-xs text-ink-3">{t("Profile photo")}</div>
                   <div className="flex flex-wrap gap-2">
                     <label
                       htmlFor="profile-photo-input"
                       className={`btn btn-secondary text-xs cursor-pointer ${avatarBusy ? 'opacity-60 pointer-events-none' : ''}`}
                     >
-                      {avatarBusy ? 'Preparing…' : 'Choose photo'}
+                      {avatarBusy ? t("Preparing\u2026") : 'Choose photo'}
                     </label>
                     <input
                       id="profile-photo-input"
@@ -337,7 +338,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => {
                           setAvatarUrl(null);
-                          setFeedback('Photo removed. Tap Save Profile to apply it.');
+                          setFeedback(t('Photo removed. Tap Save Profile to apply it.'));
                         }}
                         className="btn btn-secondary text-xs"
                       >
@@ -345,15 +346,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </button>
                     )}
                   </div>
-                  <p className="text-[11px] text-ink-3">The photo is cropped to a square and compressed for mobile use.</p>
+                  <p className="text-[11px] text-ink-3">{t("The photo is cropped to a square and compressed for mobile use.")}</p>
                 </div>
               </div>
               <div className="rounded-xl border border-line p-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-xs text-ink-3">Your phone number</div>
+                  <div className="text-xs text-ink-3">{t("Your phone number")}</div>
                   <div className="font-mono text-sm break-all">{currentUser.phone_e164}</div>
                 </div>
-                <button type="button" onClick={copyOwnPhone} className="btn btn-secondary text-xs" aria-label="Copy your phone number">
+                <button type="button" onClick={copyOwnPhone} className="btn btn-secondary text-xs" aria-label={t("Copy your phone number")}>
                   Copy number
                 </button>
               </div>
@@ -362,7 +363,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="set-name" className="field-label">Display Name</label>
+                  <label htmlFor="set-name" className="field-label">{t("Display Name")}</label>
                   <input
                     id="set-name"
                     value={displayName}
@@ -379,7 +380,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     id="set-username"
                     value={usernameInput}
                     onChange={(e) => setUsernameInput(e.target.value)}
-                    placeholder="e.g. elena_vance"
+                    placeholder={t("e.g. elena_vance")}
                     className="input font-mono text-sm"
                   />
                   <p className="text-[11px] text-ink-3 mt-1">
@@ -388,22 +389,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
               <div>
-                <label htmlFor="set-presence" className="field-label">Presence Status</label>
+                <label htmlFor="set-presence" className="field-label">{t("Presence Status")}</label>
                 <select
                   id="set-presence"
                   value={presence}
                   onChange={(e) => setPresence(e.target.value as PresenceStatus)}
                   className="input text-sm"
                 >
-                  <option value="available">Available</option>
-                  <option value="busy">Busy</option>
-                  <option value="dnd">Do Not Disturb</option>
-                  <option value="away">Away</option>
-                  <option value="invisible">Invisible</option>
+                  <option value="available">{t("Available")}</option>
+                  <option value="busy">{t("Busy")}</option>
+                  <option value="dnd">{t("Do Not Disturb")}</option>
+                  <option value="away">{t("Away")}</option>
+                  <option value="invisible">{t("Invisible")}</option>
                 </select>
               </div>
               <div>
-                <label htmlFor="set-status" className="field-label">Status Message</label>
+                <label htmlFor="set-status" className="field-label">{t("Status Message")}</label>
                 <input
                   id="set-status"
                   value={statusText}
@@ -412,13 +413,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </div>
               <div>
-                <label htmlFor="set-bio" className="field-label">About</label>
+                <label htmlFor="set-bio" className="field-label">{t("About")}</label>
                 <textarea
                   id="set-bio"
                   rows={3}
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
-                  placeholder="Tell people a little about yourself"
+                  placeholder={t("Tell people a little about yourself")}
                   maxLength={240}
                   className="input text-sm"
                 />
@@ -453,7 +454,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               <div className="pt-4 border-t border-line space-y-2">
-                <div className="text-xs font-semibold text-red-600">Account Deletion Request</div>
+                <div className="text-xs font-semibold text-red-600">{t("Account Deletion Request")}</div>
                 {!confirmDeleteAccount ? (
                   <button
                     type="button"
@@ -464,7 +465,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                 ) : (
                   <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span>Confirm scheduling permanent deletion in 30 days?</span>
+                    <span>{t("Confirm scheduling permanent deletion in 30 days?")}</span>
                     <div className="flex gap-2">
                       <button
                         type="button"
@@ -480,7 +481,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             method: 'POST',
                           });
                           setConfirmDeleteAccount(false);
-                          setFeedback(`Account deletion scheduled (${res.graceDays}-day restoration window active).`);
+                          setFeedback(t('Account deletion scheduled ({days}-day restoration window active).', { days: res.graceDays }));
                         }}
                         className="btn btn-danger-solid text-xs"
                       >
@@ -495,13 +496,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'privacy' && (
             <div className="space-y-4">
-              <h1 className="font-display text-2xl font-bold">Privacy Controls</h1>
+              <h1 className="font-display text-2xl font-bold">{t("Privacy Controls")}</h1>
               {(['last_seen', 'online_status', 'profile_photo', 'bio', 'group_invites', 'phone_visibility', 'discoverable_by_phone'] as const).map((field) => (
                 <div key={field} className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
                   <div>
                     <span className="text-sm font-medium capitalize">{field.replace(/_/g, ' ')}</span>
                     {field === 'discoverable_by_phone' && (
-                      <p className="text-xs text-ink-3">Controls who can find your account by searching your phone number.</p>
+                      <p className="text-xs text-ink-3">{t("Controls who can find your account by searching your phone number.")}</p>
                     )}
                   </div>
                   <select
