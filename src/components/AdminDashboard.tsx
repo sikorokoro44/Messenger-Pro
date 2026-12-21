@@ -111,7 +111,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
           <div>
             <h1 className="font-display text-2xl font-bold">{t("Governance, Diagnostics & Feature Registry")}</h1>
             <p className="text-sm text-ink-3">
-              Honest tracking of all 1,000 catalogue targets (MP-0001–MP-1000), platform health, and moderation controls.
+              {t('Honest tracking of all 1,000 catalogue targets (MP-0001–MP-1000), platform health, and moderation controls.')}
             </p>
           </div>
           <div className="flex flex-wrap max-w-full gap-1 p-1 rounded-xl surface-2 sm:shrink-0">
@@ -183,8 +183,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
               >
                 <option value={0}>{t("All 10 Phases (1,000 items)")}</option>
                 {registryData.phases.map((p) => (
-                  <option key={p.phase} value={p.phase}>
-                    Phase {p.phase}: {p.name} ({p.range})
+                                      <option key={p.phase} value={p.phase}>
+                    {t('Phase')} {p.phase}: {p.name} ({p.range})
                   </option>
                 ))}
               </select>
@@ -266,7 +266,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
               </div>
               {filteredFeatures.length > 200 && (
                 <div className="p-3 text-center text-xs text-ink-3 surface-2 border-t border-line">
-                  Showing first 200 of {filteredFeatures.length} matching items. Filter by phase or search ID to inspect specific entries.
+                  {t('Showing first 200 of {count} matching items. Filter by phase or search ID to inspect specific entries.', { count: filteredFeatures.length })}
                 </div>
               )}
             </div>
@@ -280,19 +280,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                 <div className="text-xs text-ink-3">{t("Runtime Engine")}</div>
                 <div className="text-sm font-semibold">{t("SQLite WAL Persistence + Express + WebSockets")}</div>
                 <div className="text-xs font-mono text-ink-3">
-                  Users: {health.userCount} · Active WS Connections: {health.websocketConnections}
+                  {t('Users')}: {health.userCount} · {t('Active WS Connections')}: {health.websocketConnections}
                 </div>
               </div>
               <div className="card p-4 sm:p-5 space-y-2">
                 <div className="text-xs text-ink-3">{t("External Provider Status (Honest Telemetry)")}</div>
                 <div className="space-y-1.5 text-xs font-mono break-words">
                   <div>{t('SMS_REGISTRATION')}: {health.integrations.smsRegistrationConfigured ? t('Configured (Real Provider)') : t('Fail-Closed (Provider Not Configured)')}</div>
-                  <div>MESSAGING_TRANSPORT: {health.integrations.internetOnlyMessaging ? 'Internet-Only (No Telecom Dependency)' : t("Unknown")}</div>
-                  <div>GEMINI_API_KEY: {health.integrations.geminiAi ? t("Configured") : 'Not Configured'}</div>
+                  <div>{t('MESSAGING_TRANSPORT')}: {health.integrations.internetOnlyMessaging ? t('Internet-Only (No Telecom Dependency)') : t('Unknown')}</div>
+                  <div>{t('GEMINI_API_KEY')}: {health.integrations.geminiAi ? t('Configured') : t('Not Configured')}</div>
                   <div>{t('WEBRTC_ICE_MODE')}: {health.integrations.webrtcTurnRelay ? t('STUN + TURN Relay Enabled') : t('STUN Direct (TURN Optional)')}</div>
-                  <div>SUPABASE_CLOUD: {health.integrations.supabaseCloud ? t("Configured") : 'SQL Migrations Ready'}</div>
+                  <div>{t('SUPABASE_CLOUD')}: {health.integrations.supabaseCloud ? t('Configured') : t('SQL Migrations Ready')}</div>
                   <div>{t('MALWARE_SCANNER')}: {health.integrations.clamavDaemon ? t('ClamAV + Built-in Signatures') : t('Built-in Magic/XSS + Quarantine Hash Index')}</div>
-                  <div>ANDROID_SDK_TOOLCHAIN: {health.integrations.androidToolchain ? t("Available") : 'Source + CI Workflow Ready'}</div>
+                  <div>{t('ANDROID_SDK_TOOLCHAIN')}: {health.integrations.androidToolchain ? t('Available') : t('Source + CI Workflow Ready')}</div>
                 </div>
                 {(currentUser.role === 'admin' || currentUser.role === 'moderator') && (
                   <div className="pt-2 space-y-2">
@@ -305,7 +305,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                         }}
                         className="btn btn-primary text-xs"
                       >
-                        Verify Live Supabase Connection
+                        {t('Verify Live Supabase Connection')}
                       </button>
                       <button
                         type="button"
@@ -315,7 +315,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                         }}
                         className="btn btn-primary text-xs"
                       >
-                        Verify Live TURN Relay
+                        {t('Verify Live TURN Relay')}
                       </button>
                     </div>
                     {supabaseLive && (
@@ -343,16 +343,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
           <div className="space-y-4">
             {!adminOverview ? (
               <div className="card p-6 text-sm text-ink-3">
-                Sign in with an administrator account (e.g. Elena Vance +14155550101) to manage platform users.
+                {t('Sign in with an administrator account (e.g. Elena Vance +14155550101) to manage platform users.')}
               </div>
             ) : (
               <div className="card overflow-hidden divide-y divide-line">
                 {adminOverview.users.map((u) => (
                   <div key={u.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                     <div className="min-w-0">
-                      <div className="font-semibold text-sm">{u.display_name || 'Unnamed'} ({u.role})</div>
+                      <div className="font-semibold text-sm">{u.display_name || t('Unnamed')} ({u.role})</div>
                       <div className="font-mono text-ink-3 break-words">
-                        {u.phone_e164} · @{u.username || 'none'} · {u.suspended ? 'SUSPENDED' : 'ACTIVE'}
+                        {u.phone_e164} · @{u.username || t('none')} · {u.suspended ? t('SUSPENDED') : t('ACTIVE')}
                       </div>
                     </div>
                     {u.id !== currentUser.id && (
@@ -382,7 +382,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
             {adminMsg && <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-200">{adminMsg}</div>}
             {!adminOverview ? (
               <div className="card p-6 text-sm text-ink-3">
-                Administrator or moderator role required for moderation actions.
+                {t('Administrator or moderator role required for moderation actions.')}
               </div>
             ) : (
               <>
@@ -395,12 +395,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                     });
                     setAnnouncementTitle('');
                     setAnnouncementBody('');
-                    setAdminMsg('Platform announcement published.');
+                    setAdminMsg(t('Platform announcement published.'));
                   }}
                   className="p-4 sm:p-5 rounded-2xl border border-line surface-2 space-y-3"
                 >
                   <h2 className="font-display text-base font-bold flex items-center gap-2">
-                    <Megaphone className="w-4 h-4 accent-text" /> Publish Platform Announcement
+                    <Megaphone className="w-4 h-4 accent-text" /> {t('Publish Platform Announcement')}
                   </h2>
                   <input
                     value={announcementTitle}
@@ -418,7 +418,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                     required
                   />
                   <button type="submit" className="btn btn-primary text-xs self-start">
-                    Broadcast Announcement
+                    {t('Broadcast Announcement')}
                   </button>
                 </form>
 
@@ -426,14 +426,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                   <h2 className="font-display text-base font-bold">{t('Abuse Reports Queue ({count})', { count: adminOverview.reports.length })}</h2>
                   {adminOverview.reports.length === 0 ? (
                     <div className="card p-6 text-sm text-ink-3">
-                      No open abuse reports.
+                      {t('No open abuse reports.')}
                     </div>
                   ) : (
                     adminOverview.reports.map((r) => (
                       <div key={r.id} className="p-4 rounded-xl border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                         <div className="min-w-0">
                           <div className="font-semibold">{r.target_type}: {r.target_id} ({r.status})</div>
-                          <div className="text-ink-3 break-words">{r.reason} · Reported by {r.reporter_name}</div>
+                          <div className="text-ink-3 break-words">{r.reason} · {t('Reported by')} {r.reporter_name}</div>
                         </div>
                         <button
                           type="button"
@@ -446,7 +446,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                           }}
                           className="btn btn-primary text-xs shrink-0"
                         >
-                          Resolve
+                          {t('Resolve')}
                         </button>
                       </div>
                     ))
@@ -465,7 +465,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                       });
                       setNewQuarantineHash('');
                       setNewQuarantineReason('');
-                      setAdminMsg('SHA-256 hash added to quarantine blocklist.');
+                      setAdminMsg(t('SHA-256 hash added to quarantine blocklist.'));
                       loadData();
                     }}
                     className="flex flex-col sm:flex-row gap-2"
@@ -485,7 +485,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                       required
                     />
                     <button type="submit" className="btn btn-danger-solid text-xs">
-                      Quarantine Hash
+                      {t('Quarantine Hash')}
                     </button>
                   </form>
                   {quarantineList.length > 0 && (
@@ -504,7 +504,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                             }}
                             className="btn btn-secondary text-xs shrink-0"
                           >
-                            Remove
+                            {t('Remove')}
                           </button>
                         </div>
                       ))}
