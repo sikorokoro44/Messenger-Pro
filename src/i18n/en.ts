@@ -989,4 +989,10 @@ export const en: Dictionary = {
   'Add {count} Member(s)': 'Add {count} Member(s)',
   'Wi-Fi': 'Wi-Fi',
   'Mobile/unknown': 'Mobile/unknown',
+
+  // read aloud
+  'Read aloud': 'Read aloud',
+  'Stop': 'Stop',
+  'Reading aloud…': 'Reading aloud…',
+  'This phone cannot speak this language.': 'This phone cannot speak this language.',
 };

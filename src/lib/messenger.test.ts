@@ -62,6 +62,7 @@ import {
   type E2eeStorage,
 } from './e2ee';
 import { isEncryptedMessageBody, safeMessagePreview, validateE2eeKeyPublishInput } from '../../server/e2ee';
+import { cleanTextForSpeech, pickVoiceForLanguage, pickReadAloudLanguage } from './readAloud';
 import { en } from '../i18n/en';
 import { siswati } from '../i18n/siswati';
 import { t } from '../i18n/core';
@@ -2190,4 +2191,26 @@ test('i18n: fallback to English for missing key', () => {
   } finally {
     (siswati as Record<string, string>)['common.cancel'] = saved;
   }
+});
+
+test('Read aloud text cleaning removes links and trims long text', () => {
+  const cleaned = cleanTextForSpeech('Hello https://example.com world www.test.com now');
+  assert.equal(cleaned.includes('https://'), false);
+  assert.equal(cleaned.includes('www.'), false);
+  assert.ok(cleaned.includes('Hello'));
+  assert.ok(cleaned.includes('world'));
+  const long = 'a'.repeat(1000);
+  const trimmed = cleanTextForSpeech(long, 10);
+  assert.ok(trimmed.length <= 10);
+});
+
+test('Read aloud language pick chooses siSwati voice when available else English else none', () => {
+  const ssVoice = { lang: 'ss-SZ', name: 'siSwati Voice', voiceURI: 'ss1' };
+  const enVoice = { lang: 'en-US', name: 'English Voice', voiceURI: 'en1' };
+  assert.equal(pickVoiceForLanguage('ss', [ssVoice, enVoice])?.voiceURI, 'ss1');
+  assert.equal(pickVoiceForLanguage('ss', [enVoice])?.voiceURI, 'en1');
+  assert.equal(pickVoiceForLanguage('en', []), null);
+  assert.equal(pickReadAloudLanguage('ss', ['en-US']), 'en');
+  assert.equal(pickReadAloudLanguage('ss', ['ss-SZ']), 'ss');
+  assert.equal(pickReadAloudLanguage('en', []), null);
 });

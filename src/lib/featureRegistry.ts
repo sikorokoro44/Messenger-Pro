@@ -403,6 +403,7 @@ const VERIFIED_CORE: Record<number, string> = {
   96: 'Language settings tab offers English and siSwati and persists the choice per user and per device.',
   911: 'First screen after install offers a language choice before sign up; device language is applied immediately.',
   912: 'Localization layer uses typed dictionaries (src/i18n/en.ts, src/i18n/siswati.ts) with fallback to English; unit-tested.',
+  915: 'Read aloud speaks message text through the device Web Speech API; text cleaning (link removal, length trim) and TTS voice/language selection are covered by unit tests. Not verified on a physical phone.',
   656: 'Block and unblock are available from thread options and contacts, stored in contacts.is_blocked, and blocked direct chats reject new messages.',
   657: 'Report user opens a reason dialog and stores an abuse_reports row with target_type user.',
   658: 'Report message opens a reason dialog and stores an abuse_reports row with target_type message.',

@@ -37,6 +37,7 @@ import {
   UserX,
   Users,
   Video,
+  Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
@@ -67,6 +68,7 @@ import {
   type PeerKeySnapshot,
 } from '../lib/e2ee';
 import { copyToClipboard } from '../lib/profilePhoto';
+import { cleanTextForSpeech, pickVoiceForLanguage, getAvailableVoices } from '../lib/readAloud';
 import { compressImageFile, formatSavedBytes } from '../lib/imageCompression';
 import { addSessionSavedBytes, imageQualityForDataSaver, readSessionSavedBytes } from '../lib/dataSaver';
 import { messageCacheKey, readCachedJson, writeCachedJson } from '../lib/offlineCache';
@@ -199,6 +201,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [msgSearchError, setMsgSearchError] = useState<string | null>(null);
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [readingMessageId, setReadingMessageId] = useState<string | null>(null);
+  const speechUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ message: MessageRecord; scope: 'me' | 'everyone' } | null>(null);
   const [reportTarget, setReportTarget] = useState<{ targetType: 'user' | 'message' | 'conversation' | 'group'; targetId: string; label: string } | null>(null);
   const [reportReason, setReportReason] = useState('');
@@ -305,6 +310,72 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     setActionNotice(text);
     if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
     noticeTimerRef.current = window.setTimeout(() => setActionNotice(null), 2600);
+  };
+
+  const stopSpeaking = () => {
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
+    setIsSpeaking(false);
+    setReadingMessageId(null);
+    speechUtteranceRef.current = null;
+  };
+
+  const speakText = (text: string, messageId?: string | null) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      showActionNotice(t('This phone cannot speak this language.'));
+      return;
+    }
+    const voices = window.speechSynthesis.getVoices();
+    const ttsVoices = voices.map((v) => ({ lang: v.lang, name: v.name, voiceURI: v.voiceURI, localService: v.localService, default: v.default }));
+    const voice = pickVoiceForLanguage(lang as 'en' | 'ss', ttsVoices);
+    if (!voice) {
+      showActionNotice(t('This phone cannot speak this language.'));
+      return;
+    }
+    const cleaned = cleanTextForSpeech(text);
+    if (!cleaned) return;
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
+    const utterance = new SpeechSynthesisUtterance(cleaned);
+    const v = voices.find((vv) => vv.voiceURI === voice.voiceURI);
+    if (v) utterance.voice = v;
+    utterance.lang = voice.lang;
+    utterance.onend = () => {
+      setIsSpeaking(false);
+      setReadingMessageId(null);
+      speechUtteranceRef.current = null;
+    };
+    utterance.onerror = () => {
+      setIsSpeaking(false);
+      setReadingMessageId(null);
+      speechUtteranceRef.current = null;
+    };
+    speechUtteranceRef.current = utterance;
+    setReadingMessageId(messageId || null);
+    setIsSpeaking(true);
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      setIsSpeaking(false);
+      setReadingMessageId(null);
+      speechUtteranceRef.current = null;
+      showActionNotice(t('This phone cannot speak this language.'));
+    }
+  };
+
+  const readAloudChat = () => {
+    const incoming = messages
+      .filter((m) => m.sender_id !== currentUser.id)
+      .slice()
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    const text = incoming.map((m) => messageText(m)).filter(Boolean).join('. ');
+    speakText(text);
   };
 
   const messageText = (m: MessageRecord): string => {
@@ -624,6 +695,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   useEffect(() => {
     return () => {
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      stopSpeaking();
     };
   }, [activeConversationId]);
 
@@ -1520,6 +1592,15 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 )}
                 <button
                   type="button"
+                  onClick={readAloudChat}
+                  aria-label={t("Read aloud")}
+                  className="icon-btn"
+                  title={t("Read aloud")}
+                >
+                  <Volume2 className="w-[18px] h-[18px]" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowMsgSearch((s) => !s)}
                   aria-label={t("Search in conversation")}
                   className="icon-btn"
@@ -2029,6 +2110,15 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               </button>
                               <button
                                 type="button"
+                                aria-label={t("Read aloud")}
+                                title={t("Read aloud")}
+                                onClick={() => speakText(messageText(m), m.id)}
+                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
+                              >
+                                <Volume2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
                                 aria-label={t("Delete message for me")}
                                 title={t("Delete for me")}
                                 onClick={() => setDeleteTarget({ message: m, scope: 'me' })}
@@ -2216,6 +2306,20 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     className="px-2.5 py-1 rounded-md bg-amber-600 text-white font-semibold disabled:opacity-50"
                   >
                     Send queued
+                  </button>
+                </div>
+              )}
+
+              {isSpeaking && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl surface-2 border border-line">
+                  <span className="text-sm font-medium">{t('Reading aloud…')}</span>
+                  <button
+                    type="button"
+                    onClick={stopSpeaking}
+                    className="btn btn-secondary text-xs"
+                    aria-label={t('Stop')}
+                  >
+                    {t('Stop')}
                   </button>
                 </div>
               )}

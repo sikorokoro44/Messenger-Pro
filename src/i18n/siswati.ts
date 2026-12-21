@@ -1001,4 +1001,10 @@ export const siswati: Dictionary = {
   'Add {count} Member(s)': 'Ngeta {count} Lilunga(na)',
   'Wi-Fi': 'Wi-Fi',
   'Mobile/unknown': 'Mobile/akatiwa',
+
+  // read aloud
+  'Read aloud': 'Fundza ngekuzwakala',
+  'Stop': 'Yima',
+  'Reading aloud…': 'Kufundza ngekuzwakala…',
+  'This phone cannot speak this language.': 'Lomakholwa awukwati kukhuluma lolulwimi.',
 };
