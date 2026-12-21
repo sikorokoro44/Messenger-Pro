@@ -74,6 +74,11 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
   // SMS-first registration. A passkey is enrolled after the account exists.
   const [otpChallenge, setOtpChallenge] = useState<OtpChallenge | null>(null);
   const [otpCode, setOtpCode] = useState('');
+
+  // Keep the new signup step at the top so the sticky header never covers the card.
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [step, otpChallenge]);
   const [pendingAuth, setPendingAuth] = useState<{
     accessToken: string;
     user: UserProfile;
@@ -677,7 +682,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 <h2 className="font-display text-2xl font-bold text-white leading-tight">
                   Close to the people who matter
                 </h2>
-                <p className="text-sm text-slate-300 mt-1.5">
+                <p className="text-sm text-ink-2 mt-1.5">
                   Chats, groups, photos and files in one calm place.
                 </p>
               </div>
@@ -713,7 +718,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               <Phone className="w-5 h-5 accent-text" />
               <h1 className="font-display text-2xl font-bold">Create with SMS Code</h1>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
+            <p className="text-xs text-ink-3 mb-5">
               Confirm your international number with a real six-digit SMS code. Then enroll a passkey for fast, phishing-resistant sign-in.
             </p>
 
@@ -725,7 +730,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             <form onSubmit={requestOtp} className="space-y-4">
               {PhoneFields}
 
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 flex gap-2">
+              <div className="p-3 rounded-xl surface-2 border border-line text-[11px] text-ink-2 flex gap-2">
                 <ShieldCheck className="w-4 h-4 shrink-0 accent-text mt-0.5" />
                 <span>
                   The code is generated and hashed server-side and expires in five minutes. No code is shown in the browser or API response.
@@ -763,7 +768,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               <ShieldCheck className="w-5 h-5 accent-text" />
               <h1 className="font-display text-2xl font-bold">Verify SMS Code</h1>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
+            <p className="text-xs text-ink-3 mb-5">
               Enter the six-digit code sent to <span className="font-mono font-semibold">{otpChallenge.maskedPhone}</span>. It expires at{' '}
               {new Date(otpChallenge.expiresAt).toLocaleTimeString()}.
             </p>
@@ -781,7 +786,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
 
             <form onSubmit={verifyOtp} className="space-y-4">
               <div>
-                <label htmlFor="otp-code" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="otp-code" className="field-label">
                   Six-digit code
                 </label>
                 <input
@@ -806,7 +811,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               </button>
             </form>
 
-            <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 text-center space-y-2">
+            <div className="mt-5 pt-4 border-t border-line text-center space-y-2">
               <button
                 type="button"
                 onClick={() => void requestOtp()}
@@ -827,7 +832,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                     setOtpCode('');
                     setStep('register');
                   }}
-                  className="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white hover:underline font-medium"
+                  className="text-xs text-ink-3 hover:text-ink hover:underline font-medium"
                 >
                   Use a different number
                 </button>
@@ -847,7 +852,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               <UserPlus className="w-5 h-5 accent-text" />
               <h1 className="font-display text-2xl font-bold">Profile Setup</h1>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
+            <p className="text-xs text-ink-3 mb-5">
               Add your name and an optional profile photo. You can change these later in Settings.
             </p>
 
@@ -864,7 +869,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
 
             <form onSubmit={saveProfileSetup} className="space-y-4">
               <div>
-                <label htmlFor="profile-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="profile-name" className="field-label">
                   Name
                 </label>
                 <input
@@ -878,7 +883,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 />
               </div>
               <div>
-                <label htmlFor="profile-photo" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="profile-photo" className="field-label">
                   Profile Photo (optional)
                 </label>
                 <input
@@ -889,7 +894,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                   className="input"
                 />
                 {profilePhotoFile && (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{profilePhotoFile.name}</p>
+                  <p className="text-[11px] text-ink-3 mt-1">{profilePhotoFile.name}</p>
                 )}
               </div>
               <button
@@ -923,7 +928,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               <Fingerprint className="w-5 h-5 accent-text" />
               <h1 className="font-display text-2xl font-bold">Add a Passkey</h1>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
+            <p className="text-xs text-ink-3 mb-5">
               Your phone number is verified. Add a device passkey now so you can sign in with Touch ID, Windows Hello, Android
               fingerprint/PIN, or a security key. You can enroll more passkeys later in Settings → Security.
             </p>
@@ -981,7 +986,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               <Phone className="w-5 h-5 accent-text" />
               <h1 className="font-display text-2xl font-bold">Sign In</h1>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
+            <p className="text-xs text-ink-3 mb-5">
               Enter your phone number, then use your passkey or approve on an already trusted device.
             </p>
 
@@ -1006,7 +1011,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
 
             {loginMethods && (
               <div className="mt-5 space-y-3">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Available methods</div>
+                <div className="text-xs font-semibold text-ink-3 uppercase tracking-wide">Available methods</div>
                 {loginMethods.passkey && (
                   <button
                     type="button"
@@ -1038,11 +1043,11 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                     </span>
                   </div>
                 )}
-                {loginLimitation && <p className="text-[11px] text-slate-500 dark:text-slate-400">{loginLimitation}</p>}
+                {loginLimitation && <p className="text-[11px] text-ink-3">{loginLimitation}</p>}
               </div>
             )}
 
-            <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2 text-center">
+            <div className="mt-5 pt-4 border-t border-line space-y-2 text-center">
               <button
                 type="button"
                 onClick={() => {
@@ -1062,7 +1067,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                     resetErrors();
                     setStep('register');
                   }}
-                  className="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                  className="text-xs text-ink-3 hover:text-ink"
                 >
                   New here? Create an account with an SMS code
                 </button>
@@ -1087,7 +1092,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               <KeyRound className="w-5 h-5 accent-text" />
               <h1 className="font-display text-2xl font-bold">Recover Access</h1>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
+            <p className="text-xs text-ink-3 mb-5">
               Recovery uses only a previously registered passkey or an already signed-in trusted device. SMS is used to create new accounts,
               not to bypass sign-in controls.
             </p>
@@ -1155,13 +1160,13 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
 
         {step === 'approval' && approval && (
           <div className="w-full max-w-md card p-6 sm:p-8 text-center animate-rise">
-            <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/40 accent-text dark:text-blue-300 flex items-center justify-center mx-auto mb-4">
+            <div className="w-14 h-14 rounded-2xl bg-[color-mix(in_srgb,var(--accent-color)_8%,transparent)] accent-text flex items-center justify-center mx-auto mb-4">
               {approval.status === 'approved' ? <CheckCircle2 className="w-7 h-7" /> : <Clock className="w-7 h-7" />}
             </div>
             <h1 className="font-display text-2xl font-bold">
               {approval.status === 'approved' ? 'Approved' : 'Waiting for a trusted device'}
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
+            <p className="text-xs text-ink-3 mt-2 leading-relaxed">
               Open Messenger Pro on an already signed-in trusted device. Review the request under Settings → Devices and approve or reject
               it. This request is single-use and expires after five minutes.
             </p>

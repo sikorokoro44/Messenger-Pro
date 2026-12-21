@@ -108,6 +108,10 @@
   border-color: var(--line);
 }
 
+.divide-line > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--line);
+}
+
 .text-ink {
   color: var(--ink);
 }
@@ -215,6 +219,19 @@
 .btn-danger {
   background: color-mix(in srgb, var(--danger) 12%, transparent);
   color: var(--danger);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+}
+
+.btn-danger-solid {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.btn-danger-solid:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 88%, #000000);
 }
 
 .icon-btn {
