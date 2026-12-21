@@ -1,4 +1,5 @@
 import React from 'react';
+import { useT } from '../i18n';
 import { RotateCcw } from 'lucide-react';
 
 interface PatternPadProps {
@@ -13,6 +14,7 @@ interface PatternPadProps {
  * screen-reader users can enter the same 4–9 dot sequence as touch users.
  */
 export const PatternPad: React.FC<PatternPadProps> = ({ value, onChange, disabled, label }) => {
+  const t = useT();
   const press = (index: number) => {
     if (disabled) return;
     const digit = String(index);
@@ -26,7 +28,7 @@ export const PatternPad: React.FC<PatternPadProps> = ({ value, onChange, disable
       {label && <div className="text-[11px] text-slate-500 dark:text-slate-400">{label}</div>}
       <div
         role="group"
-        aria-label="Pattern lock grid. Select 4 to 9 unique dots in order."
+        aria-label={t("Pattern lock grid. Select 4 to 9 unique dots in order.")}
         className="mx-auto grid w-44 grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
       >
         {Array.from({ length: 9 }, (_, index) => {
@@ -37,7 +39,7 @@ export const PatternPad: React.FC<PatternPadProps> = ({ value, onChange, disable
               key={index}
               type="button"
               disabled={disabled}
-              aria-label={`Dot ${index + 1}${selected ? `, selected position ${order + 1}` : ''}`}
+              aria-label={t('Dot {n}{sel}', { n: index + 1, sel: selected ? t(', selected position {n}', { n: order + 1 }) : '' })}
               aria-pressed={selected}
               onClick={() => press(index)}
               className={`h-11 w-11 rounded-full border text-[11px] font-mono font-bold transition-colors ${
