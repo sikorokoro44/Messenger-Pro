@@ -28,6 +28,25 @@ import {
   formatRegistryCsv,
 } from './crypto';
 import { FEATURE_REGISTRY, PHASE_SUMMARIES } from './featureRegistry';
+import {
+  E2EE_PREFIX,
+  base64ToBytes,
+  bytesToBase64,
+  computeE2eeSafetyNumber,
+  decryptAttachmentBytes,
+  decryptE2eeV1,
+  detectPeerKeyChange,
+  encryptAttachmentBytes,
+  encryptE2eeV1,
+  ensureLocalKeyBundle,
+  isE2eeBody,
+  publicDeviceRecord,
+  snapshotPeerDevices,
+  type E2eeDevicePublic,
+  type E2eeKeyBundle,
+  type E2eeStorage,
+} from './e2ee';
+import { isEncryptedMessageBody, safeMessagePreview, validateE2eeKeyPublishInput } from '../../server/e2ee';
 import dgram from 'node:dgram';
 import http from 'node:http';
 import {
@@ -1500,10 +1519,10 @@ test('Persistence config fails closed on missing/placeholder/unsafe Supabase set
 
 test('Every SQLite application table has a namespaced Supabase mirror definition', () => {
   const schema = repoFile('server/db.ts');
-  const created = Array.from(schema.matchAll(/CREATE TABLE IF NOT EXISTS\s+([a-z_]+)/g)).map(
+  const created = Array.from(schema.matchAll(/CREATE TABLE IF NOT EXISTS\s+([a-z0-9_]+)/g)).map(
     (match) => match[1]
   );
-  assert.ok(created.length >= 36, `expected at least 36 SQLite tables, found ${created.length}`);
+  assert.ok(created.length >= 37, `expected at least 37 SQLite tables, found ${created.length}`);
   assert.deepEqual(
     new Set(APP_TABLES.map((table) => table.name)),
     new Set(created),
@@ -1556,11 +1575,15 @@ test('Combined Supabase apply script is ordered, repeatable, and generated from 
   assert.ok(bundle.indexOf('BEGIN;') < bundle.indexOf('CREATE TABLE'), 'BEGIN must precede DDL');
   assert.ok(bundle.lastIndexOf('COMMIT;') > bundle.lastIndexOf('ENABLE ROW LEVEL SECURITY'));
 
-  const tablePhase = bundle.indexOf('PHASE 1/4');
-  const otpPhase = bundle.indexOf('PHASE 2/4');
-  const essentialsPhase = bundle.indexOf('PHASE 3/4');
-  const rlsPhase = bundle.indexOf('PHASE 4/4');
-  assert.ok(tablePhase > 0 && otpPhase > tablePhase && essentialsPhase > otpPhase && rlsPhase > essentialsPhase, 'phases are out of order');
+  const tablePhase = bundle.indexOf('PHASE 1/5');
+  const otpPhase = bundle.indexOf('PHASE 2/5');
+  const essentialsPhase = bundle.indexOf('PHASE 3/5');
+  const e2eePhase = bundle.indexOf('PHASE 4/5');
+  const rlsPhase = bundle.indexOf('PHASE 5/5');
+  assert.ok(
+    tablePhase > 0 && otpPhase > tablePhase && essentialsPhase > otpPhase && e2eePhase > essentialsPhase && rlsPhase > e2eePhase,
+    'phases are out of order'
+  );
 
   for (const table of APP_TABLES) {
     assert.match(
@@ -1587,7 +1610,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
   const parseCreateTables = (source: string, prefix: string): Map<string, Set<string>> => {
     const tables = new Map<string, Set<string>>();
     const block = new RegExp(
-      `CREATE TABLE IF NOT EXISTS\\s+${prefix}([a-z_]+)\\s*\\(([\\s\\S]*?)\\n\\s*\\);`,
+      `CREATE TABLE IF NOT EXISTS\\s+${prefix}([a-z0-9_]+)\\s*\\(([\\s\\S]*?)\\n\\s*\\);`,
       'g'
     );
     let match: RegExpExecArray | null;
@@ -1622,7 +1645,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 36);
+  assert.equal(sqlite.size, 37);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -1888,4 +1911,198 @@ test('Messenger essentials UI wires profile photo, chat controls, search, presen
   assert.match(app, /focusNonce=\{focusNonce\}/);
   const contacts = repoFile('src/components/ContactsView.tsx');
   assert.match(contacts, /contactLastSeenLabel/);
+});
+
+function memoryStorage(): E2eeStorage {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => {
+      values.set(key, value);
+    },
+    removeItem: (key) => {
+      values.delete(key);
+    },
+  };
+}
+
+function e2eeDevice(userId: string, bundle: E2eeKeyBundle): E2eeDevicePublic {
+  return { user_id: userId, ...publicDeviceRecord(userId, bundle) };
+}
+
+test('E2EE: X25519 + XChaCha20-Poly1305 round trip, ciphertext only and wrong key failure', async () => {
+  const alice = await ensureLocalKeyBundle(memoryStorage(), 'usr_alice');
+  const bob = await ensureLocalKeyBundle(memoryStorage(), 'usr_bob');
+  const eve = await ensureLocalKeyBundle(memoryStorage(), 'usr_eve');
+  const aliceDevice = e2eeDevice('usr_alice', alice);
+  const bobDevice = e2eeDevice('usr_bob', bob);
+  const secretText = 'Meet me at the hidden door 12345';
+  const { body, envelope } = await encryptE2eeV1({
+    payload: { text: secretText, sent_at: '2026-12-21T12:00:00.000Z' },
+    conversationId: 'cnv_e2ee_test',
+    sender: alice,
+    senderUserId: 'usr_alice',
+    recipients: [aliceDevice, bobDevice],
+  });
+
+  assert.ok(body.startsWith(E2EE_PREFIX));
+  assert.equal(isE2eeBody(body), true);
+  assert.equal(body.includes(secretText), false, 'plaintext must not be present in the stored body');
+  assert.equal(body.includes('hidden door'), false, 'plaintext fragments must not be present');
+  assert.equal(JSON.stringify(envelope).includes(secretText), false);
+  assert.equal(envelope.keys.length, 2, 'one wrapped key per recipient device');
+  assert.ok(envelope.keys.every((k) => !JSON.stringify(k).includes(secretText)));
+  assert.equal(base64ToBytes(envelope.ciphertext).length > secretText.length, true);
+  assert.equal(base64ToBytes(alice.identity.privateKey).length, 32);
+
+  const bobPlain = await decryptE2eeV1({ body, bundle: bob, conversationId: 'cnv_e2ee_test' });
+  assert.equal(bobPlain.text, secretText);
+  const alicePlain = await decryptE2eeV1({ body, bundle: alice, conversationId: 'cnv_e2ee_test' });
+  assert.equal(alicePlain.text, secretText, 'sender own device can read its copy');
+
+  await assert.rejects(
+    () => decryptE2eeV1({ body, bundle: eve, conversationId: 'cnv_e2ee_test' }),
+    (err: unknown) => (err as { code?: string }).code === 'missing-device-key',
+    'a device without a wrapped key must get a clear missing-key error'
+  );
+  await assert.rejects(
+    () => decryptE2eeV1({ body, bundle: bob, conversationId: 'different_conversation' }),
+    (err: unknown) => (err as { code?: string }).code === 'auth-failed',
+    'the conversation binding must reject a moved ciphertext'
+  );
+
+  const tampered = base64ToBytes(envelope.ciphertext);
+  tampered[0] ^= 1;
+  const tamperedBody =
+    E2EE_PREFIX +
+    bytesToBase64(new TextEncoder().encode(JSON.stringify({ ...envelope, ciphertext: bytesToBase64(tampered) })));
+  await assert.rejects(
+    () => decryptE2eeV1({ body: tamperedBody, bundle: bob, conversationId: 'cnv_e2ee_test' }),
+    (err: unknown) => (err as { code?: string }).code === 'auth-failed',
+    'tampered ciphertext must fail authentication'
+  );
+
+  const attachmentBytes = new Uint8Array([0, 1, 2, 3, 250, 251, 252, 255]);
+  const encryptedFile = await encryptAttachmentBytes(attachmentBytes);
+  assert.notEqual(encryptedFile.ciphertextBase64, bytesToBase64(attachmentBytes));
+  const decryptedFile = await decryptAttachmentBytes(
+    encryptedFile.ciphertextBase64,
+    encryptedFile.keyBase64,
+    encryptedFile.nonceBase64
+  );
+  assert.deepEqual(Array.from(decryptedFile), Array.from(attachmentBytes));
+  const wrongFileKey = await encryptAttachmentBytes(attachmentBytes);
+  await assert.rejects(() =>
+    decryptAttachmentBytes(encryptedFile.ciphertextBase64, wrongFileKey.keyBase64, encryptedFile.nonceBase64)
+  );
+});
+
+test('E2EE: safety number is symmetric and peer key change detection covers changed, added and removed keys', async () => {
+  const alice = await ensureLocalKeyBundle(memoryStorage(), 'usr_alice');
+  const bob = await ensureLocalKeyBundle(memoryStorage(), 'usr_bob');
+  const first = await computeE2eeSafetyNumber([bob.identity.publicKey, alice.identity.publicKey]);
+  const second = await computeE2eeSafetyNumber([alice.identity.publicKey, bob.identity.publicKey, alice.identity.publicKey]);
+  assert.equal(first, second);
+  assert.match(first, /^\d{5}( \d{5}){11}$/);
+  assert.notEqual(first, await computeE2eeSafetyNumber([alice.identity.publicKey, 'another-key']));
+
+  const bobDevice = e2eeDevice('usr_bob', bob);
+  const initial = snapshotPeerDevices([bobDevice]);
+  assert.equal(detectPeerKeyChange(null, [bobDevice]).warning, false);
+  assert.equal(detectPeerKeyChange(initial, [bobDevice]).warning, false);
+
+  const changedDevice: E2eeDevicePublic = { ...bobDevice, device_public_key: alice.device.publicKey };
+  const changed = detectPeerKeyChange(initial, [changedDevice]);
+  assert.equal(changed.warning, true);
+  assert.equal(changed.identityChanged, false);
+  assert.deepEqual(changed.changedDevices, [bobDevice.device_id]);
+
+  const changedIdentity: E2eeDevicePublic = { ...bobDevice, identity_public_key: alice.identity.publicKey };
+  const identityResult = detectPeerKeyChange(initial, [changedIdentity]);
+  assert.equal(identityResult.warning, true);
+  assert.equal(identityResult.identityChanged, true);
+
+  const addedDevice = e2eeDevice('usr_bob', alice);
+  const added = detectPeerKeyChange(initial, [bobDevice, addedDevice]);
+  assert.equal(added.warning, true);
+  assert.deepEqual(added.addedDevices, [addedDevice.device_id]);
+
+  const removed = detectPeerKeyChange(initial, []);
+  assert.equal(removed.warning, true);
+  assert.deepEqual(removed.removedDevices, [bobDevice.device_id]);
+});
+
+test('E2EE: server only validates and stores public keys, masks ciphertext previews and allows .enc uploads', async () => {
+  const alice = await ensureLocalKeyBundle(memoryStorage(), 'usr_alice');
+  const record = publicDeviceRecord('usr_alice', alice);
+  assert.equal(validateE2eeKeyPublishInput(record).ok, true);
+  assert.equal(validateE2eeKeyPublishInput({ ...record, private_key: alice.device.privateKey }).ok, false);
+  assert.equal(validateE2eeKeyPublishInput({ ...record, device_private_key: alice.device.privateKey }).ok, false);
+  assert.equal(validateE2eeKeyPublishInput({ ...record, device_id: 'x' }).ok, false);
+  assert.equal(validateE2eeKeyPublishInput({ ...record, device_public_key: alice.device.privateKey.slice(0, 12) }).ok, false);
+  assert.equal(validateE2eeKeyPublishInput({ ...record, algorithm: 'custom' }).ok, false);
+
+  const body = E2EE_PREFIX + 'ciphertext';
+  assert.equal(isEncryptedMessageBody(body), true);
+  assert.equal(safeMessagePreview(body), 'Encrypted message');
+  assert.equal(safeMessagePreview('plain hello'), 'plain hello');
+
+  const server = repoFile('server.ts');
+  assert.match(server, /app\.post\('\/api\/e2ee\/keys', requireAuth/);
+  assert.match(server, /app\.get\('\/api\/e2ee\/me\/devices', requireAuth/);
+  assert.match(server, /app\.get\('\/api\/e2ee\/users\/:userId\/devices', requireAuth/);
+  assert.match(server, /INSERT INTO e2ee_devices \(user_id, device_id, identity_public_key, device_public_key, algorithm, key_changed_at, created_at, updated_at\)/);
+  assert.match(server, /last_message_body: lastMsg \? safeMessagePreview\(lastMsg\.body\) : null/);
+  assert.match(server, /const notificationPreview = safeMessagePreview\(body\)/);
+  assert.match(server, /body: safeMessagePreview\(m\.body\)/);
+  assert.match(server, /'\.enc'/);
+  assert.match(server, /replyPreview = \{ sender_name: parent\.display_name, body: safeMessagePreview\(parent\.body\) \}/);
+
+  const schema = repoFile('server/db.ts');
+  const table = schema.slice(schema.indexOf('CREATE TABLE IF NOT EXISTS e2ee_devices'), schema.indexOf('CREATE INDEX IF NOT EXISTS idx_e2ee_devices_user'));
+  assert.match(table, /identity_public_key TEXT NOT NULL/);
+  assert.match(table, /device_public_key TEXT NOT NULL/);
+  assert.doesNotMatch(table, /private/i, 'server schema must not have private key columns');
+
+  const chats = repoFile('src/components/ChatsWorkspace.tsx');
+  assert.match(chats, /encryptE2eeV1/);
+  assert.match(chats, /decryptE2eeV1/);
+  assert.match(chats, /decryptAttachmentBytes/);
+  assert.match(chats, /peerSnapshotKey/);
+  assert.match(chats, /Confirm verified/);
+  assert.match(chats, /Encrypted messages cannot be forwarded/);
+  assert.match(chats, /Not encrypted/);
+  assert.match(chats, /Encryption is not active yet/);
+  const registry = repoFile('src/lib/featureRegistry.ts');
+  for (const n of [601, 602, 603, 604, 606, 608, 609, 610, 611, 612, 613, 614, 619, 620]) {
+    assert.match(registry, new RegExp(`\\n  ${n}: `));
+  }
+  for (const n of [605, 607, 615, 616, 617, 618]) {
+    assert.doesNotMatch(registry, new RegExp(`\\n  ${n}: `));
+  }
+});
+
+test('E2EE SQL migration is additive, stores public keys only and locks RLS to service_role', () => {
+  const migration = repoFile('supabase/migrations/202612210002_mp_e2ee.sql');
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.mp_e2ee_devices/);
+  assert.match(migration, /PRIMARY KEY \(user_id, device_id\)/);
+  assert.match(migration, /identity_public_key TEXT NOT NULL/);
+  assert.match(migration, /device_public_key TEXT NOT NULL/);
+  assert.doesNotMatch(migration, /private_key/i);
+  assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(migration, /REVOKE ALL ON TABLE public\.mp_e2ee_devices FROM anon, authenticated/);
+  assert.match(migration, /GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public\.mp_e2ee_devices TO service_role/);
+  assert.doesNotMatch(migration, /\bDROP\s+(TABLE|COLUMN)\b|\bTRUNCATE\b|\bDELETE\s+FROM\b|CREATE\s+POLICY/i);
+  const base = repoFile('supabase/migrations/202612040010_mp_durable_persistence.sql');
+  assert.match(base, /CREATE TABLE IF NOT EXISTS public\.mp_e2ee_devices/);
+  const rls = repoFile('supabase/migrations/202612040011_mp_durable_rls.sql');
+  assert.match(rls, /'mp_e2ee_devices'/);
+  const bundle = repoFile('supabase/apply-mp-schema.sql');
+  assert.match(bundle, /PHASE 4\/5 - E2EE public device keys/);
+  assert.match(bundle, /mp_e2ee_devices/);
+  const settings = repoFile('src/components/SettingsView.tsx');
+  assert.match(settings, /What is protected/);
+  assert.match(settings, /What is not protected/);
+  assert.match(settings, /Metadata:/);
+  assert.match(settings, /tab === 'encryption'/);
 });

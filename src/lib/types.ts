@@ -100,6 +100,7 @@ export interface ConversationSummary {
   cleared_at?: string | null;
   unread_count: number;
   last_message_body: string | null;
+  last_message_encrypted?: boolean;
   last_message_type: string | null;
   last_message_at: string | null;
   peer_user_id?: string | null;

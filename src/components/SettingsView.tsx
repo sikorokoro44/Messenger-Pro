@@ -35,7 +35,7 @@ interface SettingsViewProps {
   onLogoutAll: () => void;
 }
 
-type SettingsTab = 'account' | 'privacy' | 'notifications' | 'security' | 'devices' | 'backup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help';
+type SettingsTab = 'account' | 'privacy' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUser,
@@ -177,12 +177,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setFeedback('Settings saved.');
   };
 
+  let hasVerifiedSafetyNumber = false;
+  try {
+    const prefix = `mp_e2ee_verified_v1_${currentUser.id}_`;
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (key?.startsWith(prefix) && window.localStorage.getItem(key)) {
+        hasVerifiedSafetyNumber = true;
+        break;
+      }
+    }
+  } catch {
+    hasVerifiedSafetyNumber = false;
+  }
+
   const securityEval = calculateSecurityScore({
     totpEnabled: currentUser.totp_enabled,
     appLockEnabled: currentUser.app_lock_enabled || currentUser.pin_enabled || passkeys.length > 0,
     trustedDevicesCount: sessions.length || 1,
     privacyStrictness: settings.privacy.last_seen,
-    e2eeVerified: true,
+    e2eeVerified: hasVerifiedSafetyNumber,
   });
 
   const navItems: Array<{ id: SettingsTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -190,6 +204,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { id: 'privacy', label: 'Privacy Controls', icon: Shield },
     { id: 'notifications', label: 'Notifications & Push', icon: Bell },
     { id: 'security', label: 'Security & 2FA', icon: Lock },
+    { id: 'encryption', label: 'Encryption', icon: KeyRound },
     { id: 'devices', label: 'Devices & Sessions', icon: Laptop },
     { id: 'backup', label: 'Backup & Restore', icon: Database },
     { id: 'storage', label: 'Data & Storage', icon: HardDrive },
@@ -1268,6 +1283,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onChange={(e) => patchSettings({ reduced_motion: e.target.checked })}
                 />
               </label>
+            </div>
+          )}
+
+          {tab === 'encryption' && (
+            <div className="space-y-4">
+              <div>
+                <h1 className="font-display text-2xl font-bold">Encryption</h1>
+                <p className="text-sm text-ink-2 mt-1">
+                  Plain-language explanation of what Messenger Pro protects and what it does not.
+                </p>
+              </div>
+              <div className="card p-4 sm:p-5 space-y-2 text-sm">
+                <div className="flex items-center gap-2 font-semibold">
+                  <Lock className="w-4 h-4 text-emerald-600" /> End-to-end encryption for 1:1 chats
+                </div>
+                <p className="text-ink-2">
+                  New messages in a 1:1 chat are locked on your device with X25519 key exchange and XChaCha20-Poly1305 authenticated encryption (libsodium). The server stores ciphertext only. When the other person has also opened Messenger Pro on a device with encryption keys, the chat shows "Encrypted" and text, photos and files are encrypted before they leave your device.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="card p-4 sm:p-5 space-y-2 text-sm">
+                  <div className="flex items-center gap-2 font-semibold text-emerald-700 dark:text-emerald-300">
+                    <ShieldCheck className="w-4 h-4" /> What is protected
+                  </div>
+                  <ul className="list-disc pl-4 space-y-1 text-ink-2 text-xs">
+                    <li>Text of new 1:1 messages after both people have keys.</li>
+                    <li>Photos, voice notes and files in those chats: bytes are encrypted before upload, and the key travels inside the encrypted message.</li>
+                    <li>The message content and media are not readable by the server, database, storage bucket, or notification previews. Previews show "Encrypted message".</li>
+                    <li>Private keys are generated on your device and are never sent to the server. Only public keys are published.</li>
+                    <li>A safety number lets both people compare and confirm the same keys. A key-change warning appears in the chat when the other side's key changes.</li>
+                  </ul>
+                </div>
+                <div className="card p-4 sm:p-5 space-y-2 text-sm">
+                  <div className="flex items-center gap-2 font-semibold text-amber-700 dark:text-amber-300">
+                    <Shield className="w-4 h-4" /> What is not protected
+                  </div>
+                  <ul className="list-disc pl-4 space-y-1 text-ink-2 text-xs">
+                    <li>Metadata: who talks to whom, message times, message sizes, device and account identifiers, and online status.</li>
+                    <li>Contacts, profile details, phone numbers, groups, channels, polls, calls and older messages.</li>
+                    <li>Messages sent before both people had keys, and old legacy envelopes, stay readable and are labelled "Not encrypted".</li>
+                    <li>Your own device: private keys are kept in this browser/WebView storage, not a hardware keystore. Anyone who can use or copy this device profile may read your chats.</li>
+                    <li>Server-side search, AI tools, forwarding, editing and polls do not work on encrypted messages. The app blocks these actions instead of sending plaintext.</li>
+                    <li>No forward secrecy, no cross-device key backup, and no encrypted backup. A new device gets new keys and cannot decrypt old encrypted messages.</li>
+                  </ul>
+                </div>
+              </div>
+              <div className="card p-4 sm:p-5 space-y-2 text-xs text-ink-2">
+                <div className="font-semibold text-sm">How to check a chat</div>
+                <p>Open a 1:1 chat and tap the lock badge or the lock button next to the message box. Compare the 60-digit safety number with the other person on their device, then tap "Confirm verified". If their key changes later, a warning appears at the top of the chat until you compare the new number.</p>
+                <p>Group chats and channels are not end-to-end encrypted yet and are labelled "Not encrypted".</p>
+              </div>
             </div>
           )}
 

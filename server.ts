@@ -97,6 +97,7 @@ import { COUNTRY_CODES, maskPhoneDisplay, parseLoginIdentifier, validatePhoneNum
 import { extractHashtags } from './src/lib/crypto';
 import { FEATURE_REGISTRY, PHASE_SUMMARIES } from './src/lib/featureRegistry';
 import { canDirectMessage, parseDeleteScope, resolveStarMutation, validateReportInput } from './server/chatEssentials';
+import { isEncryptedMessageBody, safeMessagePreview, validateE2eeKeyPublishInput } from './server/e2ee';
 
 initSchema();
 
@@ -2587,6 +2588,62 @@ app.post('/api/users/:id/block', requireAuth, (req: AuthedRequest, res) => {
   res.json({ ok: true, blocked });
 });
 
+// ---------- E2EE PUBLIC KEYS (private keys never reach the server) ----------
+
+function listE2eeDevices(userId: string) {
+  return db
+    .prepare(`
+      SELECT user_id, device_id, identity_public_key, device_public_key, algorithm, key_changed_at, created_at, updated_at
+      FROM e2ee_devices WHERE user_id = ? ORDER BY created_at ASC, device_id ASC
+    `)
+    .all(userId) as Array<Record<string, unknown>>;
+}
+
+app.get('/api/e2ee/me/devices', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ devices: listE2eeDevices(req.auth!.userId) });
+});
+
+app.get('/api/e2ee/users/:userId/devices', requireAuth, (req: AuthedRequest, res) => {
+  const user = db.prepare('SELECT id FROM users WHERE id = ?').get(req.params.userId);
+  if (!user) {
+    res.status(404).json({ error: 'User not found.' });
+    return;
+  }
+  res.json({ devices: listE2eeDevices(req.params.userId) });
+});
+
+app.post('/api/e2ee/keys', requireAuth, (req: AuthedRequest, res) => {
+  const parsed = validateE2eeKeyPublishInput(req.body);
+  if (!parsed.ok) {
+    res.status(400).json({ error: parsed.error });
+    return;
+  }
+  const { deviceId, identityPublicKey, devicePublicKey, algorithm } = parsed.value;
+  const userId = req.auth!.userId;
+  const existing = db
+    .prepare('SELECT identity_public_key, device_public_key, key_changed_at FROM e2ee_devices WHERE user_id = ? AND device_id = ?')
+    .get(userId, deviceId) as { identity_public_key: string; device_public_key: string; key_changed_at: string | null } | undefined;
+  const now = new Date().toISOString();
+  const keyChanged = Boolean(
+    existing && (existing.identity_public_key !== identityPublicKey || existing.device_public_key !== devicePublicKey)
+  );
+  const keyChangedAt = keyChanged ? now : existing?.key_changed_at ?? null;
+  db.prepare(`
+    INSERT INTO e2ee_devices (user_id, device_id, identity_public_key, device_public_key, algorithm, key_changed_at, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id, device_id) DO UPDATE SET
+      identity_public_key = excluded.identity_public_key,
+      device_public_key = excluded.device_public_key,
+      algorithm = excluded.algorithm,
+      key_changed_at = excluded.key_changed_at,
+      updated_at = excluded.updated_at
+  `).run(userId, deviceId, identityPublicKey, devicePublicKey, algorithm, keyChangedAt, existing ? now : now, now);
+  const device = db
+    .prepare(`SELECT user_id, device_id, identity_public_key, device_public_key, algorithm, key_changed_at, created_at, updated_at FROM e2ee_devices WHERE user_id = ? AND device_id = ?`)
+    .get(userId, deviceId) as Record<string, unknown> | undefined;
+  res.json({ ok: true, keyChanged, device });
+});
+
 // ---------- CONVERSATIONS & MESSAGING ----------
 
 app.get('/api/conversations', requireAuth, (req: AuthedRequest, res) => {
@@ -2680,7 +2737,8 @@ app.get('/api/conversations', requireAuth, (req: AuthedRequest, res) => {
       folder: c.folder,
       cleared_at: clearedAt,
       unread_count: unreadCount,
-      last_message_body: lastMsg?.body ?? null,
+      last_message_body: lastMsg ? safeMessagePreview(lastMsg.body) : null,
+      last_message_encrypted: isEncryptedMessageBody(lastMsg?.body),
       last_message_type: lastMsg?.msg_type ?? null,
       last_message_at: lastMsg?.created_at ?? String(c.created_at),
       peer_user_id: peerUserId,
@@ -2908,7 +2966,7 @@ function hydrateMessages(rows: Array<Record<string, unknown>>, viewerId: string)
         .prepare(`SELECT m.body, u.display_name FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.id = ?`)
         .get(String(r.reply_to_id)) as { body: string; display_name: string } | undefined;
       if (parent) {
-        replyPreview = { sender_name: parent.display_name, body: parent.body };
+        replyPreview = { sender_name: parent.display_name, body: safeMessagePreview(parent.body) };
       }
     }
 
@@ -2991,7 +3049,11 @@ app.get('/api/conversations/:id/messages/search', requireAuth, (req: AuthedReque
       LIMIT 50
     `)
     .all(convId, now, now, clearedAt, clearedAt, `%${rawQ}%`, userId) as Array<Record<string, unknown>>;
-  res.json({ messages: hydrateMessages(rows, userId) });
+  const safeRows = hydrateMessages(rows, userId).map((m) => ({
+    ...m,
+    body: safeMessagePreview(m.body),
+  }));
+  res.json({ messages: safeRows });
 });
 
 app.get('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, res) => {
@@ -3168,8 +3230,9 @@ app.post('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, re
     db.prepare(`INSERT INTO message_receipts (message_id, user_id, status, updated_at) VALUES (?, ?, ?, ?)`).run(msgId, p.user_id, delivered, now);
     if (!scheduled_for) {
       const sender = db.prepare('SELECT display_name FROM users WHERE id = ?').get(userId) as { display_name: string };
+      const notificationPreview = safeMessagePreview(body);
       db.prepare(`INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at) VALUES (?, ?, 'message', ?, ?, ?, ?)`)
-        .run(newId('ntf'), p.user_id, `${sender.display_name} sent a message`, String(body).slice(0, 100) || `Sent ${msg_type}`, convId, now);
+        .run(newId('ntf'), p.user_id, `${sender.display_name} sent a message`, notificationPreview.slice(0, 100) || `Sent ${msg_type}`, convId, now);
     }
   }
 
@@ -3470,7 +3533,7 @@ app.delete('/api/messages/scheduled/:id', requireAuth, (req: AuthedRequest, res)
 
 // ---------- ATTACHMENTS & SIGNED DOWNLOADS ----------
 
-const ALLOWED_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.heic', '.heif', '.avif', '.pdf', '.txt', '.md', '.csv', '.json', '.docx', '.xlsx', '.mp3', '.wav', '.m4a', '.ogg', '.webm', '.mp4', '.mov', '.3gp', '.zip']);
+const ALLOWED_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.heic', '.heif', '.avif', '.pdf', '.txt', '.md', '.csv', '.json', '.docx', '.xlsx', '.mp3', '.wav', '.m4a', '.ogg', '.webm', '.mp4', '.mov', '.3gp', '.zip', '.enc']);
 
 app.post('/api/attachments/upload', requireAuth, async (req: AuthedRequest, res) => {
   const { filename, mimeType = 'application/octet-stream', base64Data, viewOnce = false } = req.body as {
@@ -4056,7 +4119,11 @@ app.get('/api/search', requireAuth, (req: AuthedRequest, res) => {
   const tasks = db
     .prepare(`SELECT id, title, completed, due_at FROM tasks WHERE user_id = ? AND (title LIKE ? OR description LIKE ?) LIMIT 15`)
     .all(userId, q, q);
-  res.json({ messages, contacts, communities, tasks });
+  const safeMessages = (messages as Array<Record<string, unknown>>).map((m) => ({
+    ...m,
+    body: safeMessagePreview(m.body),
+  }));
+  res.json({ messages: safeMessages, contacts, communities, tasks });
 });
 
 app.get('/api/tasks', requireAuth, (req: AuthedRequest, res) => {

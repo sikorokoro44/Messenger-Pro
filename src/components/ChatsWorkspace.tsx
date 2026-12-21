@@ -41,7 +41,30 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { computeSafetyNumber, decryptE2eeMessage, encryptE2eeMessage, isSuspiciousUrl, parseMessageFormatting } from '../lib/crypto';
+import { decryptE2eeMessage, isSuspiciousUrl, parseMessageFormatting } from '../lib/crypto';
+import {
+  E2EE_ALGORITHM,
+  bytesToBase64,
+  computeE2eeSafetyNumber,
+  decryptAttachmentBytes,
+  decryptE2eeV1,
+  describePeerKeyChange,
+  detectPeerKeyChange,
+  encryptAttachmentBytes,
+  encryptE2eeV1,
+  ensureLocalKeyBundle,
+  isE2eeBody,
+  isSafetyNumberVerified,
+  markSafetyNumberVerified,
+  peerSnapshotKey,
+  publicDeviceRecord,
+  snapshotPeerDevices,
+  type E2eeAttachmentDescriptor,
+  type E2eeDevicePublic,
+  type E2eeKeyBundle,
+  type E2eePayload,
+  type PeerKeySnapshot,
+} from '../lib/e2ee';
 import { copyToClipboard } from '../lib/profilePhoto';
 import { ImageEditorModal } from './ImageEditorModal';
 import type { ContactRecord, ConversationSummary, MessageRecord, UserProfile } from '../lib/types';
@@ -195,8 +218,18 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [viewOnceUpload, setViewOnceUpload] = useState(false);
   const [pendingImageEditFile, setPendingImageEditFile] = useState<File | null>(null);
   const [viewOnceReveal, setViewOnceReveal] = useState<{ filename: string; download_url: string; mime_type: string } | null>(null);
-  const [e2eeEnvelopeMode, setE2eeEnvelopeMode] = useState(false);
   const [decryptedMap, setDecryptedMap] = useState<Record<string, string>>({});
+  const [e2eeBundle, setE2eeBundle] = useState<E2eeKeyBundle | null>(null);
+  const [myE2eeDevices, setMyE2eeDevices] = useState<E2eeDevicePublic[]>([]);
+  const [peerE2eeDevices, setPeerE2eeDevices] = useState<E2eeDevicePublic[]>([]);
+  const [e2eePeerWarning, setE2eePeerWarning] = useState<string | null>(null);
+  const [e2eeFingerprint, setE2eeFingerprint] = useState<string | null>(null);
+  const [e2eeVerified, setE2eeVerified] = useState(false);
+  const [e2eeSetupError, setE2eeSetupError] = useState<string | null>(null);
+  const [decryptedPayloads, setDecryptedPayloads] = useState<Record<string, E2eePayload>>({});
+  const [decryptErrors, setDecryptErrors] = useState<Record<string, string>>({});
+  const [decryptedAttachments, setDecryptedAttachments] = useState<Record<string, { url: string; filename: string; mime_type: string }>>({});
+  const [attachmentBusyId, setAttachmentBusyId] = useState<string | null>(null);
   const [showAiStrip, setShowAiStrip] = useState(false);
   const [aiSmartReplies, setAiSmartReplies] = useState<string[]>([]);
   const [aiThreadSummary, setAiThreadSummary] = useState<string | null>(null);
@@ -207,6 +240,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     mime_type: string;
     size_bytes: number;
     download_url: string;
+    e2ee?: E2eeAttachmentDescriptor;
   } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -243,6 +277,12 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     () => conversations.find((c) => c.id === activeConversationId) ?? null,
     [conversations, activeConversationId]
   );
+  const e2eeDeviceReady = Boolean(
+    e2eeBundle && myE2eeDevices.some((d) => d.device_id === e2eeBundle.device.deviceId)
+  );
+  const e2eeFullyActive = Boolean(
+    activeConv?.type === 'direct' && activeConv.peer_user_id && e2eeDeviceReady && peerE2eeDevices.length > 0
+  );
 
   const draftText = activeConversationId ? drafts[activeConversationId] ?? '' : '';
   const setDraftText = (val: string) => {
@@ -254,6 +294,13 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     setActionNotice(text);
     if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
     noticeTimerRef.current = window.setTimeout(() => setActionNotice(null), 2600);
+  };
+
+  const messageText = (m: MessageRecord): string => {
+    const payload = decryptedPayloads[m.id];
+    if (payload) return payload.text || (payload.attachment ? payload.attachment.filename : '');
+    if (isE2eeBody(m.body)) return '';
+    return decryptedMap[m.id] ?? m.body;
   };
 
   const fetchMessages = async (convId: string, focusId?: string | null) => {
@@ -371,28 +418,129 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!activeConv?.peer_public_key) return;
     let cancelled = false;
-    const decodeAll = async () => {
-      const next: Record<string, string> = {};
-      for (const m of messages) {
-        if (m.body.startsWith('[E2EE:AES-GCM:v1]')) {
-          try {
-            next[m.id] = await decryptE2eeMessage(m.body, currentUser.public_key, activeConv.peer_public_key!);
-          } catch {
-            next[m.id] = '[Encrypted envelope — unable to verify key]';
-          }
+    void (async () => {
+      try {
+        const bundle = await ensureLocalKeyBundle(window.localStorage, currentUser.id);
+        await apiFetch('/api/e2ee/keys', {
+          method: 'POST',
+          body: JSON.stringify(publicDeviceRecord(currentUser.id, bundle)),
+        });
+        const mine = await apiFetch<{ devices: E2eeDevicePublic[] }>('/api/e2ee/me/devices');
+        if (cancelled) return;
+        setE2eeBundle(bundle);
+        setMyE2eeDevices(mine.devices);
+        setE2eeSetupError(null);
+      } catch (err) {
+        if (!cancelled) {
+          setE2eeSetupError((err as Error).message || 'Encryption keys could not be set up on this device.');
         }
       }
-      if (!cancelled && Object.keys(next).length > 0) {
-        setDecryptedMap((prev) => ({ ...prev, ...next }));
-      }
-    };
-    decodeAll();
+    })();
     return () => {
       cancelled = true;
     };
-  }, [messages, activeConv?.peer_public_key, currentUser.public_key]);
+  }, [currentUser.id]);
+
+  useEffect(() => {
+    const peerId = activeConv?.type === 'direct' ? activeConv.peer_user_id : null;
+    if (!peerId || !e2eeBundle) {
+      setPeerE2eeDevices([]);
+      setE2eePeerWarning(null);
+      setE2eeFingerprint(null);
+      setE2eeVerified(false);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [mineRes, peerRes] = await Promise.all([
+          apiFetch<{ devices: E2eeDevicePublic[] }>('/api/e2ee/me/devices'),
+          apiFetch<{ devices: E2eeDevicePublic[] }>(`/api/e2ee/users/${encodeURIComponent(peerId)}/devices`),
+        ]);
+        if (cancelled) return;
+        setMyE2eeDevices(mineRes.devices);
+        setPeerE2eeDevices(peerRes.devices);
+
+        const snapKey = peerSnapshotKey(currentUser.id, peerId);
+        let previous: PeerKeySnapshot | null = null;
+        try {
+          const raw = window.localStorage.getItem(snapKey);
+          previous = raw ? (JSON.parse(raw) as PeerKeySnapshot) : null;
+        } catch {
+          previous = null;
+        }
+        const change = detectPeerKeyChange(previous, peerRes.devices);
+        if (!previous) {
+          try {
+            window.localStorage.setItem(snapKey, JSON.stringify(snapshotPeerDevices(peerRes.devices)));
+          } catch {
+            // Storage can be blocked; keys still work for this session.
+          }
+          setE2eePeerWarning(null);
+        } else if (change.warning) {
+          setE2eePeerWarning(describePeerKeyChange(change, activeConv?.title || 'this contact'));
+        } else {
+          setE2eePeerWarning(null);
+        }
+
+        const identityKeys = [
+          ...mineRes.devices.map((d) => d.identity_public_key),
+          ...peerRes.devices.map((d) => d.identity_public_key),
+        ];
+        const fingerprint = await computeE2eeSafetyNumber(identityKeys);
+        if (cancelled) return;
+        setE2eeFingerprint(fingerprint || null);
+        setE2eeVerified(isSafetyNumberVerified(window.localStorage, currentUser.id, peerId, fingerprint));
+      } catch (err) {
+        if (cancelled) return;
+        setPeerE2eeDevices([]);
+        setE2eeSetupError((err as Error).message || 'Could not load encryption keys.');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeConv?.id, activeConv?.type, activeConv?.peer_user_id, activeConv?.title, currentUser.id, e2eeBundle]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const nextPayloads: Record<string, E2eePayload> = {};
+      const nextErrors: Record<string, string> = {};
+      const legacy: Record<string, string> = {};
+      for (const m of messages) {
+        if (isE2eeBody(m.body)) {
+          if (!e2eeBundle) {
+            nextErrors[m.id] = 'No local encryption key is loaded on this device.';
+            continue;
+          }
+          try {
+            nextPayloads[m.id] = await decryptE2eeV1({
+              body: m.body,
+              bundle: e2eeBundle,
+              conversationId: m.conversation_id,
+            });
+          } catch (err) {
+            nextErrors[m.id] = (err as Error).message || 'Could not decrypt this message. The key is missing or wrong.';
+          }
+        } else if (m.body.startsWith('[E2EE:AES-GCM:v1]') && activeConv?.peer_public_key) {
+          try {
+            legacy[m.id] = await decryptE2eeMessage(m.body, currentUser.public_key, activeConv.peer_public_key);
+          } catch {
+            legacy[m.id] = '[Legacy encrypted envelope — unable to verify key]';
+          }
+        }
+      }
+      if (cancelled) return;
+      setDecryptedPayloads(nextPayloads);
+      setDecryptErrors(nextErrors);
+      if (Object.keys(legacy).length > 0) setDecryptedMap((prev) => ({ ...prev, ...legacy }));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [messages, e2eeBundle, activeConv?.peer_public_key, currentUser.public_key]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -508,6 +656,10 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     if (!activeConversationId) return;
     if (editingMsg) {
       if (!draftText.trim()) return;
+      if (isE2eeBody(editingMsg.body) || decryptedPayloads[editingMsg.id]) {
+        setErrorBanner('Encrypted messages cannot be edited. Send a new encrypted message instead.');
+        return;
+      }
       try {
         await apiFetch(`/api/messages/${editingMsg.id}`, {
           method: 'PATCH',
@@ -526,6 +678,10 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     if (!draftText.trim() && !pendingAttachment) return;
 
     if (!navigator.onLine) {
+      if (activeConv?.type === 'direct' && e2eeBundle && (peerE2eeDevices.length > 0 || pendingAttachment?.e2ee)) {
+        setErrorBanner('Offline: encrypted messages cannot be queued because their one-time keys would be lost. Try again when you are online.');
+        return;
+      }
       setOfflineQueue((q) => [
         ...q,
         { conversationId: activeConversationId, body: draftText.trim(), replyToId: replyTo?.id || null },
@@ -550,8 +706,46 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
     try {
       let bodyToSend = draftText.trim();
-      if (e2eeEnvelopeMode && activeConv?.peer_public_key && bodyToSend) {
-        bodyToSend = await encryptE2eeMessage(bodyToSend, currentUser.public_key, activeConv.peer_public_key);
+      let metadata: Record<string, unknown> = {};
+      let canEncryptNow = false;
+      let recipients: E2eeDevicePublic[] = [...myE2eeDevices, ...peerE2eeDevices];
+
+      if (activeConv?.type === 'direct' && activeConv.peer_user_id && e2eeBundle) {
+        try {
+          const [mineRes, peerRes] = await Promise.all([
+            apiFetch<{ devices: E2eeDevicePublic[] }>('/api/e2ee/me/devices'),
+            apiFetch<{ devices: E2eeDevicePublic[] }>(`/api/e2ee/users/${encodeURIComponent(activeConv.peer_user_id)}/devices`),
+          ]);
+          setMyE2eeDevices(mineRes.devices);
+          setPeerE2eeDevices(peerRes.devices);
+          canEncryptNow =
+            mineRes.devices.some((d) => d.device_id === e2eeBundle.device.deviceId) && peerRes.devices.length > 0;
+          if (canEncryptNow) recipients = [...mineRes.devices, ...peerRes.devices];
+        } catch {
+          canEncryptNow = false;
+        }
+      }
+
+      if (pendingAttachment?.e2ee && !canEncryptNow) {
+        setErrorBanner('This attachment is encrypted, but the other side has no encryption key right now. Ask them to open the app, then send it again.');
+        return;
+      }
+
+      if (canEncryptNow && e2eeBundle) {
+        const payload: E2eePayload = {
+          text: draftText.trim(),
+          ...(pendingAttachment?.e2ee ? { attachment: pendingAttachment.e2ee } : {}),
+          sent_at: new Date().toISOString(),
+        };
+        const encrypted = await encryptE2eeV1({
+          payload,
+          conversationId: activeConversationId,
+          sender: e2eeBundle,
+          senderUserId: currentUser.id,
+          recipients,
+        });
+        bodyToSend = encrypted.body;
+        metadata = { e2ee: 'v1', e2ee_alg: E2EE_ALGORITHM };
       }
 
       await apiFetch(`/api/conversations/${activeConversationId}/messages`, {
@@ -561,6 +755,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
           msg_type: msgType,
           reply_to_id: replyTo?.id || null,
           attachment_id: pendingAttachment?.id || null,
+          metadata,
           scheduled_for: showSchedulePicker && scheduledFor ? new Date(scheduledFor).toISOString() : null,
           view_once: viewOnceUpload,
         }),
@@ -589,6 +784,63 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     setErrorBanner(null);
     const useViewOnce = forceViewOnce ?? viewOnceUpload;
     try {
+      let encryptNow = false;
+      if (activeConv?.type === 'direct' && activeConv.peer_user_id && e2eeBundle) {
+        try {
+          const [mineRes, peerRes] = await Promise.all([
+            apiFetch<{ devices: E2eeDevicePublic[] }>('/api/e2ee/me/devices'),
+            apiFetch<{ devices: E2eeDevicePublic[] }>(`/api/e2ee/users/${encodeURIComponent(activeConv.peer_user_id)}/devices`),
+          ]);
+          setMyE2eeDevices(mineRes.devices);
+          setPeerE2eeDevices(peerRes.devices);
+          encryptNow =
+            mineRes.devices.some((d) => d.device_id === e2eeBundle.device.deviceId) && peerRes.devices.length > 0;
+        } catch {
+          encryptNow = false;
+        }
+      }
+
+      if (encryptNow && e2eeBundle) {
+        const plainBytes = new Uint8Array(await file.arrayBuffer());
+        const encryptedFile = await encryptAttachmentBytes(plainBytes);
+        const res = await apiFetch<{
+          attachment: { id: string; filename: string; mime_type: string; size_bytes: number; download_url: string };
+        }>('/api/attachments/upload', {
+          method: 'POST',
+          body: JSON.stringify({
+            filename: `enc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.enc`,
+            mimeType: 'application/octet-stream',
+            base64Data: encryptedFile.ciphertextBase64,
+            viewOnce: false,
+          }),
+        });
+        const kind: E2eeAttachmentDescriptor['kind'] = file.type.startsWith('image/')
+          ? 'image'
+          : file.type.startsWith('video/')
+            ? 'video'
+            : file.type.startsWith('audio/')
+              ? 'audio'
+              : 'file';
+        const descriptor: E2eeAttachmentDescriptor = {
+          attachment_id: res.attachment.id,
+          key: encryptedFile.keyBase64,
+          nonce: encryptedFile.nonceBase64,
+          filename: file.name,
+          mime_type: file.type || 'application/octet-stream',
+          size_bytes: file.size,
+          kind,
+        };
+        setViewOnceUpload(false);
+        setPendingAttachment({
+          ...res.attachment,
+          filename: file.name,
+          mime_type: file.type || 'application/octet-stream',
+          size_bytes: file.size,
+          e2ee: descriptor,
+        });
+        return;
+      }
+
       const base64Data = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
@@ -615,6 +867,49 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     }
   };
 
+  const confirmSafetyNumber = () => {
+    const peerId = activeConv?.type === 'direct' ? activeConv.peer_user_id : null;
+    if (!peerId || !e2eeFingerprint) return;
+    markSafetyNumberVerified(window.localStorage, currentUser.id, peerId, e2eeFingerprint);
+    try {
+      window.localStorage.setItem(
+        peerSnapshotKey(currentUser.id, peerId),
+        JSON.stringify(snapshotPeerDevices(peerE2eeDevices))
+      );
+    } catch {
+      // Verification is still held in React state for this session.
+    }
+    setE2eeVerified(true);
+    setE2eePeerWarning(null);
+  };
+
+  const decryptMessageAttachment = async (m: MessageRecord, payload: E2eePayload) => {
+    const descriptor = payload.attachment;
+    if (!descriptor || !m.attachment) return;
+    setAttachmentBusyId(m.id);
+    setErrorBanner(null);
+    try {
+      const response = await fetch(m.attachment.download_url);
+      if (!response.ok) throw new Error('Could not download the encrypted attachment.');
+      const cipherBytes = new Uint8Array(await response.arrayBuffer());
+      const plainBytes = await decryptAttachmentBytes(
+        bytesToBase64(cipherBytes),
+        descriptor.key,
+        descriptor.nonce
+      );
+      const blob = new Blob([plainBytes.slice().buffer], { type: descriptor.mime_type });
+      const url = URL.createObjectURL(blob);
+      setDecryptedAttachments((prev) => ({
+        ...prev,
+        [m.id]: { url, filename: descriptor.filename, mime_type: descriptor.mime_type },
+      }));
+    } catch (err) {
+      setErrorBanner((err as Error).message || 'Could not decrypt this attachment.');
+    } finally {
+      setAttachmentBusyId(null);
+    }
+  };
+
   const handleSelectedFile = (file: File) => {
     if (file.type.startsWith('image/') && file.type !== 'image/gif') {
       setPendingImageEditFile(file);
@@ -624,7 +919,11 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   };
 
   const runInChatAi = async (action: 'replies' | 'summary') => {
-    const contextLines = messages.slice(-12).map((m) => `${m.sender_name}: ${decryptedMap[m.id] || m.body}`);
+    if (e2eeFullyActive) {
+      setErrorBanner('AI tools are not available in encrypted 1:1 chats because they would send plaintext to a third-party AI service.');
+      return;
+    }
+    const contextLines = messages.slice(-12).map((m) => `${m.sender_name}: ${messageText(m)}`);
     if (contextLines.length === 0) return;
     setAiLoading(true);
     setErrorBanner(null);
@@ -822,6 +1121,11 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const createPoll = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeConversationId || !pollQuestion.trim()) return;
+    if (e2eeFullyActive) {
+      setErrorBanner('Polls are not encrypted yet. They are not available in a fully encrypted 1:1 chat.');
+      setShowPollModal(false);
+      return;
+    }
     const opts = pollOptions.filter((o) => o.trim()).map((label, idx) => ({ id: `opt_${idx}`, label: label.trim(), votes: [] }));
     if (opts.length < 2) {
       setErrorBanner('Provide at least two poll options.');
@@ -886,10 +1190,6 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     activeConv && activeConv.type === 'direct' && activeConv.peer_presence && activeConv.peer_presence !== 'offline' && activeConv.peer_presence !== 'invisible'
   );
 
-  const safetyNumber = useMemo(() => {
-    if (!activeConv?.peer_public_key) return null;
-    return computeSafetyNumber(currentUser.public_key, activeConv.peer_public_key);
-  }, [activeConv, currentUser.public_key]);
 
   return (
     <div className="flex-1 flex h-full min-h-0 overflow-hidden bg-[var(--bg)]">
@@ -1023,6 +1323,10 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                             <span className="typing-dots"><span /><span /><span /></span>
                             {typingName} is typing
                           </span>
+                        ) : conv.last_message_encrypted ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Lock className="w-3 h-3 shrink-0" /> {conv.last_message_body || 'Encrypted message'}
+                          </span>
                         ) : (
                           conv.last_message_body || (conv.last_message_type ? `[${conv.last_message_type}]` : 'No messages yet')
                         )}
@@ -1110,6 +1414,27 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     {activeConv.peer_blocked && (
                       <span className="text-[10px] font-semibold text-red-600 dark:text-red-400 shrink-0 bg-red-500/10 px-1.5 py-0.5 rounded-full">Blocked</span>
                     )}
+                    {activeConv.type === 'direct' ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowSafetyModal(true)}
+                        className={`text-[10px] font-semibold shrink-0 px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5 ${
+                          e2eeFullyActive
+                            ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10'
+                            : 'text-amber-700 dark:text-amber-300 bg-amber-500/10'
+                        }`}
+                      >
+                        <Lock className="w-3 h-3" />
+                        {e2eeFullyActive ? (e2eeVerified ? 'Encrypted · Verified' : 'Encrypted') : 'Not encrypted yet'}
+                      </button>
+                    ) : (
+                      <span
+                        title="Group chats are not end-to-end encrypted yet"
+                        className="text-[10px] font-semibold shrink-0 px-1.5 py-0.5 rounded-full text-ink-3 bg-[var(--surface-2)]"
+                      >
+                        Not encrypted
+                      </span>
+                    )}
                   </div>
                   <p className="text-[11px] text-ink-3 truncate leading-tight mt-0.5">
                     {typingMap[activeConv.id] ? (
@@ -1169,6 +1494,32 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 </button>
               </div>
             </header>
+
+            {activeConv.type === 'direct' && e2eePeerWarning && (
+              <div
+                role="alert"
+                className="px-3 py-2 border-b border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-900 dark:text-amber-100 flex items-start justify-between gap-3 shrink-0"
+              >
+                <span className="min-w-0 break-words inline-flex items-start gap-1.5">
+                  <Flag className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                  <span>{e2eePeerWarning}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowSafetyModal(true)}
+                  className="underline font-semibold shrink-0"
+                >
+                  Check safety number
+                </button>
+              </div>
+            )}
+            {activeConv.type === 'direct' && e2eeBundle && !e2eeFullyActive && (
+              <div className="px-3 py-1.5 border-b border-line surface-2 text-[11px] text-ink-3 shrink-0">
+                {e2eeSetupError
+                  ? `Encryption setup problem: ${e2eeSetupError}`
+                  : `Encryption is not active yet. ${activeConv.title} must open Messenger Pro on a device with encryption keys. Messages you send now are not encrypted.`}
+              </div>
+            )}
 
             {showMsgSearch && (
               <div className="border-b border-line shrink-0">
@@ -1265,7 +1616,15 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   const poll = m.metadata?.poll as
                     | { question: string; closed: boolean; options: Array<{ id: string; label: string; votes: string[] }> }
                     | undefined;
-                  const displayBody = decryptedMap[m.id] ?? m.body;
+                  const isEncrypted = isE2eeBody(m.body);
+                  const decryptedPayload = decryptedPayloads[m.id];
+                  const decryptError = decryptErrors[m.id];
+                  const decryptedAttachment = decryptedAttachments[m.id];
+                  const displayBody = isEncrypted
+                    ? decryptedPayload
+                      ? decryptedPayload.text
+                      : ''
+                    : decryptedMap[m.id] ?? m.body;
                   const showDay = idx === 0 || !sameDay(new Date(displayedMessages[idx - 1].created_at), new Date(m.created_at));
 
                   return (
@@ -1293,11 +1652,15 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               <History className="w-3 h-3" /> edited
                             </button>
                           )}
-                          {m.body.startsWith('[E2EE:AES-GCM:v1]') && (
-                            <span title="Client-side AES-GCM encrypted" className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
-                              <Lock className="w-3 h-3" /> E2EE
+                          {isEncrypted ? (
+                            <span title="End-to-end encrypted on the sender device" className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
+                              <Lock className="w-3 h-3" /> Encrypted
                             </span>
-                          )}
+                          ) : activeConv.type === 'direct' ? (
+                            <span title="This message is not end-to-end encrypted" className="inline-flex items-center gap-0.5">
+                              Not encrypted
+                            </span>
+                          ) : null}
                           {m.is_pinned && <Pin className="w-3 h-3 accent-text" />}
                           {m.is_starred && <Star className="w-3 h-3 text-amber-500" />}
                         </div>
@@ -1314,7 +1677,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                             </div>
                           )}
 
-                          {m.view_once ? (
+                          {!isEncrypted && (m.view_once ? (
                             isMine ? (
                               <div className="mb-2 px-3 py-2 rounded-xl border border-white/25 bg-white/10 text-xs font-semibold inline-flex items-center gap-2 text-white">
                                 <EyeOff className="w-4 h-4 shrink-0" />
@@ -1382,9 +1745,84 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 </a>
                               )}
                             </div>
-                          ) : null}
+                          ) : null)}
 
-                          {poll ? (
+                          {isEncrypted ? (
+                            decryptedPayload ? (
+                              <div className="space-y-2">
+                                {decryptedPayload.text ? (
+                                  <div className="whitespace-pre-wrap break-words">{renderMessageBody(decryptedPayload.text)}</div>
+                                ) : null}
+                                {decryptedPayload.attachment && m.attachment ? (
+                                  decryptedAttachment ? (
+                                    decryptedAttachment.mime_type.startsWith('image/') ? (
+                                      <a href={decryptedAttachment.url} target="_blank" rel="noreferrer" className="block">
+                                        <img src={decryptedAttachment.url} alt={decryptedAttachment.filename} className="rounded-xl max-h-72 w-auto max-w-full object-cover" />
+                                      </a>
+                                    ) : decryptedAttachment.mime_type.startsWith('audio/') ? (
+                                      <audio controls preload="metadata" src={decryptedAttachment.url} className="max-w-full h-10" />
+                                    ) : (
+                                      <a
+                                        href={decryptedAttachment.url}
+                                        download={decryptedAttachment.filename}
+                                        className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                                          isMine ? 'bg-white/12 border-white/20 text-white hover:bg-white/20' : 'surface-2 border-line text-ink hover:bg-[var(--surface-3)]'
+                                        }`}
+                                      >
+                                        <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isMine ? 'bg-white/15' : 'surface border border-line accent-text'}`}>
+                                          <FileText className="w-4 h-4" />
+                                        </span>
+                                        <span className="min-w-0 flex-1">
+                                          <span className="block truncate text-xs font-semibold">{decryptedAttachment.filename}</span>
+                                          <span className={`block text-[10px] ${isMine ? 'text-white/70' : 'text-ink-3'}`}>Decrypted on this device · tap to open</span>
+                                        </span>
+                                        <Download className="w-4 h-4 shrink-0 opacity-70" />
+                                      </a>
+                                    )
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => void decryptMessageAttachment(m, decryptedPayload)}
+                                      disabled={attachmentBusyId === m.id}
+                                      className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-colors text-left ${
+                                        isMine ? 'bg-white/12 border-white/20 text-white hover:bg-white/20' : 'surface-2 border-line text-ink hover:bg-[var(--surface-3)]'
+                                      }`}
+                                    >
+                                      <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isMine ? 'bg-white/15' : 'surface border border-line accent-text'}`}>
+                                        <Lock className="w-4 h-4" />
+                                      </span>
+                                      <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-xs font-semibold">
+                                          {attachmentBusyId === m.id
+                                            ? 'Decrypting attachment…'
+                                            : decryptedPayload.attachment.kind === 'image'
+                                              ? 'Tap to decrypt photo'
+                                              : `Tap to decrypt file: ${decryptedPayload.attachment.filename}`}
+                                        </span>
+                                        <span className={`block text-[10px] ${isMine ? 'text-white/70' : 'text-ink-3'}`}>
+                                          {decryptedPayload.attachment.filename} · {Math.max(1, Math.round(decryptedPayload.attachment.size_bytes / 1024))} KB · encrypted before upload
+                                        </span>
+                                      </span>
+                                      <Download className="w-4 h-4 shrink-0 opacity-70" />
+                                    </button>
+                                  )
+                                ) : null}
+                              </div>
+                            ) : decryptError ? (
+                              <div
+                                role="alert"
+                                className={`text-xs px-3 py-2 rounded-xl border ${
+                                  isMine
+                                    ? 'border-white/30 bg-white/10 text-white'
+                                    : 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200'
+                                }`}
+                              >
+                                Could not decrypt this message: {decryptError}
+                              </div>
+                            ) : (
+                              <div className={`text-xs italic ${isMine ? 'text-white/80' : 'text-ink-3'}`}>Decrypting encrypted message…</div>
+                            )
+                          ) : poll ? (
                             <div className="space-y-2 min-w-[240px]">
                               <div className="font-semibold">{poll.question}</div>
                               {poll.options.map((opt) => {
@@ -1519,6 +1957,10 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 type="button"
                                 aria-label="Forward message"
                                 onClick={() => {
+                                  if (isEncrypted) {
+                                    showActionNotice('Encrypted messages cannot be forwarded.');
+                                    return;
+                                  }
                                   setForwardMsg(m);
                                   setForwardTargets([]);
                                 }}
@@ -1563,17 +2005,19 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               )}
                               {isMine && (
                                 <>
-                                  <button
-                                    type="button"
-                                    aria-label="Edit message"
-                                    onClick={() => {
-                                      setEditingMsg(m);
-                                      setDraftText(m.body);
-                                    }}
-                                    className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                  </button>
+                                  {!isEncrypted && (
+                                    <button
+                                      type="button"
+                                      aria-label="Edit message"
+                                      onClick={() => {
+                                        setEditingMsg(m);
+                                        setDraftText(m.body);
+                                      }}
+                                      className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     aria-label="Delete message for everyone"
@@ -1670,15 +2114,16 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               {(replyTo || editingMsg || pendingAttachment || showSchedulePicker) && (
                 <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl surface-2 text-xs">
                   <div className="truncate">
-                    {editingMsg && <span>Editing: {editingMsg.body}</span>}
+                    {editingMsg && <span>Editing: {messageText(editingMsg)}</span>}
                     {replyTo && (
                       <span>
-                        Replying to <strong>{replyTo.sender_name}</strong>: {replyTo.body}
+                        Replying to <strong>{replyTo.sender_name}</strong>: {messageText(replyTo)}
                       </span>
                     )}
                     {pendingAttachment && (
                       <span>
-                        Attached: <strong>{pendingAttachment.filename}</strong> ({Math.round(pendingAttachment.size_bytes / 1024)} KB)
+                        {pendingAttachment.e2ee ? 'Encrypted attachment: ' : 'Attached: '}
+                        <strong>{pendingAttachment.filename}</strong> ({Math.round(pendingAttachment.size_bytes / 1024)} KB)
                         {viewOnceUpload ? ' · View Once' : ''}
                       </span>
                     )}
@@ -1783,14 +2228,14 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 >
                   <Sparkles className="w-[18px] h-[18px]" />
                 </button>
-                {activeConv.peer_public_key && (
+                {activeConv.type === 'direct' && (
                   <button
                     type="button"
-                    onClick={() => setE2eeEnvelopeMode((v) => !v)}
-                    aria-label="Toggle client-side encryption"
-                    title="Encrypt message with Web Crypto AES-GCM before sending"
+                    onClick={() => setShowSafetyModal(true)}
+                    aria-label="Encryption status and safety number"
+                    title={e2eeFullyActive ? 'Encrypted on this device. Open safety number.' : 'Encryption is not active yet. Open safety number.'}
                     className={`hidden sm:inline-flex icon-btn shrink-0 ${
-                      e2eeEnvelopeMode ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'surface-2'
+                      e2eeFullyActive ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'surface-2'
                     }`}
                   >
                     <Lock className="w-[18px] h-[18px]" />
@@ -1803,7 +2248,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   value={recording ? `Recording voice message (${recordingSec}s)…` : draftText}
                   disabled={recording}
                   onChange={(e) => handleDraftChange(e.target.value)}
-                  placeholder={e2eeEnvelopeMode ? 'Write an encrypted message…' : 'Message…'}
+                  placeholder={e2eeFullyActive ? 'Write an encrypted message…' : 'Message…'}
                   className="flex-1 min-w-0 min-h-[44px] px-4 py-2 rounded-[1.375rem] surface-2 border border-transparent text-[15px] focus:outline-none focus:border-[var(--accent-color)] focus:bg-[var(--surface)] transition-colors"
                 />
 
@@ -2056,14 +2501,60 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            {safetyNumber && (
+            {activeConv.type === 'direct' && (
               <div className="p-4 rounded-2xl surface-2 space-y-2">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Lock className="w-4 h-4 text-emerald-600" />
-                  <span>End-to-End Safety Number</span>
+                  <span>{e2eeFullyActive ? 'End-to-End Encryption' : 'Encryption Not Active Yet'}</span>
+                  {e2eeVerified && e2eeFullyActive && (
+                    <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      <ShieldCheck className="w-3.5 h-3.5" /> Verified
+                    </span>
+                  )}
                 </div>
-                <p className="font-mono text-sm tracking-wider tabular-nums break-all">{safetyNumber}</p>
-                <p className="text-xs text-ink-3">Compare this 30-digit fingerprint with {activeConv.title} to verify key integrity.</p>
+                {e2eePeerWarning && (
+                  <div role="alert" className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-100">
+                    {e2eePeerWarning}
+                  </div>
+                )}
+                {e2eeFingerprint && (
+                  <>
+                    <p className="font-mono text-sm tracking-wider tabular-nums break-all">{e2eeFingerprint}</p>
+                    <p className="text-xs text-ink-3">
+                      Compare this 60-digit safety number with {activeConv.title} on their device. Both people must see the same number. Confirm only after it matches.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await copyToClipboard(e2eeFingerprint);
+                          showActionNotice(ok ? 'Safety number copied.' : 'Could not copy the safety number.');
+                        }}
+                        className="px-3 py-1.5 rounded-lg surface border border-line text-xs font-semibold"
+                      >
+                        Copy safety number
+                      </button>
+                      {e2eeVerified ? (
+                        <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                          <ShieldCheck className="w-3.5 h-3.5" /> Safety number confirmed
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={confirmSafetyNumber}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                        >
+                          Confirm verified
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+                <p className="text-xs text-ink-3">
+                  {e2eeFullyActive
+                    ? 'New text messages, photos and files in this 1:1 chat are encrypted on your device before they are sent. The server stores ciphertext only.'
+                    : 'Encryption starts automatically after both people have opened Messenger Pro on a device and published public keys. Messages sent before that are labelled "Not encrypted".'}
+                </p>
               </div>
             )}
             {activeConv.type === 'group' && (
@@ -2343,7 +2834,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               </button>
             </div>
             <div className="p-3 rounded-xl surface-2 text-xs text-ink-2 truncate">
-              {decryptedMap[forwardMsg.id] ?? forwardMsg.body}
+              {messageText(forwardMsg)}
             </div>
             <div className="max-h-56 overflow-y-auto space-y-0.5 surface-2 rounded-2xl p-1.5 thin-scroll">
               {conversations.map((c) => (

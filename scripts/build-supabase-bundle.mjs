@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Builds supabase/apply-mp-schema.sql from the four ordered migrations.
+// Builds supabase/apply-mp-schema.sql from the five ordered migrations.
 //
 // The individual migrations stay canonical (they are what Supabase CLI applies
-// in order). The bundle exists because pasting three separate files into the
+// in order). The bundle exists because pasting separate files into the
 // Supabase SQL editor is easy to get wrong (wrong order, a skipped file, or a
 // partial run). The bundle:
 //   * runs as one transaction, so a failure rolls back instead of leaving a
@@ -27,25 +27,31 @@ export const BUNDLE_OUTPUT = 'supabase/apply-mp-schema.sql';
  * Ordered for safety, not by filename number:
  *   1. create every mp_* table, index, and the private Storage bucket;
  *   2. add the later OTP columns/index (idempotent against 0010);
- *   3. enable RLS and revoke browser roles last, so there is no window where a
+ *   3. add everyday messenger columns, message hides and new-table RLS;
+ *   4. add E2EE public device keys and their RLS lockdown;
+ *   5. enable RLS and revoke browser roles last, so there is no window where a
  *      newly created table is reachable without the lockdown.
  */
 export const BUNDLE_SOURCES = [
   {
     file: 'supabase/migrations/202612040010_mp_durable_persistence.sql',
-    phase: 'PHASE 1/4 - tables, indexes, and private attachment bucket',
+    phase: 'PHASE 1/5 - tables, indexes, and private attachment bucket',
   },
   {
     file: 'supabase/migrations/202612040012_mp_sms_otp_registration.sql',
-    phase: 'PHASE 2/4 - additive SMS OTP columns and index',
+    phase: 'PHASE 2/5 - additive SMS OTP columns and index',
   },
   {
     file: 'supabase/migrations/202612210001_mp_messenger_essentials.sql',
-    phase: 'PHASE 3/4 - everyday messenger columns, message hides and new-table RLS',
+    phase: 'PHASE 3/5 - everyday messenger columns, message hides and new-table RLS',
+  },
+  {
+    file: 'supabase/migrations/202612210002_mp_e2ee.sql',
+    phase: 'PHASE 4/5 - E2EE public device keys and new-table RLS',
   },
   {
     file: 'supabase/migrations/202612040011_mp_durable_rls.sql',
-    phase: 'PHASE 4/4 - enable RLS and grant only service_role',
+    phase: 'PHASE 5/5 - enable RLS and grant only service_role',
   },
 ];
 
@@ -75,6 +81,7 @@ export function buildBundle(root = process.cwd()) {
 --   supabase/migrations/202612040010_mp_durable_persistence.sql
 --   supabase/migrations/202612040012_mp_sms_otp_registration.sql
 --   supabase/migrations/202612210001_mp_messenger_essentials.sql
+--   supabase/migrations/202612210002_mp_e2ee.sql
 --   supabase/migrations/202612040011_mp_durable_rls.sql
 --
 -- Properties:

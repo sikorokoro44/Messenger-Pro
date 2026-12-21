@@ -40,6 +40,7 @@ DECLARE
     'mp_message_receipts',
     'mp_message_stars',
     'mp_message_hides',
+    'mp_e2ee_devices',
     'mp_calls',
     'mp_call_links',
     'mp_statuses',

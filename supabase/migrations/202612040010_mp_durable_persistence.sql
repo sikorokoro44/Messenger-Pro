@@ -309,6 +309,18 @@ CREATE TABLE IF NOT EXISTS public.mp_message_hides (
   PRIMARY KEY (user_id, message_id)
 );
 
+CREATE TABLE IF NOT EXISTS public.mp_e2ee_devices (
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  device_id TEXT NOT NULL,
+  identity_public_key TEXT NOT NULL,
+  device_public_key TEXT NOT NULL,
+  algorithm TEXT NOT NULL DEFAULT 'x25519-xchacha20poly1305',
+  key_changed_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, device_id)
+);
+
 CREATE TABLE IF NOT EXISTS public.mp_calls (
   id TEXT PRIMARY KEY,
   conversation_id TEXT REFERENCES public.mp_conversations(id) ON DELETE SET NULL,
@@ -485,6 +497,7 @@ CREATE TABLE IF NOT EXISTS public.mp_platform_announcements (
 
 CREATE INDEX IF NOT EXISTS mp_idx_messages_conv_created ON public.mp_messages(conversation_id, created_at);
 CREATE INDEX IF NOT EXISTS mp_idx_message_hides_user ON public.mp_message_hides(user_id);
+CREATE INDEX IF NOT EXISTS mp_idx_e2ee_devices_user ON public.mp_e2ee_devices(user_id);
 CREATE INDEX IF NOT EXISTS mp_idx_otp_phone ON public.mp_otp_challenges(phone_e164, created_at);
 CREATE INDEX IF NOT EXISTS mp_idx_otp_phone_purpose_status ON public.mp_otp_challenges(phone_e164, purpose, status, created_at);
 CREATE INDEX IF NOT EXISTS mp_idx_auth_challenges_expiry ON public.mp_auth_challenges(purpose, expires_at);
