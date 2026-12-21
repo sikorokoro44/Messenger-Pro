@@ -1071,7 +1071,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
                           {m.view_once ? (
                             isMine ? (
-                              <div className="mb-2 px-3 py-2 rounded-xl border border-blue-400/50 bg-blue-700/40 text-xs font-semibold inline-flex items-center gap-2 text-blue-50">
+                              <div className="mb-2 px-3 py-2 rounded-xl border border-white/25 bg-white/10 text-xs font-semibold inline-flex items-center gap-2 text-white">
                                 <EyeOff className="w-4 h-4 shrink-0" />
                                 <span>
                                   {m.view_once_opened_at
@@ -1112,22 +1112,28 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                   src={m.attachment.download_url}
                                   alt={m.attachment.filename}
                                   referrerPolicy="no-referrer"
-                                  className="rounded-xl max-h-64 object-cover border border-black/10"
+                                  loading="lazy"
+                                  className="rounded-xl max-h-72 w-auto max-w-full object-cover -mx-1.5 -mt-1.5 mb-1 sm:-mx-0 sm:mt-0"
                                 />
                               ) : m.attachment.mime_type.startsWith('audio/') ? (
-                                <audio controls src={m.attachment.download_url} className="max-w-full" />
+                                <audio controls preload="metadata" src={m.attachment.download_url} className="max-w-full h-10" />
                               ) : (
                                 <a
                                   href={m.attachment.download_url}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className={`flex items-center gap-2 p-2.5 rounded-xl border ${
-                                    isMine ? 'bg-blue-700/50 border-blue-500 text-white' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+                                  className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                                    isMine ? 'bg-white/12 border-white/20 text-white hover:bg-white/20' : 'surface-2 border-line text-ink hover:bg-[var(--surface-3)]'
                                   }`}
                                 >
-                                  <FileText className="w-4 h-4 shrink-0" />
-                                  <span className="truncate text-xs font-medium">{m.attachment.filename}</span>
-                                  <Download className="w-3.5 h-3.5 shrink-0 ml-auto" />
+                                  <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isMine ? 'bg-white/15' : 'surface border border-line accent-text'}`}>
+                                    <FileText className="w-4 h-4" />
+                                  </span>
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-xs font-semibold">{m.attachment.filename}</span>
+                                    <span className={`block text-[10px] ${isMine ? 'text-white/70' : 'text-ink-3'}`}>Tap to download</span>
+                                  </span>
+                                  <Download className="w-4 h-4 shrink-0 opacity-70" />
                                 </a>
                               )}
                             </div>
@@ -1172,13 +1178,13 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                           )}
 
                           {isMine && !m.deleted_for_everyone && (
-                            <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-blue-100">
+                            <div className="flex items-center justify-end gap-1 mt-0.5 text-[10px] text-white/75">
                               {m.receipt_status === 'read' ? (
                                 <CheckCheck className="w-3.5 h-3.5" aria-label="Read" />
                               ) : m.receipt_status === 'delivered' ? (
-                                <CheckCheck className="w-3.5 h-3.5 opacity-60" aria-label="Delivered" />
+                                <CheckCheck className="w-3.5 h-3.5 opacity-70" aria-label="Delivered" />
                               ) : (
-                                <Check className="w-3.5 h-3.5 opacity-60" aria-label="Sent" />
+                                <Check className="w-3.5 h-3.5 opacity-70" aria-label="Sent" />
                               )}
                               <span className="capitalize">{m.receipt_status}</span>
                             </div>
@@ -1198,9 +1204,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 });
                                 fetchMessages(activeConv.id);
                               }}
-                              className="px-2 py-0.5 text-xs rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              className="px-2 py-0.5 text-xs rounded-full surface border border-line hover:bg-[var(--surface-2)] shadow-sm"
                             >
-                              {r.emoji} <span className="font-mono tabular-nums">{r.count}</span>
+                              {r.emoji} <span className="tabular-nums">{r.count}</span>
                             </button>
                           ))}
 
@@ -1210,7 +1216,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 type="button"
                                 aria-label="React to message"
                                 onClick={() => setActiveEmojiMsgId(activeEmojiMsgId === m.id ? null : m.id)}
-                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500"
+                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
                                 <Smile className="w-3.5 h-3.5" />
                               </button>
@@ -1218,7 +1224,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 type="button"
                                 aria-label="Reply to message"
                                 onClick={() => setReplyTo(m)}
-                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500"
+                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
                                 <CornerUpLeft className="w-3.5 h-3.5" />
                               </button>
@@ -1232,7 +1238,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                   });
                                   fetchMessages(activeConv.id);
                                 }}
-                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500"
+                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
                                 <Star className="w-3.5 h-3.5" />
                               </button>
@@ -1246,7 +1252,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                   });
                                   fetchMessages(activeConv.id);
                                 }}
-                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500"
+                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
                                 <Pin className="w-3.5 h-3.5" />
                               </button>
@@ -1257,7 +1263,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                   setForwardMsg(m);
                                   setForwardTargets([]);
                                 }}
-                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500"
+                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
                                 <Forward className="w-3.5 h-3.5" />
                               </button>
@@ -1265,7 +1271,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 type="button"
                                 aria-label="Copy message text"
                                 onClick={() => navigator.clipboard?.writeText(displayBody)}
-                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500"
+                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
                                 <Copy className="w-3.5 h-3.5" />
                               </button>
@@ -1278,7 +1284,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                       setEditingMsg(m);
                                       setDraftText(m.body);
                                     }}
-                                    className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500"
+                                    className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                                   >
                                     <Edit3 className="w-3.5 h-3.5" />
                                   </button>
@@ -1289,7 +1295,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                       await apiFetch(`/api/messages/${m.id}`, { method: 'DELETE' });
                                       fetchMessages(activeConv.id);
                                     }}
-                                    className="p-1 rounded hover:bg-red-100 dark:hover:bg-red-950 text-red-500"
+                                    className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-red-50 dark:hover:bg-red-950/40 text-red-500"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -1300,7 +1306,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                         </div>
 
                         {activeEmojiMsgId === m.id && (
-                          <div className="mt-1 inline-flex items-center gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-sm">
+                          <div className="mt-1 inline-flex items-center gap-0.5 p-1 rounded-full surface border border-line shadow-md animate-rise">
                             {QUICK_EMOJIS.map((em) => (
                               <button
                                 key={em}
@@ -1313,7 +1319,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                   });
                                   fetchMessages(activeConv.id);
                                 }}
-                                className="px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-sm"
+                                className="w-8 h-8 hover:bg-[var(--surface-2)] rounded-full text-base inline-flex items-center justify-center"
                               >
                                 {em}
                               </button>
@@ -1322,6 +1328,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                         )}
                       </div>
                     </div>
+                    </React.Fragment>
                   );
                 })
               )}
@@ -1329,7 +1336,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             </div>
 
             {/* Composer */}
-            <footer className="p-3 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0 space-y-2">
+            <footer className="px-2.5 pt-2 sm:px-4 sm:pt-3 border-t border-line surface shrink-0 space-y-2 pb-safe">
               {showAiStrip && (
                 <div className="p-3 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 space-y-2 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1377,7 +1384,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               )}
 
               {(replyTo || editingMsg || pendingAttachment || showSchedulePicker) && (
-                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl surface-2 text-xs">
                   <div className="truncate">
                     {editingMsg && <span>Editing: {editingMsg.body}</span>}
                     {replyTo && (
@@ -1420,7 +1427,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               )}
 
               {offlineQueue.length > 0 && (
-                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-200">
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-200">
                   <span>{offlineQueue.length} message(s) waiting to send.</span>
                   <button
                     type="button"
@@ -1433,7 +1440,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 </div>
               )}
 
-              <form onSubmit={sendMessage} className="flex items-center gap-2">
+              <form onSubmit={sendMessage} className="flex items-end sm:items-center gap-1.5">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1448,84 +1455,79 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  aria-label="Attach file or image"
+                  aria-label="Attach photo or file"
                   disabled={uploading}
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0"
+                  className="icon-btn surface-2 shrink-0 mb-0.5 sm:mb-0"
                 >
-                  <Paperclip className="w-4 h-4" />
+                  {uploading ? <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden="true" /> : <Paperclip className="w-[18px] h-[18px]" />}
                 </button>
-                {uploading && <span className="text-xs text-slate-500 shrink-0">Uploading...</span>}
                 <button
                   type="button"
                   onClick={toggleVoiceRecording}
                   aria-label={recording ? 'Stop voice recording' : 'Record voice message'}
-                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border shrink-0 ${
+                  className={`icon-btn shrink-0 mb-0.5 sm:mb-0 ${
                     recording
-                      ? 'bg-red-600 text-white border-red-600'
-                      : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      ? 'bg-red-600 text-white hover:bg-red-700'
+                      : 'surface-2'
                   }`}
                 >
-                  {recording ? <Square className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  {recording ? <Square className="w-4 h-4" /> : <Mic className="w-[18px] h-[18px]" />}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowPollModal(true)}
                   aria-label="Create poll"
-                  className="hidden sm:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0"
+                  className="hidden sm:inline-flex icon-btn surface-2 shrink-0"
                 >
-                  <BarChart2 className="w-4 h-4" />
+                  <BarChart2 className="w-[18px] h-[18px]" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowSchedulePicker((s) => !s)}
                   aria-label="Schedule message"
-                  className="hidden sm:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0"
+                  className="hidden sm:inline-flex icon-btn surface-2 shrink-0"
                 >
-                  <Clock className="w-4 h-4" />
+                  <Clock className="w-[18px] h-[18px]" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowAiStrip((s) => !s)}
-                  aria-label="Toggle AI Copilot"
-                  className={`hidden sm:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border shrink-0 ${
-                    showAiStrip
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                  aria-label="Toggle AI assistant"
+                  className={`hidden sm:inline-flex icon-btn shrink-0 ${
+                    showAiStrip ? 'accent-bg text-white hover:opacity-90' : 'surface-2'
                   }`}
                 >
-                  <Sparkles className="w-4 h-4" />
+                  <Sparkles className="w-[18px] h-[18px]" />
                 </button>
                 {activeConv.peer_public_key && (
                   <button
                     type="button"
                     onClick={() => setE2eeEnvelopeMode((v) => !v)}
-                    aria-label="Toggle client-side E2EE encryption"
+                    aria-label="Toggle client-side encryption"
                     title="Encrypt message with Web Crypto AES-GCM before sending"
-                    className={`hidden sm:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border shrink-0 ${
-                      e2eeEnvelopeMode
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    className={`hidden sm:inline-flex icon-btn shrink-0 ${
+                      e2eeEnvelopeMode ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'surface-2'
                     }`}
                   >
-                    <Lock className="w-4 h-4" />
+                    <Lock className="w-[18px] h-[18px]" />
                   </button>
                 )}
 
                 <input
                   type="text"
                   aria-label="Message input"
-                  value={recording ? `Recording voice message (${recordingSec}s)...` : draftText}
+                  value={recording ? `Recording voice message (${recordingSec}s)…` : draftText}
                   disabled={recording}
                   onChange={(e) => handleDraftChange(e.target.value)}
-                  placeholder={e2eeEnvelopeMode ? 'Write E2EE encrypted message...' : 'Write a message...'}
-                  className="flex-1 min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  placeholder={e2eeEnvelopeMode ? 'Write an encrypted message…' : 'Message…'}
+                  className="flex-1 min-w-0 min-h-[44px] px-4 py-2 rounded-[1.375rem] surface-2 border border-transparent text-[15px] focus:outline-none focus:border-[var(--accent-color)] focus:bg-[var(--surface)] transition-colors"
                 />
 
                 <button
                   type="submit"
                   aria-label="Send message"
                   disabled={recording || (!draftText.trim() && !pendingAttachment)}
-                  className="min-h-[44px] px-4 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded-xl font-semibold text-sm inline-flex items-center gap-1.5 shrink-0"
+                  className="btn btn-primary min-h-[44px] min-w-[44px] px-3 sm:px-4 rounded-full shrink-0 mb-0.5 sm:mb-0 disabled:opacity-40"
                 >
                   <Send className="w-4 h-4" />
                   <span className="hidden sm:inline">Send</span>
@@ -1536,6 +1538,58 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         )}
       </section>
 
+      {/* New Chat Sheet */}
+      {showNewChat && (
+        <div role="dialog" aria-modal="true" aria-label="New chat" className="sheet-overlay" onClick={() => setShowNewChat(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-handle" />
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-display text-lg font-bold">New chat</h2>
+              <button type="button" onClick={() => setShowNewChat(false)} aria-label="Close new chat" className="icon-btn">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowNewChat(false);
+                setShowGroupModal(true);
+              }}
+              className="w-full flex items-center gap-3 p-3 rounded-2xl surface-2 hover:bg-[var(--surface-3)] transition-colors text-left mb-3"
+            >
+              <span className="w-10 h-10 rounded-xl accent-bg text-white flex items-center justify-center shrink-0">
+                <Users className="w-5 h-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-sm">New group</span>
+                <span className="block text-xs text-ink-3">Bring your people together in one chat</span>
+              </span>
+              <Plus className="w-4 h-4 text-ink-3" />
+            </button>
+
+            <div className="relative mb-2">
+              <Search className="w-4 h-4 text-ink-3 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={newChatSearch}
+                onChange={(e) => setNewChatSearch(e.target.value)}
+                placeholder="Search your contacts"
+                aria-label="Search contacts"
+                className="input pl-10 rounded-full surface-2 border-transparent text-sm"
+              />
+            </div>
+
+            <div className="text-[11px] font-bold uppercase tracking-wide text-ink-3 px-1 pt-1 pb-1.5">Contacts</div>
+            <div className="-mx-1 max-h-[42dvh] overflow-y-auto thin-scroll">
+              {contacts.length === 0 ? (
+                <div className="text-center px-4 py-6">
+                  <div className="w-12 h-12 rounded-2xl surface-2 accent-text flex items-center justify-center mx-auto mb-3">
+                    <UserPlus className="w-5 h-5" />
+                  </div>
+                  <p className="text-sm font-semibold">No contacts yet</p>
+                  <p className="text-xs text-ink-3 mt-1 mb-4">Add someone by phone number first. Then you can chat here.</p>
+                  {onOpenContacts && (
       {/* Group Creation Modal */}
       {showGroupModal && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
