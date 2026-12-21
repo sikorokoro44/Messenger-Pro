@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import { useT, useLanguage, formatDateTime } from '../i18n';
 import { Bookmark, Calendar, CheckSquare, Clock, Download, FileText, Plus, Trash2 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { generateCalendarIcs } from '../lib/crypto';
 import type { CalendarEventRecord, MessageRecord, NoteRecord, TaskRecord } from '../lib/types';
 
 export const ProductivityView: React.FC = () => {
+  const t = useT();
+  const lang = useLanguage().lang;
   const [tab, setTab] = useState<'tasks' | 'saved' | 'notes' | 'calendar' | 'scheduled'>('tasks');
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [notes, setNotes] = useState<NoteRecord[]>([]);
@@ -43,18 +46,18 @@ export const ProductivityView: React.FC = () => {
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="font-display text-2xl font-bold">Productivity Hub</h1>
+            <h1 className="font-display text-2xl font-bold">{t("Productivity Hub")}</h1>
             <p className="text-sm text-ink-3">
               Tasks & deadlines, personal notes, saved messages, calendar events, and scheduled dispatches.
             </p>
           </div>
           <div className="flex flex-wrap gap-1 p-1 rounded-xl surface-2">
             {[
-              { id: 'tasks', label: 'Tasks', icon: CheckSquare },
-              { id: 'saved', label: 'Saved', icon: Bookmark },
-              { id: 'notes', label: 'Notes', icon: FileText },
-              { id: 'calendar', label: 'Calendar', icon: Calendar },
-              { id: 'scheduled', label: 'Scheduled', icon: Clock },
+              { id: 'tasks', label: t("Tasks"), icon: CheckSquare },
+              { id: 'saved', label: t("Saved"), icon: Bookmark },
+              { id: 'notes', label: t("Notes"), icon: FileText },
+              { id: 'calendar', label: t("Calendar"), icon: Calendar },
+              { id: 'scheduled', label: t("Scheduled"), icon: Clock },
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -91,7 +94,7 @@ export const ProductivityView: React.FC = () => {
               <input
                 value={newTaskTitle}
                 onChange={(e) => setNewTaskTitle(e.target.value)}
-                placeholder="New task or follow-up reminder..."
+                placeholder={t("New task or follow-up reminder...")}
                 className="input min-w-0 flex-1 text-sm"
                 required
               />
@@ -108,7 +111,7 @@ export const ProductivityView: React.FC = () => {
 
             <div className="card overflow-hidden divide-y divide-line">
               {tasks.length === 0 && (
-                <div className="p-8 text-center text-sm text-ink-3">No tasks yet. Add a task above to get started.</div>
+                <div className="p-8 text-center text-sm text-ink-3">{t("No tasks yet. Add a task above to get started.")}</div>
               )}
               {tasks.map((task) => (
                 <div key={task.id} className="p-4 flex items-center justify-between gap-4">
@@ -128,13 +131,13 @@ export const ProductivityView: React.FC = () => {
                     <div className="min-w-0">
                       <div className={`text-sm font-medium break-words ${task.completed ? 'line-through text-ink-3' : ''}`}>{task.title}</div>
                       {task.due_at && (
-                        <div className="text-xs font-mono text-ink-3 mt-0.5">Due: {new Date(task.due_at).toLocaleString()}</div>
+                        <div className="text-xs font-mono text-ink-3 mt-0.5">Due: {formatDateTime(new Date(task.due_at), lang)}</div>
                       )}
                     </div>
                   </label>
                   <button
                     type="button"
-                    aria-label={`Delete task ${task.title}`}
+                    aria-label={t('Delete task {title}', { title: task.title })}
                     onClick={async () => {
                       await apiFetch(`/api/tasks/${task.id}`, { method: 'DELETE' });
                       loadAll();
@@ -158,7 +161,7 @@ export const ProductivityView: React.FC = () => {
             ) : (
               starred.map((m) => (
                 <div key={m.id} className="card p-4 space-y-1">
-                  <div className="text-xs font-semibold accent-text">{m.sender_name} · {new Date(m.created_at).toLocaleString()}</div>
+                  <div className="text-xs font-semibold accent-text">{m.sender_name} · {formatDateTime(new Date(m.created_at), lang)}</div>
                   <div className="text-sm break-words">{m.body}</div>
                 </div>
               ))
@@ -185,7 +188,7 @@ export const ProductivityView: React.FC = () => {
               <input
                 value={newNoteTitle}
                 onChange={(e) => setNewNoteTitle(e.target.value)}
-                placeholder="Note title..."
+                placeholder={t("Note title...")}
                 className="input text-sm"
                 required
               />
@@ -193,7 +196,7 @@ export const ProductivityView: React.FC = () => {
                 rows={3}
                 value={newNoteContent}
                 onChange={(e) => setNewNoteContent(e.target.value)}
-                placeholder="Write private notes..."
+                placeholder={t("Write private notes...")}
                 className="input text-sm"
               />
               <button type="submit" className="btn btn-primary text-xs">
@@ -207,7 +210,7 @@ export const ProductivityView: React.FC = () => {
                     <h3 className="font-semibold text-sm break-words min-w-0">{note.title}</h3>
                     <button
                       type="button"
-                      aria-label={`Delete note ${note.title}`}
+                      aria-label={t('Delete note {title}', { title: note.title })}
                       onClick={async () => {
                         await apiFetch(`/api/notes/${note.id}`, { method: 'DELETE' });
                         loadAll();
@@ -243,7 +246,7 @@ export const ProductivityView: React.FC = () => {
               <input
                 value={newEventTitle}
                 onChange={(e) => setNewEventTitle(e.target.value)}
-                placeholder="Schedule meeting or event..."
+                placeholder={t("Schedule meeting or event...")}
                 className="input min-w-0 flex-1 text-sm"
                 required
               />
@@ -264,7 +267,7 @@ export const ProductivityView: React.FC = () => {
                   <div className="min-w-0">
                     <div className="font-semibold text-sm break-words">{ev.title}</div>
                     <div className="text-xs font-mono text-ink-3 mt-0.5 break-words">
-                      {new Date(ev.starts_at).toLocaleString()} · {ev.meeting_link}
+                      {formatDateTime(new Date(ev.starts_at), lang)} · {ev.meeting_link}
                     </div>
                   </div>
                   <button
@@ -282,7 +285,7 @@ export const ProductivityView: React.FC = () => {
                     className="btn btn-secondary text-xs shrink-0"
                   >
                     <Download className="w-3.5 h-3.5 accent-text" />
-                    <span>Export .ics</span>
+                    <span>{t("Export .ics")}</span>
                   </button>
                 </div>
               ))}
@@ -302,7 +305,7 @@ export const ProductivityView: React.FC = () => {
                   <div className="min-w-0">
                     <div className="text-sm break-words">{m.body}</div>
                     <div className="text-xs font-mono text-ink-3 mt-1">
-                      Scheduled for: {m.scheduled_for ? new Date(m.scheduled_for).toLocaleString() : ''}
+                      Scheduled for: {m.scheduled_for ? formatDateTime(new Date(m.scheduled_for), lang) : ''}
                     </div>
                   </div>
                   <button
