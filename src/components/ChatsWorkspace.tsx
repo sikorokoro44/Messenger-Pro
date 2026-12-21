@@ -2425,39 +2425,39 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
       {/* Group Creation Modal */}
       {showGroupModal && (
-        <div role="dialog" aria-modal="true" aria-label="Create group" className="sheet-overlay" onClick={() => setShowGroupModal(false)}>
+        <div role="dialog" aria-modal="true" aria-label={t("Create group")} className="sheet-overlay" onClick={() => setShowGroupModal(false)}>
           <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold">Create group</h2>
-              <button type="button" onClick={() => setShowGroupModal(false)} aria-label="Close group dialog" className="icon-btn">
+              <h2 className="font-display text-lg font-bold">{t("Create group")}</h2>
+              <button type="button" onClick={() => setShowGroupModal(false)} aria-label={t("Close group dialog")} className="icon-btn">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={createGroup} className="space-y-4">
               <div>
-                <label htmlFor="grp-title" className="field-label">Group name</label>
+                <label htmlFor="grp-title" className="field-label">{t("Group name")}</label>
                 <input
                   id="grp-title"
                   value={groupTitle}
                   onChange={(e) => setGroupTitle(e.target.value)}
-                  placeholder="Family, Work, Friends…"
+                  placeholder={t("Family, Work, Friends\u2026")}
                   className="input"
                   required
                 />
               </div>
               <div>
-                <label htmlFor="grp-desc" className="field-label">Description <span className="font-normal text-ink-3">(optional)</span></label>
+                <label htmlFor="grp-desc" className="field-label">{t("Description")} <span className="font-normal text-ink-3">{t("(optional)")}</span></label>
                 <input
                   id="grp-desc"
                   value={groupDesc}
                   onChange={(e) => setGroupDesc(e.target.value)}
-                  placeholder="What is this group about?"
+                  placeholder={t("What is this group about?")}
                   className="input"
                 />
               </div>
               <div>
-                <span className="field-label">Add members</span>
+                <span className="field-label">{t("Add members")}</span>
                 <div className="max-h-48 overflow-y-auto space-y-0.5 surface-2 rounded-2xl p-1.5 thin-scroll">
                   {contacts.length === 0 ? (
                     <p className="text-xs text-ink-3 p-3 text-center">
@@ -2505,8 +2505,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         <div role="dialog" aria-modal="true" className="sheet-overlay">
           <div className="sheet space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold">Create Poll</h2>
-              <button type="button" onClick={() => setShowPollModal(false)} aria-label="Close poll dialog">
+              <h2 className="font-display text-lg font-bold">{t("Create Poll")}</h2>
+              <button type="button" onClick={() => setShowPollModal(false)} aria-label={t("Close poll dialog")}>
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -2514,7 +2514,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               <input
                 value={pollQuestion}
                 onChange={(e) => setPollQuestion(e.target.value)}
-                placeholder="Ask a question..."
+                placeholder={t("Ask a question...")}
                 className="input"
                 required
               />
@@ -2523,7 +2523,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   key={idx}
                   value={opt}
                   onChange={(e) => setPollOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))}
-                  placeholder={`Option ${idx + 1}`}
+                  placeholder={t('Option {n}', { n: idx + 1 })}
                   className="input"
                 />
               ))}
@@ -2547,8 +2547,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         <div role="dialog" aria-modal="true" className="sheet-overlay">
           <div className="sheet space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold">Thread Security & Options</h2>
-              <button type="button" onClick={() => { setShowSafetyModal(false); setThreadConfirm(null); }} aria-label="Close thread options">
+              <h2 className="font-display text-lg font-bold">{t("Thread Security & Options")}</h2>
+              <button type="button" onClick={() => { setShowSafetyModal(false); setThreadConfirm(null); }} aria-label={t("Close thread options")}>
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -2610,7 +2610,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             )}
             {activeConv.type === 'group' && (
               <div className="p-4 rounded-2xl surface-2 space-y-3 text-xs">
-                <div className="font-semibold">Group Members</div>
+                <div className="font-semibold">{t("Group Members")}</div>
                 <div className="space-y-1">
                   {groupMembers.map((m) => (
                     <div key={m.id} className="flex items-center justify-between gap-2">
@@ -2621,7 +2621,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 </div>
                 {contacts.filter((c) => !groupMembers.some((m) => m.id === c.contact_user_id)).length > 0 && (
                   <div className="space-y-2 pt-3 border-t border-line">
-                    <div className="font-semibold">Add Members from Contacts</div>
+                    <div className="font-semibold">{t("Add Members from Contacts")}</div>
                     <div className="max-h-32 overflow-y-auto space-y-1">
                       {contacts
                         .filter((c) => !groupMembers.some((m) => m.id === c.contact_user_id))
@@ -2661,7 +2661,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 }}
                 className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
-                <span>Search in Thread</span>
+                <span>{t("Search in Thread")}</span>
                 <Search className="w-4 h-4" />
               </button>
               <button
@@ -2672,7 +2672,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 }}
                 className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
-                <span>Shared Media, Files & Pinned</span>
+                <span>{t("Shared Media, Files & Pinned")}</span>
                 <ImageIcon className="w-4 h-4" />
               </button>
               <button
@@ -2749,7 +2749,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 }}
                 className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
-                <span>Report {activeConv.type === 'direct' ? 'User' : 'Group'}</span>
+                <span>Report {activeConv.type === 'direct' ? t("User") : t("Group")}</span>
                 <Flag className="w-4 h-4" />
               </button>
               <button
@@ -2757,15 +2757,15 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 onClick={() => setThreadConfirm(threadConfirm === 'clear' ? null : 'clear')}
                 className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
-                <span>Clear Messages</span>
+                <span>{t("Clear Messages")}</span>
                 <Trash2 className="w-4 h-4" />
               </button>
               {threadConfirm === 'clear' && (
                 <div className="p-3 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 space-y-2 text-xs">
-                  <p className="text-amber-900 dark:text-amber-100">Clear all messages in this chat from your view? Other people keep their copy.</p>
+                  <p className="text-amber-900 dark:text-amber-100">{t("Clear all messages in this chat from your view? Other people keep their copy.")}</p>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => setThreadConfirm(null)} className="btn btn-secondary min-h-[40px] text-xs">Cancel</button>
-                    <button type="button" onClick={() => void clearConversationMessages()} className="btn btn-primary min-h-[40px] text-xs">Clear messages</button>
+                    <button type="button" onClick={() => setThreadConfirm(null)} className="btn btn-secondary min-h-[40px] text-xs">{t("Cancel")}</button>
+                    <button type="button" onClick={() => void clearConversationMessages()} className="btn btn-primary min-h-[40px] text-xs">{t("Clear messages")}</button>
                   </div>
                 </div>
               )}
@@ -2774,15 +2774,15 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 onClick={() => setThreadConfirm(threadConfirm === 'delete' ? null : 'delete')}
                 className="w-full min-h-[46px] px-4 rounded-2xl border border-red-200 dark:border-red-900 text-red-600 dark:text-red-300 text-sm font-medium flex items-center justify-between hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
               >
-                <span>Delete Chat</span>
+                <span>{t("Delete Chat")}</span>
                 <Trash2 className="w-4 h-4" />
               </button>
               {threadConfirm === 'delete' && (
                 <div className="p-3 rounded-2xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 space-y-2 text-xs">
-                  <p className="text-red-800 dark:text-red-200">Delete this chat from your list? Your copy of the messages is removed. This cannot be undone.</p>
+                  <p className="text-red-800 dark:text-red-200">{t("Delete this chat from your list? Your copy of the messages is removed. This cannot be undone.")}</p>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => setThreadConfirm(null)} className="btn btn-secondary min-h-[40px] text-xs">Cancel</button>
-                    <button type="button" onClick={() => void deleteConversation()} className="btn btn-danger min-h-[40px] text-xs">Delete chat</button>
+                    <button type="button" onClick={() => setThreadConfirm(null)} className="btn btn-secondary min-h-[40px] text-xs">{t("Cancel")}</button>
+                    <button type="button" onClick={() => void deleteConversation()} className="btn btn-danger min-h-[40px] text-xs">{t("Delete chat")}</button>
                   </div>
                 </div>
               )}
@@ -2799,7 +2799,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 }}
                 className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
-                <span>Export Conversation JSON</span>
+                <span>{t("Export Conversation JSON")}</span>
                 <Download className="w-4 h-4" />
               </button>
             </div>
@@ -2812,8 +2812,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         <div role="dialog" aria-modal="true" className="sheet-overlay">
           <div className="sheet sheet-lg space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold">Shared Media, Files & Pinned</h2>
-              <button type="button" onClick={() => setShowGalleryModal(false)} aria-label="Close shared gallery">
+              <h2 className="font-display text-lg font-bold">{t("Shared Media, Files & Pinned")}</h2>
+              <button type="button" onClick={() => setShowGalleryModal(false)} aria-label={t("Close shared gallery")}>
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -2879,8 +2879,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         <div role="dialog" aria-modal="true" className="sheet-overlay">
           <div className="sheet space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold">Forward Message</h2>
-              <button type="button" onClick={() => setForwardMsg(null)} aria-label="Close forward dialog">
+              <h2 className="font-display text-lg font-bold">{t("Forward Message")}</h2>
+              <button type="button" onClick={() => setForwardMsg(null)} aria-label={t("Close forward dialog")}>
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -2924,7 +2924,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
       {/* Delete Message Confirmation Modal */}
       {deleteTarget && (
-        <div role="dialog" aria-modal="true" aria-label="Confirm delete" className="sheet-overlay" onClick={() => setDeleteTarget(null)}>
+        <div role="dialog" aria-modal="true" aria-label={t("Confirm delete")} className="sheet-overlay" onClick={() => setDeleteTarget(null)}>
           <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <h2 className="font-display text-lg font-bold">
               {deleteTarget.scope === 'me' ? 'Delete message for you?' : 'Delete message for everyone?'}
@@ -2935,7 +2935,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 : 'This message is replaced with a deleted notice for everyone in this chat.'}
             </p>
             <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={() => setDeleteTarget(null)} className="btn btn-secondary min-h-[42px] text-xs">Cancel</button>
+              <button type="button" onClick={() => setDeleteTarget(null)} className="btn btn-secondary min-h-[42px] text-xs">{t("Cancel")}</button>
               <button type="button" onClick={() => void confirmDeleteMessage()} className="btn btn-danger min-h-[42px] text-xs">
                 {deleteTarget.scope === 'me' ? 'Delete for me' : 'Delete for everyone'}
               </button>
@@ -2946,30 +2946,30 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
       {/* Report Modal */}
       {reportTarget && (
-        <div role="dialog" aria-modal="true" aria-label="Report" className="sheet-overlay" onClick={() => setReportTarget(null)}>
+        <div role="dialog" aria-modal="true" aria-label={t("Report")} className="sheet-overlay" onClick={() => setReportTarget(null)}>
           <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-bold truncate">Report {reportTarget.label}</h2>
-              <button type="button" onClick={() => setReportTarget(null)} aria-label="Close report dialog" className="icon-btn shrink-0">
+              <h2 className="font-display text-lg font-bold truncate">{t('Report {label}', { label: reportTarget.label })}</h2>
+              <button type="button" onClick={() => setReportTarget(null)} aria-label={t("Close report dialog")} className="icon-btn shrink-0">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <p className="text-xs text-ink-3">Your report is stored privately for the moderation team.</p>
-            <label htmlFor="report-reason" className="field-label">What happened?</label>
+            <p className="text-xs text-ink-3">{t("Your report is stored privately for the moderation team.")}</p>
+            <label htmlFor="report-reason" className="field-label">{t("What happened?")}</label>
             <textarea
               id="report-reason"
               rows={4}
               value={reportReason}
               onChange={(e) => setReportReason(e.target.value)}
-              placeholder="Describe the problem (at least 3 characters)…"
+              placeholder={t("Describe the problem (at least 3 characters)\u2026")}
               maxLength={500}
               className="input text-sm"
             />
             {reportError && <div role="alert" className="text-xs text-red-600 dark:text-red-300">{reportError}</div>}
             <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={() => setReportTarget(null)} className="btn btn-secondary min-h-[42px] text-xs">Cancel</button>
+              <button type="button" onClick={() => setReportTarget(null)} className="btn btn-secondary min-h-[42px] text-xs">{t("Cancel")}</button>
               <button type="button" disabled={reportBusy} onClick={() => void submitReport()} className="btn btn-primary min-h-[42px] text-xs">
-                {reportBusy ? 'Sending…' : 'Send report'}
+                {reportBusy ? t("Sending\u2026") : 'Send report'}
               </button>
             </div>
           </div>
@@ -2981,20 +2981,20 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         <div role="dialog" aria-modal="true" className="sheet-overlay">
           <div className="sheet space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold">Message Edit History</h2>
-              <button type="button" onClick={() => setHistoryMsg(null)} aria-label="Close edit history">
+              <h2 className="font-display text-lg font-bold">{t("Message Edit History")}</h2>
+              <button type="button" onClick={() => setHistoryMsg(null)} aria-label={t("Close edit history")}>
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="space-y-2 max-h-72 overflow-y-auto text-xs">
               {historyMsg.edit_history.map((h, i) => (
                 <div key={i} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1">
-                  <div className="font-mono text-slate-500">{new Date(h.edited_at).toLocaleString()}</div>
+                  <div className="font-mono text-slate-500">{formatDateTime(new Date(h.edited_at), getDeviceLanguage())}</div>
                   <div>{h.body}</div>
                 </div>
               ))}
               <div className="p-3 rounded-xl border border-line surface-2 space-y-1">
-                <div className="font-mono text-blue-600">Current</div>
+                <div className="font-mono text-blue-600">{t("Current")}</div>
                 <div>{historyMsg.body}</div>
               </div>
             </div>
@@ -3007,8 +3007,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="sheet sheet-lg space-y-4">
             <div className="flex items-center justify-between">
-              <div className="text-xs font-mono text-amber-400">VIEW-ONCE MEDIA · EXPIRES ON CLOSE</div>
-              <button type="button" onClick={() => setViewOnceReveal(null)} aria-label="Close view-once media">
+              <div className="text-xs font-mono text-amber-400">{t("VIEW-ONCE MEDIA \u00b7 EXPIRES ON CLOSE")}</div>
+              <button type="button" onClick={() => setViewOnceReveal(null)} aria-label={t("Close view-once media")}>
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -3037,7 +3037,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       {linkConfirmUrl && (
         <div role="dialog" aria-modal="true" className="sheet-overlay">
           <div className="sheet space-y-4">
-            <h2 className="font-display text-lg font-bold">External Link Confirmation</h2>
+            <h2 className="font-display text-lg font-bold">{t("External Link Confirmation")}</h2>
             <p className="text-xs text-ink-2 break-all font-mono">{linkConfirmUrl}</p>
             {isSuspiciousUrl(linkConfirmUrl).suspicious && (
               <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-800 dark:text-amber-200">
