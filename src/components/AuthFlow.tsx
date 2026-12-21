@@ -583,14 +583,14 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               resetErrors();
               setStep('register');
             }}
-            className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap"
+            className="btn btn-primary min-h-[40px] px-4 rounded-full text-[13px] hidden sm:inline-flex"
           >
-            Create Account
+            Create account
           </button>
         </div>
       </header>
 
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
+      <main className="flex-1 flex flex-col lg:flex-row items-center justify-center px-4 py-6 sm:p-8">
         {step === 'welcome' && (
           <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-8 lg:gap-12 items-center">
             <div className="text-center lg:text-left animate-rise">
@@ -598,57 +598,119 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 <ShieldCheck className="w-3.5 h-3.5" />
                 Private. Simple. Yours.
               </div>
+              <h1 className="font-display text-[2.1rem] sm:text-5xl font-bold tracking-tight leading-[1.08] [text-wrap:balance]">
+                Welcome to <span className="accent-text">Messenger Pro</span>
+              </h1>
+              <p className="mt-4 text-[15px] sm:text-lg text-ink-2 leading-relaxed max-w-md mx-auto lg:mx-0">
+                Call, message and share with the people you love. Fast on slow data, and private by design.
+              </p>
 
               {error && (
+                <div role="alert" className="mt-5 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-sm text-red-700 dark:text-red-300 max-w-md mx-auto lg:mx-0">
+                  {error}
                 </div>
+              )}
+
+              <div className="mt-7 flex flex-col sm:flex-row gap-3 max-w-md mx-auto lg:mx-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetErrors();
+                    setStep('register');
+                  }}
+                  className="btn btn-primary min-h-[52px] text-[15px] flex-1 rounded-2xl"
+                >
+                  <UserPlus className="w-[18px] h-[18px]" />
+                  <span>Create your account</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetErrors();
+                    setStep('login');
+                  }}
+                  className="btn btn-secondary min-h-[52px] text-[15px] flex-1 rounded-2xl"
+                >
+                  <Lock className="w-[18px] h-[18px]" />
+                  <span>I already have an account</span>
+                </button>
               </div>
 
-              <div className="mt-8 space-y-4">
-                {error && (
-                  <div role="alert" className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-                    {error}
-                  </div>
-                )}
+              <div className="mt-8 grid grid-cols-3 gap-2 max-w-md mx-auto lg:mx-0 text-left">
+                {[
+                  { icon: Phone, title: 'Phone code', text: 'Quick SMS check' },
+                  { icon: Fingerprint, title: 'Passkey', text: 'Fast sign in' },
+                  { icon: Lock, title: 'Private', text: 'No password' },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div key={item.title} className="rounded-2xl surface border border-line p-3">
+                      <Icon className="w-4 h-4 accent-text mb-1.5" />
+                      <div className="text-[12px] font-semibold leading-tight">{item.title}</div>
+                      <div className="text-[10px] text-ink-3 mt-0.5 leading-snug">{item.text}</div>
+                    </div>
+                  );
+                })}
+              </div>
 
               <p className="mt-5 text-[11px] text-ink-3 leading-relaxed max-w-md mx-auto lg:mx-0 flex items-start gap-2 text-left">
                 <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>
+                  New accounts are verified by SMS. Sign in needs a passkey or a trusted device you already use. There is no password.
+                </span>
+              </p>
             </div>
 
-            <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 min-h-[340px] bg-slate-900">
+            <div className="hidden lg:block relative rounded-[2rem] overflow-hidden border border-line min-h-[440px] bg-slate-900 shadow-lg">
               <img
                 src="/src/assets/images/community_banner_design_1795976812375.jpg"
-                alt="Messenger Pro architectural workspace"
+                alt="Messenger Pro"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
+                loading="lazy"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-transparent flex flex-col justify-end p-8">
-                <p className="text-xs font-mono text-blue-300 tabular-nums">Safety Number · 48291 90314 77102 33910 81204 55198</p>
-                <h2 className="font-display text-xl font-semibold text-white mt-2">
-                  SMS-verified registration, passkey-protected access
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/30 to-transparent flex flex-col justify-end p-8">
+                <div className="inline-flex items-center gap-2 w-fit px-3 py-1.5 rounded-full bg-white/10 backdrop-blur text-white text-[11px] font-semibold mb-3">
+                  <ShieldCheck className="w-3.5 h-3.5" /> Private messaging for everyone
+                </div>
+                <h2 className="font-display text-2xl font-bold text-white leading-tight">
+                  Close to the people who matter
                 </h2>
-                <p className="text-sm text-slate-300 mt-1">
-                  Provider-backed SMS codes for new accounts, WebAuthn device credentials, trusted-device approvals, and optional App Lock.
+                <p className="text-sm text-slate-300 mt-1.5">
+                  Chats, groups, photos and files in one calm place.
                 </p>
               </div>
             </div>
           </div>
         )}
 
+        {step !== 'welcome' && signupStepIndex >= 0 && (
+          <div className="w-full max-w-md mx-auto mb-4 lg:hidden">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-ink-3 mb-2 px-1">
+              <span>Step {signupStepIndex + 1} of {signupSteps.length}</span>
+              <span>{signupSteps[signupStepIndex]}</span>
+            </div>
+            <div className="h-1.5 rounded-full surface-2 overflow-hidden">
+              <div className="h-full rounded-full accent-bg transition-all duration-300" style={{ width: `${((signupStepIndex + 1) / signupSteps.length) * 100}%` }} />
+            </div>
+          </div>
+        )}
+
         {step === 'register' && (
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8">
+          <div className="w-full max-w-md card p-6 sm:p-8 animate-rise">
             <button
               type="button"
               onClick={() => {
                 resetErrors();
                 setStep('welcome');
               }}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white mb-5"
+              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-2 hover:text-ink mb-5 min-h-[36px]"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>
             <div className="flex items-center gap-3 mb-2">
-              <Phone className="w-5 h-5 text-blue-600" />
+              <Phone className="w-5 h-5 accent-text" />
               <h1 className="font-display text-2xl font-bold">Create with SMS Code</h1>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
@@ -656,7 +718,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             </p>
 
             {error && (
-              <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+              <div role="alert" className="mb-4 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-[13px] text-red-700 dark:text-red-300">
                 {error}
               </div>
             )}
@@ -664,7 +726,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               {PhoneFields}
 
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 flex gap-2">
-                <ShieldCheck className="w-4 h-4 shrink-0 text-blue-600 mt-0.5" />
+                <ShieldCheck className="w-4 h-4 shrink-0 accent-text mt-0.5" />
                 <span>
                   The code is generated and hashed server-side and expires in five minutes. No code is shown in the browser or API response.
                   App Lock (PIN or pattern) is optional and off by default.
@@ -674,7 +736,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full min-h-[48px] bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold rounded-xl flex items-center justify-center gap-2 text-sm"
+                className="btn btn-primary w-full min-h-[50px] text-[15px]"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Phone className="w-4 h-4" />}
                 <span>{loading ? 'Sending code…' : 'Send SMS Code'}</span>
@@ -684,7 +746,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         )}
 
         {step === 'verifyOtp' && otpChallenge && (
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8">
+          <div className="w-full max-w-md card p-6 sm:p-8 animate-rise">
             <button
               type="button"
               onClick={() => {
@@ -693,12 +755,12 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 setOtpCode('');
                 setStep('register');
               }}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white mb-5"
+              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-2 hover:text-ink mb-5 min-h-[36px]"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>
             <div className="flex items-center gap-3 mb-2">
-              <ShieldCheck className="w-5 h-5 text-blue-600" />
+              <ShieldCheck className="w-5 h-5 accent-text" />
               <h1 className="font-display text-2xl font-bold">Verify SMS Code</h1>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
@@ -707,12 +769,12 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             </p>
 
             {notice && (
-              <div className="mb-4 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-xs text-blue-700 dark:text-blue-300">
+              <div className="mb-4 p-3.5 rounded-2xl bg-[color-mix(in_srgb,var(--accent-color)_8%,transparent)] border border-[color-mix(in_srgb,var(--accent-color)_22%,transparent)] text-[13px] accent-text">
                 {notice}
               </div>
             )}
             {error && (
-              <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+              <div role="alert" className="mb-4 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-[13px] text-red-700 dark:text-red-300">
                 {error}
               </div>
             )}
@@ -730,14 +792,14 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="000000"
-                  className="w-full min-h-[48px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-center text-lg font-mono tracking-[0.4em] tabular-nums"
+                  className="input min-h-[58px] px-3 text-center text-2xl font-mono tracking-[0.4em] tabular-nums"
                   required
                 />
               </div>
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full min-h-[48px] bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold rounded-xl flex items-center justify-center gap-2 text-sm"
+                className="btn btn-primary w-full min-h-[50px] text-[15px]"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                 <span>{loading ? 'Verifying…' : 'Verify & Create Account'}</span>
@@ -749,7 +811,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 type="button"
                 onClick={() => void requestOtp()}
                 disabled={loading || Date.parse(otpChallenge.resendAvailableAt) > Date.now()}
-                className="text-xs text-blue-600 hover:underline font-medium disabled:opacity-50 disabled:no-underline"
+                className="text-xs accent-text hover:underline font-medium disabled:opacity-50 disabled:no-underline"
               >
                 {(() => {
                   const waitMs = Date.parse(otpChallenge.resendAvailableAt) - Date.now();
@@ -780,9 +842,9 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         )}
 
         {step === 'profileSetup' && pendingAuth && (
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8">
+          <div className="w-full max-w-md card p-6 sm:p-8 animate-rise">
             <div className="flex items-center gap-3 mb-2">
-              <UserPlus className="w-5 h-5 text-blue-600" />
+              <UserPlus className="w-5 h-5 accent-text" />
               <h1 className="font-display text-2xl font-bold">Profile Setup</h1>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
@@ -790,12 +852,12 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             </p>
 
             {notice && (
-              <div className="mb-4 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-xs text-blue-700 dark:text-blue-300">
+              <div className="mb-4 p-3.5 rounded-2xl bg-[color-mix(in_srgb,var(--accent-color)_8%,transparent)] border border-[color-mix(in_srgb,var(--accent-color)_22%,transparent)] text-[13px] accent-text">
                 {notice}
               </div>
             )}
             {error && (
-              <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+              <div role="alert" className="mb-4 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-[13px] text-red-700 dark:text-red-300">
                 {error}
               </div>
             )}
@@ -811,7 +873,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                   onChange={(e) => setDisplayName(e.target.value)}
                   maxLength={64}
                   placeholder="Your name"
-                  className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  className="input"
                   required
                 />
               </div>
@@ -824,7 +886,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                   type="file"
                   accept="image/*"
                   onChange={(e) => setProfilePhotoFile(e.target.files?.[0] ?? null)}
-                  className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  className="input"
                 />
                 {profilePhotoFile && (
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{profilePhotoFile.name}</p>
