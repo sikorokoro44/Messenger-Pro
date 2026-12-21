@@ -1451,10 +1451,10 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   <div className="flex items-center gap-1.5">
                     <h2 className="font-display font-bold text-[15px] sm:text-base truncate leading-tight">{activeConv.title}</h2>
                     {activeConv.disappearing_ttl > 0 && (
-                      <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 shrink-0 bg-amber-500/10 px-1.5 py-0.5 rounded-full">24h</span>
+                      <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 shrink-0 bg-amber-500/10 px-1.5 py-0.5 rounded-full">{t("24h")}</span>
                     )}
                     {activeConv.peer_blocked && (
-                      <span className="text-[10px] font-semibold text-red-600 dark:text-red-400 shrink-0 bg-red-500/10 px-1.5 py-0.5 rounded-full">Blocked</span>
+                      <span className="text-[10px] font-semibold text-red-600 dark:text-red-400 shrink-0 bg-red-500/10 px-1.5 py-0.5 rounded-full">{t("Blocked")}</span>
                     )}
                     {activeConv.type === 'direct' ? (
                       <button
@@ -1467,11 +1467,11 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                         }`}
                       >
                         <Lock className="w-3 h-3" />
-                        {e2eeFullyActive ? (e2eeVerified ? 'Encrypted · Verified' : 'Encrypted') : 'Not encrypted yet'}
+                        {e2eeFullyActive ? (e2eeVerified ? 'Encrypted · Verified' : t("Encrypted")) : 'Not encrypted yet'}
                       </button>
                     ) : (
                       <span
-                        title="Group chats are not end-to-end encrypted yet"
+                        title={t("Group chats are not end-to-end encrypted yet")}
                         className="text-[10px] font-semibold shrink-0 px-1.5 py-0.5 rounded-full text-ink-3 bg-[var(--surface-2)]"
                       >
                         Not encrypted
@@ -1482,16 +1482,16 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     {typingMap[activeConv.id] ? (
                       <span className="accent-text font-medium inline-flex items-center gap-1.5">
                         <span className="typing-dots"><span /><span /><span /></span>
-                        typing…
+                        {t('typing…')}
                       </span>
                     ) : activeConv.type === 'direct' ? (
                       peerOnline
-                        ? 'Online'
+                        ? t("Online")
                         : activeConv.peer_last_seen_at
-                          ? `Last seen ${lastSeenLabel(activeConv.peer_last_seen_at)}`
-                          : 'Offline'
+                          ? t('Last seen {time}', { time: lastSeenLabel(activeConv.peer_last_seen_at, lang) })
+                          : t("Offline")
                     ) : (
-                      `${activeConv.member_count || 1} members`
+                      t('{count} members', { count: activeConv.member_count || 1 })
                     )}
                   </p>
                 </div>
@@ -1503,7 +1503,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => onStartCall(activeConv.peer_user_id!, activeConv.title, 'voice', activeConv.id)}
-                      aria-label="Start voice call"
+                      aria-label={t("Start voice call")}
                       className="icon-btn"
                     >
                       <Phone className="w-[18px] h-[18px]" />
@@ -1511,7 +1511,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => onStartCall(activeConv.peer_user_id!, activeConv.title, 'video', activeConv.id)}
-                      aria-label="Start video call"
+                      aria-label={t("Start video call")}
                       className="icon-btn"
                     >
                       <Video className="w-[18px] h-[18px]" />
@@ -1521,7 +1521,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowMsgSearch((s) => !s)}
-                  aria-label="Search in conversation"
+                  aria-label={t("Search in conversation")}
                   className="icon-btn"
                 >
                   <Search className="w-[18px] h-[18px]" />
@@ -1529,7 +1529,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => void openThreadOptions()}
-                  aria-label="Chat options"
+                  aria-label={t("Chat options")}
                   className="icon-btn"
                 >
                   <MoreVertical className="w-[18px] h-[18px]" />
@@ -1574,21 +1574,21 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     value={msgSearch}
                     onChange={(e) => setMsgSearch(e.target.value)}
                     placeholder={t('chats.searchMessages')}
-                    aria-label="Search messages in this conversation"
+                    aria-label={t("Search messages in this conversation")}
                     className="flex-1 bg-transparent text-sm focus:outline-none min-h-[36px]"
                   />
-                  <button type="button" onClick={() => { setMsgSearch(''); setShowMsgSearch(false); }} aria-label="Close message search" className="icon-btn min-h-[34px] min-w-[34px]">
+                  <button type="button" onClick={() => { setMsgSearch(''); setShowMsgSearch(false); }} aria-label={t("Close message search")} className="icon-btn min-h-[34px] min-w-[34px]">
                     <X className="w-4 h-4" />
                   </button>
                 </div>
                 {msgSearch.trim() && (
                   <div className="surface max-h-52 overflow-y-auto thin-scroll px-2 py-2 space-y-1">
                     {msgSearchLoading ? (
-                      <p className="text-xs text-ink-3 px-2 py-2">Searching messages…</p>
+                      <p className="text-xs text-ink-3 px-2 py-2">{t("Searching messages\u2026")}</p>
                     ) : msgSearchError ? (
                       <p className="text-xs text-red-600 px-2 py-2">{msgSearchError}</p>
                     ) : msgSearchResults.length === 0 ? (
-                      <p className="text-xs text-ink-3 px-2 py-2">No messages found in this chat.</p>
+                      <p className="text-xs text-ink-3 px-2 py-2">{t("No messages found in this chat.")}</p>
                     ) : (
                       msgSearchResults.map((r) => (
                         <button
@@ -1599,7 +1599,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                         >
                           <div className="flex items-center justify-between gap-2 text-[11px] text-ink-3">
                             <span className="font-semibold text-ink-2 truncate">{r.sender_name}</span>
-                            <span className="shrink-0 tabular-nums">{listTime(r.created_at)}</span>
+                            <span className="shrink-0 tabular-nums">{listTime(r.created_at, lang)}</span>
                           </div>
                           <div className="text-xs text-ink-2 truncate">{r.body}</div>
                         </button>
@@ -1618,7 +1618,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             {errorBanner && (
               <div role="alert" className="px-3 py-2 surface-2 border-b border-line text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3 shrink-0">
                 <span className="min-w-0 break-words">{errorBanner}</span>
-                <button type="button" onClick={() => setErrorBanner(null)} aria-label="Dismiss alert" className="p-1.5 shrink-0">
+                <button type="button" onClick={() => setErrorBanner(null)} aria-label={t("Dismiss alert")} className="p-1.5 shrink-0">
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -1653,7 +1653,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   <div className="w-16 h-16 rounded-2xl surface border border-line accent-text flex items-center justify-center mb-4 shadow-sm">
                     <MessageSquare className="w-7 h-7" />
                   </div>
-                  <h3 className="font-display text-base font-bold">Say hello</h3>
+                  <h3 className="font-display text-base font-bold">{t("Say hello")}</h3>
                   <p className="text-sm text-ink-3 mt-1 max-w-[250px]">
                     {activeConv.type === 'group' ? 'No messages in this group yet. Start the conversation.' : `Send your first message to ${activeConv.title}.`}
                   </p>
@@ -1687,9 +1687,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                       <div className={`max-w-[86%] sm:max-w-[72%] min-w-0`}>
                         <div className={`flex items-center gap-1.5 mb-0.5 px-1 text-[11px] text-ink-3 ${isMine ? 'justify-end' : 'justify-start'}`}>
                           {!isMine && <span className="font-semibold text-ink-2 truncate max-w-[140px]">{m.sender_name}</span>}
-                          {m.forwarded_from_id && <span className="italic">Forwarded</span>}
+                          {m.forwarded_from_id && <span className="italic">{t("Forwarded")}</span>}
                           <span className="tabular-nums">
-                            {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {formatTime(new Date(m.created_at))}
                           </span>
                           {m.edited_at && (
                             <button
@@ -1701,11 +1701,11 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                             </button>
                           )}
                           {isEncrypted ? (
-                            <span title="End-to-end encrypted on the sender device" className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
+                            <span title={t("End-to-end encrypted on the sender device")} className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
                               <Lock className="w-3 h-3" /> Encrypted
                             </span>
                           ) : activeConv.type === 'direct' ? (
-                            <span title="This message is not end-to-end encrypted" className="inline-flex items-center gap-0.5">
+                            <span title={t("This message is not end-to-end encrypted")} className="inline-flex items-center gap-0.5">
                               Not encrypted
                             </span>
                           ) : null}
@@ -1753,12 +1753,12 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 className="mb-2 px-3 py-2 rounded-xl border border-amber-400/50 bg-amber-500/10 text-xs font-semibold inline-flex items-center gap-2"
                               >
                                 <EyeOff className="w-4 h-4" />
-                                <span>Tap to View Once ({m.attachment.filename})</span>
+                                <span>{t('Tap to View Once ({filename})', { filename: m.attachment.filename })}</span>
                               </button>
                             ) : (
                               <div className="mb-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs text-slate-500 inline-flex items-center gap-2">
                                 <EyeOff className="w-4 h-4" />
-                                <span>View-Once Media Expired</span>
+                                <span>{t("View-Once Media Expired")}</span>
                               </div>
                             )
                           ) : m.attachment ? (
@@ -1787,7 +1787,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                   </span>
                                   <span className="min-w-0 flex-1">
                                     <span className="block truncate text-xs font-semibold">{m.attachment.filename}</span>
-                                    <span className={`block text-[10px] ${isMine ? 'text-white/70' : 'text-ink-3'}`}>Tap to download</span>
+                                    <span className={`block text-[10px] ${isMine ? 'text-white/70' : 'text-ink-3'}`}>{t("Tap to download")}</span>
                                   </span>
                                   <Download className="w-4 h-4 shrink-0 opacity-70" />
                                 </a>
@@ -1822,7 +1822,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                         </span>
                                         <span className="min-w-0 flex-1">
                                           <span className="block truncate text-xs font-semibold">{decryptedAttachment.filename}</span>
-                                          <span className={`block text-[10px] ${isMine ? 'text-white/70' : 'text-ink-3'}`}>Decrypted on this device · tap to open</span>
+                                          <span className={`block text-[10px] ${isMine ? 'text-white/70' : 'text-ink-3'}`}>{t("Decrypted on this device \u00b7 tap to open")}</span>
                                         </span>
                                         <Download className="w-4 h-4 shrink-0 opacity-70" />
                                       </a>
@@ -1868,7 +1868,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 Could not decrypt this message: {decryptError}
                               </div>
                             ) : (
-                              <div className={`text-xs italic ${isMine ? 'text-white/80' : 'text-ink-3'}`}>Decrypting encrypted message…</div>
+                              <div className={`text-xs italic ${isMine ? 'text-white/80' : 'text-ink-3'}`}>{t("Decrypting encrypted message\u2026")}</div>
                             )
                           ) : poll ? (
                             <div className="space-y-2 min-w-[240px]">
@@ -1911,11 +1911,11 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                           {isMine && !m.deleted_for_everyone && (
                             <div className="flex items-center justify-end gap-1 mt-0.5 text-[10px] text-white/75">
                               {m.receipt_status === 'read' ? (
-                                <CheckCheck className="w-3.5 h-3.5" aria-label="Read" />
+                                <CheckCheck className="w-3.5 h-3.5" aria-label={t("Read")} />
                               ) : m.receipt_status === 'delivered' ? (
-                                <CheckCheck className="w-3.5 h-3.5 opacity-70" aria-label="Delivered" />
+                                <CheckCheck className="w-3.5 h-3.5 opacity-70" aria-label={t("Delivered")} />
                               ) : (
-                                <Check className="w-3.5 h-3.5 opacity-70" aria-label="Sent" />
+                                <Check className="w-3.5 h-3.5 opacity-70" aria-label={t("Sent")} />
                               )}
                               <span className="capitalize">{m.receipt_status}</span>
                             </div>
@@ -1945,7 +1945,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                             <div className="flex items-center gap-1 flex-wrap">
                               <button
                                 type="button"
-                                aria-label="React to message"
+                                aria-label={t("React to message")}
                                 onClick={() => setActiveEmojiMsgId(activeEmojiMsgId === m.id ? null : m.id)}
                                 className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
@@ -1953,7 +1953,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               </button>
                               <button
                                 type="button"
-                                aria-label="Reply to message"
+                                aria-label={t("Reply to message")}
                                 onClick={() => setReplyTo(m)}
                                 className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
@@ -1961,7 +1961,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               </button>
                               <button
                                 type="button"
-                                aria-label={m.is_starred ? 'Unstar message' : 'Star message'}
+                                aria-label={m.is_starred ? t('Unstar message') : t('Star message')}
                                 onClick={async () => {
                                   try {
                                     await apiFetch(`/api/messages/${m.id}/star`, {
