@@ -600,7 +600,7 @@ export default function App() {
       )}
 
       {/* Platform Announcement Banner */}
-      {(() => {
+      {!mobileThreadOpen && (() => {
         const latest = announcements.find((a) => !dismissedAnnouncementIds.includes(a.id));
         if (!latest) return null;
         return (
@@ -626,7 +626,7 @@ export default function App() {
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <nav
           aria-label="Primary Workspace Navigation"
-          className="hidden md:flex w-20 flex-col items-center py-3 gap-1 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-y-auto shrink-0"
+          className="hidden md:flex w-[76px] flex-col items-center py-3 gap-1 border-r border-line surface overflow-y-auto shrink-0 scrollbar-none"
         >
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -636,17 +636,17 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveNav(item.id)}
-                className={`w-16 py-2 rounded-xl flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors relative ${
+                className={`w-16 py-2 rounded-2xl flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors relative ${
                   active
-                    ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400'
-                    : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-[color-mix(in_srgb,var(--accent-color)_11%,transparent)] accent-text'
+                    : 'text-ink-3 hover:bg-[var(--surface-2)] hover:text-ink'
                 }`}
               >
-                <Icon className="w-4 h-4" />
+                <Icon className="w-[18px] h-[18px]" />
                 <span className="truncate max-w-full px-1">{item.label}</span>
                 {item.badge && item.badge > 0 ? (
-                  <span className="absolute top-1 right-2 font-mono text-[10px] font-bold text-blue-600 tabular-nums">
-                    {item.badge}
+                  <span className="absolute top-1 right-1.5 min-w-[16px] h-[16px] px-0.5 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                    {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 ) : null}
               </button>
@@ -654,7 +654,7 @@ export default function App() {
           })}
         </nav>
 
-        <main id="main-workspace" className="flex-1 flex min-w-0 min-h-0 overflow-hidden pb-16 md:pb-0">
+        <main id="main-workspace" className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
           {activeNav === 'chats' && (
             <ChatsWorkspace
               currentUser={currentUser}
@@ -668,6 +668,8 @@ export default function App() {
               onSendTyping={(cid, active) => wsRef.current?.send(active ? 'typing:start' : 'typing:stop', { conversationId: cid })}
               wsLastEventTs={wsLastEventTs}
               chatWallpaper={settings.chat_wallpaper}
+              onOpenDirectChat={openDirectChat}
+              onOpenContacts={() => setActiveNav('contacts')}
             />
           )}
           {activeNav === 'contacts' && (
@@ -677,15 +679,7 @@ export default function App() {
               settings={settings}
               onSettingsUpdated={setSettings}
               onRefreshContacts={refreshData}
-              onOpenDirectChat={async (peerId) => {
-                const res = await apiFetch<{ conversationId: string }>('/api/conversations/direct', {
-                  method: 'POST',
-                  body: JSON.stringify({ peerUserId: peerId }),
-                });
-                await refreshData();
-                setActiveConversationId(res.conversationId);
-                setActiveNav('chats');
-              }}
+              onOpenDirectChat={openDirectChat}
               onStartCall={(peerId, peerName, type) => handleStartCall(peerId, peerName, type)}
             />
           )}
@@ -738,13 +732,13 @@ export default function App() {
         </main>
       </div>
 
-      {/* Mobile Bottom Tab Bar (Thumb-Zone Ergonomics, <= 15% cap) */}
+      {/* Mobile Bottom Tab Bar */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 items-center"
+        className={`${mobileThreadOpen ? 'hidden' : 'md:hidden'} surface border-t border-line grid grid-cols-5 items-center shrink-0 pb-safe`}
       >
         {[
-          { id: 'chats', label: 'Chats', icon: MessageSquare },
+          { id: 'chats', label: 'Chats', icon: MessageSquare, badge: unreadMsgs },
           { id: 'contacts', label: 'Contacts', icon: Users },
           { id: 'calls', label: 'Calls', icon: Phone },
           { id: 'communities', label: 'Guilds', icon: Hash },
@@ -759,12 +753,19 @@ export default function App() {
                 setActiveNav(tab.id as NavDestination);
                 setShowMobileMore(false);
               }}
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
-                active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500'
+              className={`relative min-h-[56px] flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
+                active ? 'accent-text' : 'text-ink-3'
               }`}
             >
-              <Icon className="w-5 h-5" />
+              <span className={`flex items-center justify-center w-11 h-7 rounded-full transition-colors ${active ? 'bg-[color-mix(in_srgb,var(--accent-color)_12%,transparent)]' : ''}`}>
+                <Icon className="w-[19px] h-[19px]" />
+              </span>
               <span>{tab.label}</span>
+              {'badge' in tab && tab.badge ? (
+                <span className="absolute top-1.5 left-1/2 ml-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                  {tab.badge > 99 ? '99+' : tab.badge}
+                </span>
+              ) : null}
             </button>
           );
         })}
@@ -772,131 +773,144 @@ export default function App() {
           type="button"
           onClick={() => setShowMobileMore((prev) => !prev)}
           aria-expanded={showMobileMore}
-          aria-label="More workspace sections"
-          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
+          aria-label="More sections"
+          className={`min-h-[56px] flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
             ['social', 'productivity', 'ai', 'settings', 'admin'].includes(activeNav) || showMobileMore
-              ? 'text-blue-600 dark:text-blue-400'
-              : 'text-slate-500'
+              ? 'accent-text'
+              : 'text-ink-3'
           }`}
         >
-          <LayoutGrid className="w-5 h-5" />
+          <span className={`flex items-center justify-center w-11 h-7 rounded-full ${['social', 'productivity', 'ai', 'settings', 'admin'].includes(activeNav) ? 'bg-[color-mix(in_srgb,var(--accent-color)_12%,transparent)]' : ''}`}>
+            <LayoutGrid className="w-[19px] h-[19px]" />
+          </span>
           <span>More</span>
         </button>
       </nav>
 
-      {/* Mobile "More" Workspace Drawer */}
+      {/* Mobile "More" Sheet */}
       {showMobileMore && (
-        <div
-          role="dialog"
-          aria-label="More navigation options"
-          className="md:hidden fixed inset-x-0 bottom-16 z-40 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shadow-2xl p-4"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Workspace Modules</span>
-            <button
-              type="button"
-              onClick={() => setShowMobileMore(false)}
-              aria-label="Close more menu"
-              className="p-1 text-slate-400"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {[
-              { id: 'social', label: 'Social', icon: Globe },
-              { id: 'productivity', label: 'Tasks', icon: CheckSquare },
-              { id: 'ai', label: 'AI', icon: Bot },
-              { id: 'settings', label: 'Settings', icon: Settings },
-              { id: 'admin', label: 'Registry', icon: ShieldAlert },
-            ].map((item) => {
-              const Icon = item.icon;
-              const active = activeNav === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveNav(item.id as NavDestination);
-                    setShowMobileMore(false);
-                  }}
-                  className={`min-h-[56px] p-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-xs font-medium ${
-                    active
-                      ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/30 text-blue-600'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+        <div className="sheet-overlay md:hidden" role="dialog" aria-modal="true" aria-label="More sections" onClick={() => setShowMobileMore(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-handle" />
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-base font-bold">More</h2>
+              <button
+                type="button"
+                onClick={() => setShowMobileMore(false)}
+                aria-label="Close more menu"
+                className="icon-btn"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              {[
+                { id: 'social', label: 'Social', icon: Globe },
+                { id: 'productivity', label: 'Tasks', icon: CheckSquare },
+                { id: 'ai', label: 'AI', icon: Bot },
+                { id: 'settings', label: 'Settings', icon: Settings },
+                { id: 'admin', label: 'Registry', icon: ShieldAlert },
+              ].map((item) => {
+                const Icon = item.icon;
+                const active = activeNav === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveNav(item.id as NavDestination);
+                      setShowMobileMore(false);
+                    }}
+                    className={`min-h-[76px] p-3 rounded-2xl border flex flex-col items-center justify-center gap-1.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'accent-text border-[var(--accent-color)] bg-[color-mix(in_srgb,var(--accent-color)_10%,transparent)]'
+                        : 'border-line text-ink hover:bg-[var(--surface-2)]'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
 
-      {/* Notification Center Drawer */}
+      {/* Notification Center */}
       {showNotifs && (
-        <aside
-          aria-label="Notification Center"
-          className="fixed right-4 top-16 z-50 w-80 sm:w-96 max-h-[75vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl flex flex-col overflow-hidden"
-        >
-          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-            <h2 className="font-display font-bold text-sm">Notifications</h2>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={async () => {
-                  await apiFetch('/api/notifications/read-all', { method: 'POST' });
-                  refreshData();
-                }}
-                className="text-xs text-blue-600 font-medium"
-              >
-                Mark all read
-              </button>
-              <button type="button" onClick={() => setShowNotifs(false)} aria-label="Close notifications">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-            {notifications.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500">All caught up.</div>
-            ) : (
-              notifications.map((n) => (
-                <div
-                  key={n.id}
-                  className={`p-3.5 text-xs space-y-1 ${!n.is_read ? 'bg-blue-50/50 dark:bg-blue-950/20' : ''}`}
+        <>
+          <button
+            type="button"
+            aria-label="Close notifications"
+            onClick={() => setShowNotifs(false)}
+            className="fixed inset-0 z-40 bg-black/30"
+          />
+          <aside
+            aria-label="Notifications"
+            className="fixed right-2 left-2 sm:left-auto top-16 z-50 sm:w-96 max-h-[75dvh] surface border border-line rounded-3xl shadow-xl flex flex-col overflow-hidden animate-rise"
+          >
+            <div className="p-4 border-b border-line flex items-center justify-between">
+              <h2 className="font-display font-bold text-base">Notifications</h2>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await apiFetch('/api/notifications/read-all', { method: 'POST' });
+                    refreshData();
+                  }}
+                  className="text-xs accent-text font-semibold px-2 py-1 rounded-lg hover:bg-[var(--surface-2)]"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">{n.title}</span>
-                    {!n.is_read && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await apiFetch(`/api/notifications/${n.id}/read`, { method: 'POST' });
-                          refreshData();
-                        }}
-                        className="text-blue-600"
-                      >
-                        Read
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-slate-500">{n.body}</p>
+                  Mark all read
+                </button>
+                <button type="button" onClick={() => setShowNotifs(false)} aria-label="Close notifications" className="icon-btn">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto divide-y divide-[var(--line)] thin-scroll">
+              {notifications.length === 0 ? (
+                <div className="p-8 text-center text-sm text-ink-3">
+                  <Bell className="w-7 h-7 mx-auto mb-2 opacity-50" />
+                  No notifications yet.
                 </div>
-              ))
-            )}
-          </div>
-        </aside>
+              ) : (
+                notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    className={`p-3.5 text-sm space-y-1 ${!n.is_read ? 'bg-[color-mix(in_srgb,var(--accent-color)_6%,transparent)]' : ''}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">{n.title}</span>
+                      {!n.is_read && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await apiFetch(`/api/notifications/${n.id}/read`, { method: 'POST' });
+                            refreshData();
+                          }}
+                          className="text-xs accent-text font-semibold"
+                        >
+                          Mark read
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-xs text-ink-2">{n.body}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </aside>
+        </>
       )}
 
-      {/* Global Search Modal */}
+      {/* Global Search Sheet */}
       {showSearch && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center p-4 pt-20">
-          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
-            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-3">
-              <Search className="w-4 h-4 text-slate-400" />
+        <div className="sheet-overlay" role="dialog" aria-modal="true" aria-label="Search" onClick={() => setShowSearch(false)}>
+          <div className="sheet sheet-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-handle" />
+            <div className="flex items-center gap-2.5 pb-3 border-b border-line">
+              <Search className="w-4 h-4 text-ink-3 shrink-0" />
               <input
                 autoFocus
                 value={globalQuery}
