@@ -2,51 +2,24 @@ diff --git a/android/app/build.gradle.kts b/android/app/build.gradle.kts
 index dde6e49..50381e8 100644
 --- a/android/app/build.gradle.kts
 +++ b/android/app/build.gradle.kts
-@@ -12,8 +12,8 @@ android {
-         applicationId = "com.messengerpro.app"
-         minSdk = 26 // Android 8.0+
-         targetSdk = 35
+@@ -15,2 +15,2 @@ android {
 -        versionCode = 14
 -        versionName = "1.1.10"
 +        versionCode = 15
 +        versionName = "1.1.11"
- 
-         ndk {
-             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
 diff --git a/src/components/ChatsWorkspace.tsx b/src/components/ChatsWorkspace.tsx
 index a67b16e..cff5cdf 100644
 --- a/src/components/ChatsWorkspace.tsx
 +++ b/src/components/ChatsWorkspace.tsx
-@@ -37,6 +37,7 @@ import {
-   UserX,
-   Users,
-   Video,
+@@ -39,0 +40 @@ import {
 +  Volume2,
-   VolumeX,
-   X,
- } from 'lucide-react';
-@@ -67,6 +68,7 @@ import {
-   type PeerKeySnapshot,
- } from '../lib/e2ee';
- import { copyToClipboard } from '../lib/profilePhoto';
+@@ -69,0 +71 @@ import { copyToClipboard } from '../lib/profilePhoto';
 +import { cleanTextForSpeech, pickVoiceForLanguage, getAvailableVoices } from '../lib/readAloud';
- import { compressImageFile, formatSavedBytes } from '../lib/imageCompression';
- import { addSessionSavedBytes, imageQualityForDataSaver, readSessionSavedBytes } from '../lib/dataSaver';
- import { messageCacheKey, readCachedJson, writeCachedJson } from '../lib/offlineCache';
-@@ -199,6 +201,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
-   const [msgSearchError, setMsgSearchError] = useState<string | null>(null);
-   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
-   const [actionNotice, setActionNotice] = useState<string | null>(null);
+@@ -201,0 +204,3 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 +  const [isSpeaking, setIsSpeaking] = useState(false);
 +  const [readingMessageId, setReadingMessageId] = useState<string | null>(null);
 +  const speechUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-   const [deleteTarget, setDeleteTarget] = useState<{ message: MessageRecord; scope: 'me' | 'everyone' } | null>(null);
-   const [reportTarget, setReportTarget] = useState<{ targetType: 'user' | 'message' | 'conversation' | 'group'; targetId: string; label: string } | null>(null);
-   const [reportReason, setReportReason] = useState('');
-@@ -307,6 +312,72 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
-     noticeTimerRef.current = window.setTimeout(() => setActionNotice(null), 2600);
-   };
- 
+@@ -309,0 +315,66 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 +  const stopSpeaking = () => {
 +    try {
 +      if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
@@ -113,21 +86,9 @@ index a67b16e..cff5cdf 100644
 +    speakText(text);
 +  };
 +
-   const messageText = (m: MessageRecord): string => {
-     const payload = decryptedPayloads[m.id];
-     if (payload) return payload.text || (payload.attachment ? payload.attachment.filename : '');
-@@ -624,6 +695,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
-   useEffect(() => {
-     return () => {
-       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+@@ -626,0 +698 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 +      stopSpeaking();
-     };
-   }, [activeConversationId]);
- 
-@@ -1518,6 +1590,15 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
-                     </button>
-                   </>
-                 )}
+@@ -1520,0 +1593,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 +                <button
 +                  type="button"
 +                  onClick={readAloudChat}
@@ -137,13 +98,7 @@ index a67b16e..cff5cdf 100644
 +                >
 +                  <Volume2 className="w-[18px] h-[18px]" />
 +                </button>
-                 <button
-                   type="button"
-                   onClick={() => setShowMsgSearch((s) => !s)}
-@@ -2027,6 +2108,15 @@ export const ChatsWorkspace.tsx b/src/components/ChatsWorkspace.tsx
-                               >
-                                 <Copy className="w-3.5 h-3.5" />
-                               </button>
+@@ -2029,0 +2111,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 +                              <button
 +                                type="button"
 +                                aria-label={t("Read aloud")}
@@ -153,13 +108,7 @@ index a67b16e..cff5cdf 100644
 +                              >
 +                                <Volume2 className="w-3.5 h-3.5" />
 +                              </button>
-                               <button
-                                 type="button"
-                                 aria-label={t("Delete message for me")}
-@@ -2220,6 +2310,20 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
-                 </div>
-               )}
- 
+@@ -2222,0 +2313,14 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 +              {isSpeaking && (
 +                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl surface-2 border border-line">
 +                  <span className="text-sm font-medium">{t('Reading aloud…')}</span>
@@ -174,68 +123,45 @@ index a67b16e..cff5cdf 100644
 +                </div>
 +              )}
 +
-               <form onSubmit={sendMessage} className="flex items-end sm:items-center gap-1.5">
-                 <input
-                   ref={fileInputRef}
 diff --git a/src/i18n/en.ts b/src/i18n/en.ts
 index 3b87bba..7943f29 100644
 --- a/src/i18n/en.ts
 +++ b/src/i18n/en.ts
-@@ -989,4 +989,10 @@ export const en: Dictionary = {
-   'Add {count} Member(s)': 'Add {count} Member(s)',
-   'Wi-Fi': 'Wi-Fi',
-   'Mobile/unknown': 'Mobile/unknown',
+@@ -991,0 +992,6 @@ export const en: Dictionary = {
 +
 +  // read aloud
 +  'Read aloud': 'Read aloud',
 +  'Stop': 'Stop',
 +  'Reading aloud…': 'Reading aloud…',
 +  'This phone cannot speak this language.': 'This phone cannot speak this language.',
- };
 diff --git a/src/i18n/siswati.ts b/src/i18n/siswati.ts
 index fce1ed7..60b36e5 100644
 --- a/src/i18n/siswati.ts
 +++ b/src/i18n/siswati.ts
-@@ -989,4 +989,10 @@ export const siswati: Dictionary = {
-   'Add {count} Member(s)': 'Ngeta {count} Lilunga(na)',
-   'Wi-Fi': 'Wi-Fi',
-   'Mobile/unknown': 'Mobile/akatiwa',
+@@ -1003,0 +1004,6 @@ export const siswati: Dictionary = {
 +
 +  // read aloud
 +  'Read aloud': 'Fundza ngekuzwakala',
 +  'Stop': 'Yima',
 +  'Reading aloud…': 'Kufundza ngekuzwakala…',
 +  'This phone cannot speak this language.': 'Lomakholwa awukwati kukhuluma lolulwimi.',
- };
 diff --git a/src/lib/featureRegistry.ts b/src/lib/featureRegistry.ts
 index e6a9be8..698c65e 100644
 --- a/src/lib/featureRegistry.ts
 +++ b/src/lib/featureRegistry.ts
-@@ -403,6 +403,7 @@ const VERIFIED_CORE: Record<number, string> = {
-   96: 'Language settings tab offers English and siSwati and persists the choice per user and per device.',
-   911: 'First screen after install offers a language choice before sign up; device language is applied immediately.',
-   912: 'Localization layer uses typed dictionaries (src/i18n/en.ts, src/i18n/siswati.ts) with fallback to English; unit-tested.',
+@@ -405,0 +406 @@ const VERIFIED_CORE: Record<number, string> = {
 +  915: 'Read aloud speaks message text through the device Web Speech API; text cleaning (link removal, length trim) and TTS voice/language selection are covered by unit tests. Not verified on a physical phone.',
-   656: 'Block and unblock are available from thread options and contacts, stored in contacts.is_blocked, and blocked direct chats reject new messages.',
-   657: 'Report user opens a reason dialog and stores an abuse_reports row with target_type user.',
-   657: 'Report user opens a reason dialog and stores an abuse_reports row with target_type user.',
-   658: 'Report message opens a reason dialog and stores an abuse_reports row with target_type message.',
 diff --git a/src/lib/messenger.test.ts b/src/lib/messenger.test.ts
 index fe7ce83..c447a22 100644
 --- a/src/lib/messenger.test.ts
 +++ b/src/lib/messenger.test.ts
-@@ -62,6 +62,7 @@ import {
-   type E2eeStorage,
- } from './e2ee';
- import { isEncryptedMessageBody, safeMessagePreview, validateE2eeKeyPublishInput } from '../../server/e2ee';
+@@ -64,0 +65 @@ import { isEncryptedMessageBody, safeMessagePreview, validateE2eeKeyPublishInput } from '../../server/e2ee';
 +import { cleanTextForSpeech, pickVoiceForLanguage, pickReadAloudLanguage } from './readAloud';
- import { en } from '../i18n/en';
- import { siswati } from '../i18n/siswati';
- import { t } from '../i18n/core';
-@@ -2191,3 +2192,25 @@ test('i18n: fallback to English for missing key', () => {
-     (siswati as Record<string, string>)['common.cancel'] = saved;
-   }
- });
+diff --git a/src/lib/messenger.test.ts b/src/lib/messenger.test.ts
+index fe7ce83..c447a22 100644
+--- a/src/lib/messenger.test.ts
++++ b/src/lib/messenger.test.ts
+@@ -2193,0 +2195,22 @@ test('i18n: fallback to English for missing key', () => {
 +
 +test('Read aloud text cleaning removes links and trims long text', () => {
 +  const cleaned = cleanTextForSpeech('Hello https://example.com world www.test.com now');
@@ -380,3 +306,4 @@ index 0000000..e052f94
 +    return [];
 +  }
 +}
+\ No newline at end of file
