@@ -1921,23 +1921,21 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
       {/* Shared Media, Docs, Links & Pinned Gallery */}
       {showGalleryModal && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+        <div role="dialog" aria-modal="true" className="sheet-overlay">
+          <div className="sheet sheet-lg space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">Shared Media, Files & Pinned</h2>
               <button type="button" onClick={() => setShowGalleryModal(false)} aria-label="Close shared gallery">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+            <div className="flex gap-1 border-b border-line pb-2 overflow-x-auto scrollbar-none">
               {(['media', 'docs', 'links', 'pinned'] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => setGalleryTab(t)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg capitalize ${
-                    galleryTab === t ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-400'
-                  }`}
+                  className={`chip capitalize ${galleryTab === t ? 'chip-active' : ''}`}
                 >
                   {t}
                 </button>
@@ -1990,20 +1988,20 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
       {/* Forward Message Modal */}
       {forwardMsg && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+        <div role="dialog" aria-modal="true" className="sheet-overlay">
+          <div className="sheet space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">Forward Message</h2>
               <button type="button" onClick={() => setForwardMsg(null)} aria-label="Close forward dialog">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 text-xs text-slate-600 dark:text-slate-300 truncate">
+            <div className="p-3 rounded-xl surface-2 text-xs text-ink-2 truncate">
               {decryptedMap[forwardMsg.id] ?? forwardMsg.body}
             </div>
-            <div className="max-h-56 overflow-y-auto space-y-1 border border-slate-200 dark:border-slate-800 rounded-xl p-2">
+            <div className="max-h-56 overflow-y-auto space-y-0.5 surface-2 rounded-2xl p-1.5 thin-scroll">
               {conversations.map((c) => (
-                <label key={c.id} className="flex items-center gap-2 p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 text-xs cursor-pointer">
+                <label key={c.id} className="flex items-center gap-2 p-2 rounded-xl hover:bg-[var(--surface-3)] text-sm cursor-pointer">
                   <input
                     type="checkbox"
                     checked={forwardTargets.includes(c.id)}
@@ -2028,7 +2026,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 await onRefreshConversations();
                 if (activeConv) await fetchMessages(activeConv.id);
               }}
-              className="w-full min-h-[42px] bg-blue-600 disabled:opacity-50 text-white rounded-xl font-semibold text-xs"
+              className="btn btn-primary w-full"
             >
               Forward to {forwardTargets.length} Conversation{forwardTargets.length === 1 ? '' : 's'}
             </button>
@@ -2038,8 +2036,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
       {/* Edit History Modal */}
       {historyMsg && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+        <div role="dialog" aria-modal="true" className="sheet-overlay">
+          <div className="sheet space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">Message Edit History</h2>
               <button type="button" onClick={() => setHistoryMsg(null)} aria-label="Close edit history">
@@ -2053,7 +2051,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   <div>{h.body}</div>
                 </div>
               ))}
-              <div className="p-3 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/40 dark:bg-blue-950/20 space-y-1">
+              <div className="p-3 rounded-xl border border-line surface-2 space-y-1">
                 <div className="font-mono text-blue-600">Current</div>
                 <div>{historyMsg.body}</div>
               </div>
@@ -2065,7 +2063,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       {/* View-Once Media Reveal Modal */}
       {viewOnceReveal && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-slate-950 text-white border border-slate-800 rounded-2xl p-6 space-y-4">
+          <div className="sheet sheet-lg space-y-4">
             <div className="flex items-center justify-between">
               <div className="text-xs font-mono text-amber-400">VIEW-ONCE MEDIA · EXPIRES ON CLOSE</div>
               <button type="button" onClick={() => setViewOnceReveal(null)} aria-label="Close view-once media">
@@ -2095,17 +2093,17 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
       {/* Link Opening Confirmation */}
       {linkConfirmUrl && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+        <div role="dialog" aria-modal="true" className="sheet-overlay">
+          <div className="sheet space-y-4">
             <h2 className="font-display text-lg font-bold">External Link Confirmation</h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 break-all font-mono">{linkConfirmUrl}</p>
+            <p className="text-xs text-ink-2 break-all font-mono">{linkConfirmUrl}</p>
             {isSuspiciousUrl(linkConfirmUrl).suspicious && (
               <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-800 dark:text-amber-200">
                 Warning: {isSuspiciousUrl(linkConfirmUrl).reason}
               </div>
             )}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setLinkConfirmUrl(null)} className="px-4 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700">
+              <button type="button" onClick={() => setLinkConfirmUrl(null)} className="btn btn-secondary">
                 Cancel
               </button>
               <a
@@ -2113,7 +2111,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setLinkConfirmUrl(null)}
-                className="px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white"
+                className="btn btn-primary"
               >
                 Open Link
               </a>
