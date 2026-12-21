@@ -20,6 +20,7 @@ import { COUNTRY_CODES, countryFlag, validatePhoneNumber } from '../lib/phone';
 import { apiFetch, setAccessToken } from '../lib/api';
 import { isWebAuthnSupported, createBrowserPasskey, signBrowserPasskeyAssertion } from '../lib/webauthnClient';
 import type { UserProfile, UserSettings } from '../lib/types';
+import { useLanguage, setDeviceLanguage } from '../i18n';
 
 interface AuthFlowProps {
   onAuthenticated: (user: UserProfile, settings: UserSettings) => void;
@@ -57,6 +58,7 @@ function deviceInfo() {
 }
 
 export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
+  const { lang, setLang } = useLanguage();
   const [step, setStep] = useState<AuthStep>('welcome');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -572,6 +574,19 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         </button>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <select
+            aria-label="Language"
+            value={lang}
+            onChange={(e) => {
+              const next = e.target.value as 'en' | 'ss';
+              setLang(next);
+              setDeviceLanguage(next);
+            }}
+            className="input w-auto text-xs min-h-[36px]"
+          >
+            <option value="en">English</option>
+            <option value="ss">siSwati</option>
+          </select>
           <button
             type="button"
             onClick={() => {
