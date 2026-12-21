@@ -139,23 +139,43 @@ export default function App() {
     }
   }, []);
 
-  // Apply theme, accent color, RTL, high contrast, reduced motion, font size
+  // Apply theme, accent color, RTL, high contrast, reduced motion, font size.
+  // Before sign-in, follow the phone's light/dark setting.
   useEffect(() => {
     const root = document.documentElement;
-    if (!settings) {
-      root.classList.remove('dark', 'high-contrast', 'reduced-motion');
-      root.dir = 'ltr';
-      root.style.setProperty('--accent-color', '#2563eb');
-      return;
-    }
-    const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-    const isDark = settings.theme === 'dark' || (settings.theme === 'system' && prefersDark);
-    root.classList.toggle('dark', isDark);
-    root.classList.toggle('high-contrast', settings.high_contrast);
-    root.classList.toggle('reduced-motion', settings.reduced_motion);
-    root.dir = settings.rtl_enabled ? 'rtl' : 'ltr';
-    root.style.fontSize = settings.font_size === 'sm' ? '14px' : settings.font_size === 'lg' ? '17px' : '16px';
-    root.style.setProperty('--accent-color', settings.accent_color || '#2563eb');
+    const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const applyTheme = () => {
+      if (!settings) {
+        let stored: string | null = null;
+        try {
+          stored = window.localStorage.getItem('mp_theme');
+        } catch {
+          stored = null;
+        }
+        const isDark = stored === 'dark' || (stored !== 'light' && Boolean(media?.matches));
+        root.classList.toggle('dark', isDark);
+        root.classList.remove('high-contrast', 'reduced-motion');
+        root.dir = 'ltr';
+        root.style.removeProperty('--accent-color');
+        return;
+      }
+      const systemDark = Boolean(media?.matches);
+      const isDark = settings.theme === 'dark' || (settings.theme === 'system' && systemDark);
+      root.classList.toggle('dark', isDark);
+      root.classList.toggle('high-contrast', settings.high_contrast);
+      root.classList.toggle('reduced-motion', settings.reduced_motion);
+      root.dir = settings.rtl_enabled ? 'rtl' : 'ltr';
+      root.style.fontSize = settings.font_size === 'sm' ? '14px' : settings.font_size === 'lg' ? '17px' : '16px';
+      root.style.setProperty('--accent-color', settings.accent_color || '#2563eb');
+      try {
+        window.localStorage.setItem('mp_theme', settings.theme === 'system' ? (systemDark ? 'dark' : 'light') : isDark ? 'dark' : 'light');
+      } catch {
+        // Theme persistence is optional.
+      }
+    };
+    applyTheme();
+    media?.addEventListener?.('change', applyTheme);
+    return () => media?.removeEventListener?.('change', applyTheme);
   }, [settings]);
 
   // Connect WebSocket when authenticated
@@ -304,12 +324,15 @@ export default function App() {
 
   if (booting) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-        <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-display font-bold text-lg mb-3">
-          MP
+      <div className="min-h-[100dvh] app-bg flex flex-col items-center justify-center px-6 text-center">
+        <div className="w-16 h-16 rounded-[1.4rem] accent-bg text-white flex items-center justify-center shadow-lg mb-4">
+          <MessageSquare className="w-8 h-8" />
         </div>
-        <div className="font-display text-lg font-bold">Messenger Pro</div>
-        <p className="text-xs text-slate-500 mt-1">Initializing secure session...</p>
+        <div className="font-display text-xl font-bold">Messenger Pro</div>
+        <p className="text-sm text-ink-3 mt-1.5 flex items-center gap-2">
+          <span className="w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden="true" />
+          Loading your chats…
+        </p>
       </div>
     );
   }
@@ -343,14 +366,18 @@ export default function App() {
       }
     };
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-slate-950 text-white">
-        <div className="w-full max-w-sm p-8 rounded-2xl bg-slate-900 border border-slate-800 space-y-5 text-center">
-          <Lock className="w-8 h-8 text-blue-500 mx-auto" />
-          <h1 className="font-display text-xl font-bold">Messenger Pro Locked</h1>
-          <p className="text-xs text-slate-400">
-            {appLockMode === 'pattern' ? 'Draw your App Lock pattern to unlock conversations.' : 'Enter your App Lock PIN to unlock conversations.'}
-          </p>
-          {unlockError && <p className="text-xs text-red-400">{unlockError}</p>}
+      <div className="min-h-[100dvh] app-bg flex items-center justify-center p-4">
+        <div className="w-full max-w-sm p-7 rounded-3xl surface border border-line shadow-lg space-y-5 text-center animate-rise">
+          <div className="w-14 h-14 rounded-2xl accent-bg text-white flex items-center justify-center mx-auto shadow-md">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="font-display text-xl font-bold">Welcome back</h1>
+            <p className="text-sm text-ink-2 mt-1">
+              {appLockMode === 'pattern' ? 'Draw your pattern to open your chats.' : 'Enter your PIN to open your chats.'}
+            </p>
+          </div>
+          {unlockError && <p role="alert" className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 rounded-xl px-3 py-2">{unlockError}</p>}
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -367,12 +394,13 @@ export default function App() {
                 maxLength={6}
                 value={unlockPin}
                 onChange={(e) => setUnlockPin(e.target.value.replace(/\D/g, ''))}
-                placeholder="PIN"
-                className="w-full min-h-[46px] px-4 rounded-xl bg-slate-950 border border-slate-700 text-center font-mono text-lg tracking-widest"
+                placeholder="••••••"
+                aria-label="App Lock PIN"
+                className="input text-center font-mono text-xl tracking-[0.4em] min-h-[52px]"
                 required
               />
             )}
-            <button type="submit" className="w-full min-h-[46px] bg-blue-600 rounded-xl font-semibold text-sm">
+            <button type="submit" className="btn btn-primary w-full">
               {appLockMode === 'pattern' ? 'Unlock with Pattern' : 'Unlock with PIN'}
             </button>
           </form>
@@ -400,10 +428,10 @@ export default function App() {
                   setUnlockError((err as Error).message);
                 }
               }}
-              className="w-full min-h-[44px] border border-slate-700 hover:bg-slate-800 rounded-xl font-semibold text-xs inline-flex items-center justify-center gap-2"
+              className="btn btn-secondary w-full"
             >
-              <Fingerprint className="w-4 h-4 text-blue-400" />
-              <span>Unlock with Fingerprint / Biometrics</span>
+              <Fingerprint className="w-4 h-4 accent-text" />
+              <span>Use fingerprint or face</span>
             </button>
           )}
         </div>
@@ -426,70 +454,106 @@ export default function App() {
     { id: 'admin', label: 'Registry', icon: ShieldAlert },
   ];
 
+  const mobileThreadOpen = activeNav === 'chats' && Boolean(activeConversationId);
+
+  const openDirectChat = async (peerId: string) => {
+    const res = await apiFetch<{ conversationId: string }>('/api/conversations/direct', {
+      method: 'POST',
+      body: JSON.stringify({ peerUserId: peerId }),
+    });
+    await refreshData();
+    setActiveConversationId(res.conversationId);
+    setActiveNav('chats');
+  };
+
   return (
-    <div className="h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden">
-      <a href="#main-workspace" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-3 focus:bg-blue-600 focus:text-white">
+    <div className="h-[100dvh] app-bg flex flex-col overflow-hidden">
+      <a href="#main-workspace" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-3 accent-bg text-white rounded-lg">
         Skip to workspace
       </a>
       <div role="status" aria-live="polite" className="sr-only">
         {ariaAnnouncement}
       </div>
       {/* Top Workspace Bar */}
-      <header className="h-14 px-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-3 whitespace-nowrap shrink-0">
-          <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-display font-bold text-xs">
-            MP
+      <header className={`${mobileThreadOpen ? 'hidden md:flex' : 'flex'} h-14 px-3 sm:px-4 border-b border-line surface items-center justify-between gap-3 shrink-0`}>
+        <button
+          type="button"
+          onClick={() => setActiveNav('chats')}
+          className="flex items-center gap-2.5 min-w-0 text-left"
+          aria-label="Messenger Pro home"
+        >
+          <div className="w-8 h-8 rounded-xl accent-bg text-white flex items-center justify-center shadow-sm shrink-0">
+            <MessageSquare className="w-4 h-4" />
           </div>
-          <span className="font-display font-bold text-base tracking-tight">Messenger Pro</span>
-          <span className="hidden sm:inline text-xs font-mono text-slate-500">
-            · {wsConnected ? 'Live Sync' : 'Reconnecting'}
+          <span className="font-display font-bold text-[17px] tracking-tight truncate">Messenger Pro</span>
+          <span
+            className={`hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full ${wsConnected ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10' : 'text-amber-700 dark:text-amber-300 bg-amber-500/10'}`}
+            title={wsConnected ? 'Connected in real time' : 'Reconnecting'}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${wsConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+            {wsConnected ? 'Online' : 'Reconnecting'}
           </span>
-        </div>
+        </button>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setShowSearch(true)}
-            aria-label="Global Search"
-            className="min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs inline-flex items-center gap-2 whitespace-nowrap"
+            aria-label="Search messages and people"
+            className="hidden md:inline-flex items-center gap-2 h-9 px-3.5 rounded-full surface-2 text-ink-3 text-xs hover:text-ink transition-colors"
           >
-            <Search className="w-3.5 h-3.5 text-slate-500" />
-            <span className="hidden sm:inline text-slate-500">Search messages & people...</span>
+            <Search className="w-3.5 h-3.5" />
+            <span>Search messages & people</span>
+            <kbd className="ml-3 text-[10px] font-mono px-1.5 py-0.5 rounded border border-line">⌘K</kbd>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSearch(true)}
+            aria-label="Search messages and people"
+            className="icon-btn md:hidden"
+          >
+            <Search className="w-[18px] h-[18px]" />
           </button>
 
           <button
             type="button"
             onClick={() => setShowNotifs((s) => !s)}
-            aria-label="Notification Center"
-            className="min-h-[38px] min-w-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-1.5 text-xs"
+            aria-label="Notifications"
+            className="icon-btn relative"
           >
-            <Bell className="w-4 h-4" />
-            {unreadNotifs > 0 && <span className="font-mono font-bold text-blue-600 tabular-nums">{unreadNotifs}</span>}
+            <Bell className="w-[18px] h-[18px]" />
+            {unreadNotifs > 0 && (
+              <span className="absolute top-0.5 right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                {unreadNotifs > 9 ? '9+' : unreadNotifs}
+              </span>
+            )}
           </button>
 
           {(currentUser.app_lock_enabled || currentUser.pin_enabled) && (
             <button
               type="button"
               onClick={() => setAppLocked(true)}
-              aria-label="Lock App"
-              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+              aria-label="Lock app"
+              className="icon-btn hidden sm:inline-flex"
             >
-              <Lock className="w-4 h-4" />
+              <Lock className="w-[18px] h-[18px]" />
             </button>
           )}
 
           <button
             type="button"
             onClick={() => setActiveNav('settings')}
-            aria-label="Account Settings"
-            className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+            aria-label="Account settings"
+            className="flex items-center gap-2 p-0.5 sm:pl-1 sm:pr-2 sm:py-1 rounded-full hover:bg-[var(--surface-2)] transition-colors"
           >
-            <div className="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-              {currentUser.avatar_url && (
-                <img src={currentUser.avatar_url} alt={currentUser.display_name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+            <div className="avatar avatar-sm">
+              {currentUser.avatar_url ? (
+                <img src={currentUser.avatar_url} alt={currentUser.display_name} referrerPolicy="no-referrer" />
+              ) : (
+                (currentUser.display_name || 'U').slice(0, 2).toUpperCase()
               )}
             </div>
-            <span className="hidden md:inline text-xs font-semibold truncate max-w-[120px]">{currentUser.display_name}</span>
+            <span className="hidden lg:inline text-xs font-semibold truncate max-w-[120px]">{currentUser.display_name}</span>
           </button>
         </div>
       </header>
