@@ -683,57 +683,74 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     });
   };
 
+  const peerOnline = Boolean(
+    activeConv && activeConv.type === 'direct' && activeConv.peer_presence && activeConv.peer_presence !== 'offline' && activeConv.peer_presence !== 'invisible'
+  );
+
   const safetyNumber = useMemo(() => {
     if (!activeConv?.peer_public_key) return null;
     return computeSafetyNumber(currentUser.public_key, activeConv.peer_public_key);
   }, [activeConv, currentUser.public_key]);
 
   return (
-    <div className="flex-1 flex h-full min-h-0 overflow-hidden bg-white dark:bg-slate-900">
+    <div className="flex-1 flex h-full min-h-0 overflow-hidden bg-[var(--bg)]">
       {/* Conversations List Pane */}
       <section
         aria-label="Conversation List"
         className={`${
           activeConversationId ? 'hidden md:flex' : 'flex'
-        } w-full md:w-80 lg:w-96 flex-col border-r border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 min-h-0`}
+        } w-full md:w-[340px] lg:w-[384px] flex-col border-r border-line surface min-h-0`}
       >
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="font-display text-lg font-bold tracking-tight">Messages</h1>
+        <div className="px-4 pt-4 pb-2 space-y-3 shrink-0">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="font-display text-[26px] leading-tight font-bold tracking-tight">Messages</h1>
+              <p className="text-xs text-ink-3 mt-0.5">
+                {conversations.reduce((s, c) => s + c.unread_count, 0) > 0
+                  ? `${conversations.reduce((s, c) => s + c.unread_count, 0)} unread message(s)`
+                  : 'Stay close to your people'}
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => setShowGroupModal(true)}
-              aria-label="Create New Group"
-              className="min-h-[40px] px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              onClick={() => setShowNewChat(true)}
+              aria-label="Start a new chat"
+              className="btn btn-primary min-h-[42px] px-4 rounded-full text-[13px] shrink-0"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New Group</span>
+              <Plus className="w-4 h-4" />
+              <span>New chat</span>
             </button>
           </div>
 
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-ink-3 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               aria-label="Search conversations"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search chats..."
-              className="w-full min-h-[40px] pl-9 pr-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              placeholder="Search chats"
+              className="input min-h-[44px] pl-10 pr-9 rounded-full surface-2 border-transparent text-sm"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-ink-3"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
-          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+          <div className="flex items-center gap-1 overflow-x-auto scrollbar-none -mx-1 px-1">
             {(['all', 'unread', 'groups', 'today', 'muted', 'archived'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
                 onClick={() => setFilter(tab)}
-                className={`px-2.5 py-1.5 text-xs font-medium rounded-md capitalize whitespace-nowrap shrink-0 transition-colors ${
-                  filter === tab
-                    ? 'bg-slate-900 text-white dark:bg-blue-600'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-                }`}
+                className={`chip capitalize ${filter === tab ? 'chip-active' : ''}`}
               >
                 {tab}
               </button>
@@ -741,53 +758,83 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
+        <div className="flex-1 overflow-y-auto thin-scroll px-2 pb-3">
           {filteredConversations.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500">
-              No conversations match this filter. Start a chat from Contacts or create a group.
+            <div className="flex flex-col items-center text-center px-6 py-8 animate-fade">
+              <div className="w-16 h-16 rounded-2xl surface-2 accent-text flex items-center justify-center mb-3">
+                <MessageSquare className="w-7 h-7" />
+              </div>
+              <h3 className="font-display text-base font-bold">
+                {searchTerm.trim() ? 'No chats found' : filter !== 'all' ? `No ${filter} chats` : 'No chats yet'}
+              </h3>
+              <p className="text-sm text-ink-3 mt-1 max-w-[240px]">
+                {searchTerm.trim()
+                  ? 'Try another name or word from a message.'
+                  : filter !== 'all'
+                    ? 'Pick another filter above to see your chats.'
+                    : 'Start a private chat with someone you know, or create a group for your people.'}
+              </p>
+              {filter === 'all' && !searchTerm.trim() && (
+                <div className="flex flex-col gap-2 mt-4 w-full max-w-[220px]">
+                  <button type="button" onClick={() => setShowNewChat(true)} className="btn btn-primary w-full">
+                    <Plus className="w-4 h-4" /> New chat
+                  </button>
+                  {onOpenContacts && (
+                    <button type="button" onClick={onOpenContacts} className="btn btn-secondary w-full">
+                      <Users className="w-4 h-4" /> Open contacts
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             filteredConversations.map((conv) => {
               const isSelected = conv.id === activeConversationId;
-              const timeStr = conv.last_message_at
-                ? new Date(conv.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                : '';
+              const timeStr = listTime(conv.last_message_at);
+              const typingName = typingMap[conv.id];
               return (
                 <button
                   key={conv.id}
                   type="button"
                   onClick={() => onSelectConversation(conv.id)}
-                  className={`w-full min-h-[68px] px-4 py-3 text-left flex items-start gap-3 transition-colors ${
+                  className={`w-full min-h-[72px] px-2.5 py-2.5 rounded-2xl text-left flex items-center gap-3 transition-colors ${
                     isSelected
-                      ? 'bg-blue-50/80 dark:bg-blue-950/30'
-                      : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
+                      ? 'bg-[color-mix(in_srgb,var(--accent-color)_10%,transparent)]'
+                      : 'hover:bg-[var(--surface-2)] active:bg-[var(--surface-2)]'
                   }`}
                 >
-                  <div className="w-11 h-11 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden shrink-0 flex items-center justify-center font-display font-semibold text-sm text-slate-700 dark:text-slate-200">
+                  <div className={`avatar avatar-md ${conv.type === 'group' && !conv.avatar_url ? 'avatar-group' : ''}`}>
                     {conv.avatar_url ? (
-                      <img src={conv.avatar_url} alt={conv.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                      <img src={conv.avatar_url} alt={conv.title} referrerPolicy="no-referrer" />
                     ) : conv.type === 'group' ? (
                       <Users className="w-5 h-5" />
                     ) : (
-                      conv.title.slice(0, 2).toUpperCase()
+                      initialsOf(conv.title)
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-sm truncate text-slate-900 dark:text-white">{conv.title}</span>
-                      <span className="text-[11px] font-mono text-slate-500 tabular-nums shrink-0">{timeStr}</span>
+                      <span className={`font-semibold text-[15px] truncate ${conv.unread_count > 0 ? 'text-ink' : 'text-ink'}`}>{conv.title}</span>
+                      <span className={`text-[11px] tabular-nums shrink-0 ${conv.unread_count > 0 ? 'accent-text font-semibold' : 'text-ink-3'}`}>{timeStr}</span>
                     </div>
                     <div className="flex items-center justify-between gap-2 mt-1">
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                        {typingMap[conv.id]
-                          ? `${typingMap[conv.id]} is typing...`
-                          : conv.last_message_body || (conv.last_message_type ? `[${conv.last_message_type}]` : 'No messages yet')}
+                      <p className={`text-[13px] truncate ${typingName ? 'accent-text font-medium' : conv.unread_count > 0 ? 'text-ink-2' : 'text-ink-3'}`}>
+                        {typingName ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="typing-dots"><span /><span /><span /></span>
+                            {typingName} is typing
+                          </span>
+                        ) : (
+                          conv.last_message_body || (conv.last_message_type ? `[${conv.last_message_type}]` : 'No messages yet')
+                        )}
                       </p>
-                      <div className="flex items-center gap-1.5 shrink-0 text-[11px] text-slate-500 font-mono tabular-nums">
-                        {conv.pinned && <Pin className="w-3 h-3 text-blue-600" />}
-                        {conv.muted && <VolumeX className="w-3 h-3" />}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {conv.pinned && <Pin className="w-3.5 h-3.5 text-ink-3" />}
+                        {conv.muted && <VolumeX className="w-3.5 h-3.5 text-ink-3" />}
                         {conv.unread_count > 0 && (
-                          <span className="font-bold text-blue-600 dark:text-blue-400">{conv.unread_count} new</span>
+                          <span className="min-w-[20px] h-5 px-1.5 rounded-full accent-bg text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
+                            {conv.unread_count > 99 ? '99+' : conv.unread_count}
+                          </span>
                         )}
                       </div>
                     </div>
@@ -811,11 +858,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         }}
       >
         {!activeConv ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <ShieldCheck className="w-10 h-10 text-blue-600 mb-3" />
-            <h2 className="font-display text-xl font-semibold">Select a conversation</h2>
-            <p className="text-sm text-slate-500 max-w-md mt-2">
-              Choose an existing thread on the left, or open Contacts to start a new one-to-one chat.
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center wallpaper">
+            <div className="w-20 h-20 rounded-[1.75rem] surface border border-line accent-text flex items-center justify-center mb-5 shadow-sm">
+              <MessageSquare className="w-9 h-9" />
             </p>
           </div>
         ) : (
@@ -845,12 +890,11 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                       <span className="text-[11px] font-mono text-amber-600 dark:text-amber-400 shrink-0">24h auto-expire</span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                    {typingMap[activeConv.id]
-                      ? `${typingMap[activeConv.id]} is typing...`
-                      : activeConv.type === 'direct'
-                        ? `${activeConv.peer_presence || 'offline'}`
-                        : `${activeConv.member_count || 1} members · ${activeConv.type}`}
+                  <p className="text-[12px] text-ink-3 truncate leading-tight mt-0.5">
+                    {typingMap[activeConv.id] ? (
+                      <span className="accent-text font-medium inline-flex items-center gap-1.5">
+                        <span className="typing-dots"><span /><span /><span /></span>
+                        typing…
                   </p>
                 </div>
               </div>
@@ -945,7 +989,10 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               {loadingMsgs && messages.length === 0 ? (
                 <div className="text-center text-sm text-slate-500 py-8">Loading messages...</div>
               ) : displayedMessages.length === 0 ? (
-                <div className="text-center text-sm text-slate-500 py-8">No messages yet. Say hello below.</div>
+                <div className="flex flex-col items-center justify-center h-full text-center py-10 px-4">
+                  <div className="w-16 h-16 rounded-2xl surface border border-line accent-text flex items-center justify-center mb-4 shadow-sm">
+                    <MessageSquare className="w-7 h-7" />
+                  </div>
               ) : (
                 displayedMessages.map((m) => {
                   const isMine = m.sender_id === currentUser.id;
@@ -955,10 +1002,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   const displayBody = decryptedMap[m.id] ?? m.body;
 
                   return (
-                    <div key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
-                      <div className={`max-w-[85%] sm:max-w-[70%] group`}>
-                        <div className={`flex items-center gap-2 mb-1 text-[11px] text-slate-500 ${isMine ? 'justify-end' : 'justify-start'}`}>
-                          {!isMine && <span className="font-semibold text-slate-700 dark:text-slate-300">{m.sender_name}</span>}
+                    <React.Fragment key={m.id}>
+                      {showDay && <div className="day-sep select-none">{dayLabel(m.created_at)}</div>}
+                    <div className={`bubble-row flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
                           {m.forwarded_from_id && <span className="italic">Forwarded</span>}
                           <span className="font-mono tabular-nums">
                             {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
