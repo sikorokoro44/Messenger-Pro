@@ -1,5 +1,5 @@
 diff --git a/src/components/AuthFlow.tsx b/src/components/AuthFlow.tsx
-index 243769a..79b1017 100644
+index fcc2fe5..518330e 100644
 --- a/src/components/AuthFlow.tsx
 +++ b/src/components/AuthFlow.tsx
 @@ -58,7 +58,7 @@ function deviceInfo() {
@@ -11,7 +11,8 @@ index 243769a..79b1017 100644
    const [step, setStep] = useState<AuthStep>('welcome');
    const [loading, setLoading] = useState(false);
    const [error, setError] = useState<string | null>(null);
-@@ -507,7 +507,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
+@@ -509,14 +509,14 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
+     <>
        <div>
          <label htmlFor="auth-country" className="field-label">
 -          Country or region
@@ -19,7 +20,7 @@ index 243769a..79b1017 100644
          </label>
          <select
            id="auth-country"
-@@ -512,7 +512,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
+           value={countryIso}
            onChange={(e) => setCountryIso(e.target.value)}
            className="input appearance-none"
 -          aria-label="Country or region"
@@ -27,7 +28,8 @@ index 243769a..79b1017 100644
          >
            {COUNTRY_CODES.map((c) => (
              <option key={c.iso} value={c.iso}>
-@@ -525,7 +525,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
+@@ -527,7 +527,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
+       </div>
        <div>
          <label htmlFor="auth-phone" className="field-label">
 -          Phone number
@@ -36,6 +38,7 @@ index 243769a..79b1017 100644
          <div className="flex gap-2">
            <div className="input w-auto px-3.5 surface-2 border-transparent font-mono text-sm tabular-nums flex items-center shrink-0">
 @@ -595,7 +595,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
+             }}
              className="btn btn-ghost min-h-[40px] px-3 text-[13px]"
            >
 -            Sign in
@@ -44,6 +47,7 @@ index 243769a..79b1017 100644
            <button
              type="button"
 @@ -605,7 +605,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
+             }}
              className="btn btn-primary min-h-[40px] px-4 rounded-full text-[13px] hidden sm:inline-flex"
            >
 -            Create account
@@ -52,6 +56,7 @@ index 243769a..79b1017 100644
          </div>
        </header>
 @@ -835,7 +835,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
+               >
                  {(() => {
                    const waitMs = Date.parse(otpChallenge.resendAvailableAt) - Date.now();
 -                  return waitMs > 0 ? `Resend in ${Math.ceil(waitMs / 1000)}s` : 'Resend code';
@@ -60,6 +65,8 @@ index 243769a..79b1017 100644
                </button>
                <div>
 @@ -1020,7 +1020,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
+                 className="btn btn-primary w-full min-h-[48px]"
+               >
                  {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
 -                <span>{loading ? 'Checking account…' : 'Continue'}</span>
 +                <span>{loading ? 'Checking account…' : t('auth.continue')}</span>
