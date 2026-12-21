@@ -16,6 +16,7 @@ import {
   History,
   Image as ImageIcon,
   Lock,
+  MessageSquare,
   Mic,
   MoreVertical,
   Paperclip,
@@ -30,6 +31,7 @@ import {
   Square,
   Star,
   Trash2,
+  UserPlus,
   Users,
   Video,
   VolumeX,
@@ -52,17 +54,64 @@ interface ChatsWorkspaceProps {
   onSendTyping: (conversationId: string, active: boolean) => void;
   wsLastEventTs: number;
   chatWallpaper?: string;
+  onOpenDirectChat?: (peerId: string) => Promise<void>;
+  onOpenContacts?: () => void;
 }
 
 const QUICK_EMOJIS = ['👍', '❤️', '🔥', '🎉', '👀', '✅'];
 
 const WALLPAPER_CLASSES: Record<string, string> = {
-  default: 'bg-slate-50/40 dark:bg-slate-950/30',
-  ocean: 'bg-gradient-to-b from-sky-50/70 to-blue-50/40 dark:from-sky-950/30 dark:to-slate-950/50',
-  sage: 'bg-gradient-to-b from-emerald-50/70 to-teal-50/40 dark:from-emerald-950/30 dark:to-slate-950/50',
-  warm: 'bg-gradient-to-b from-amber-50/70 to-orange-50/40 dark:from-amber-950/20 dark:to-slate-950/50',
-  midnight: 'bg-slate-100/80 dark:bg-slate-950',
+  default: 'wallpaper',
+  ocean: 'wallpaper-ocean',
+  sage: 'wallpaper-sage',
+  warm: 'wallpaper-warm',
+  midnight: 'wallpaper-midnight',
 };
+
+function initialsOf(name: string): string {
+  const parts = (name || 'U').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function sameDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+function dayLabel(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(d, now)) return 'Today';
+  if (sameDay(d, yesterday)) return 'Yesterday';
+  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+function formatPhoneShort(raw?: string | null): string {
+  const s = (raw || '').trim();
+  if (!s) return '';
+  const digits = s.replace(/[^\d+]/g, '');
+  if (digits.startsWith('+268') && digits.length === 12) {
+    return `+268 ${digits.slice(4, 8)} ${digits.slice(8)}`;
+  }
+  return s;
+}
+
+function listTime(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const now = new Date();
+  if (sameDay(d, now)) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(d, yesterday)) return 'Yesterday';
+  if (now.getTime() - d.getTime() < 6 * 24 * 60 * 60 * 1000) {
+    return d.toLocaleDateString([], { weekday: 'short' });
+  }
+  return d.toLocaleDateString([], { day: '2-digit', month: '2-digit', year: d.getFullYear() === now.getFullYear() ? undefined : '2-digit' });
+}
 
 export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   currentUser,
@@ -76,8 +125,13 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   onSendTyping,
   wsLastEventTs,
   chatWallpaper = 'default',
+  onOpenDirectChat,
+  onOpenContacts,
 }) => {
   const [filter, setFilter] = useState<'all' | 'unread' | 'groups' | 'today' | 'muted' | 'archived'>('all');
+  const [showNewChat, setShowNewChat] = useState(false);
+  const [newChatSearch, setNewChatSearch] = useState('');
+  const [startingChat, setStartingChat] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [hasMoreMsgs, setHasMoreMsgs] = useState(false);
@@ -321,6 +375,21 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     const q = msgSearch.toLowerCase();
     return messages.filter((m) => m.body.toLowerCase().includes(q) || m.sender_name.toLowerCase().includes(q));
   }, [messages, msgSearch]);
+
+  const startDirectChat = async (peerId: string) => {
+    if (!onOpenDirectChat || startingChat) return;
+    setStartingChat(peerId);
+    setErrorBanner(null);
+    try {
+      await onOpenDirectChat(peerId);
+      setShowNewChat(false);
+      setNewChatSearch('');
+    } catch (err) {
+      setErrorBanner((err as Error).message);
+    } finally {
+      setStartingChat(null);
+    }
+  };
 
   const sendMessage = async (e?: React.FormEvent) => {
     e?.preventDefault();

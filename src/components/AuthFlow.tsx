@@ -895,7 +895,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full min-h-[48px] bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold rounded-xl flex items-center justify-center gap-2 text-sm"
+                className="btn btn-primary w-full min-h-[50px] text-[15px]"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                 <span>{loading ? 'Saving…' : 'Save & Continue'}</span>
@@ -909,7 +909,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                   if (auth) finishAuthentication(auth);
                 }}
                 disabled={loading}
-                className="w-full min-h-[40px] border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-xl disabled:opacity-50"
+                className="btn btn-secondary w-full min-h-[44px] text-[13px]"
               >
                 Skip for now
               </button>
@@ -918,9 +918,9 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         )}
 
         {step === 'enrollPasskey' && pendingAuth && (
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8">
+          <div className="w-full max-w-md card p-6 sm:p-8 animate-rise">
             <div className="flex items-center gap-3 mb-2">
-              <Fingerprint className="w-5 h-5 text-blue-600" />
+              <Fingerprint className="w-5 h-5 accent-text" />
               <h1 className="font-display text-2xl font-bold">Add a Passkey</h1>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
@@ -929,12 +929,12 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             </p>
 
             {notice && (
-              <div className="mb-4 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-xs text-blue-700 dark:text-blue-300">
+              <div className="mb-4 p-3.5 rounded-2xl bg-[color-mix(in_srgb,var(--accent-color)_8%,transparent)] border border-[color-mix(in_srgb,var(--accent-color)_22%,transparent)] text-[13px] accent-text">
                 {notice}
               </div>
             )}
             {error && (
-              <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+              <div role="alert" className="mb-4 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-[13px] text-red-700 dark:text-red-300">
                 {error}
               </div>
             )}
@@ -944,7 +944,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 type="button"
                 onClick={() => void enrollPasskey()}
                 disabled={loading}
-                className="w-full min-h-[48px] bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold rounded-xl flex items-center justify-center gap-2 text-sm"
+                className="btn btn-primary w-full min-h-[50px] text-[15px]"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Fingerprint className="w-4 h-4" />}
                 <span>{loading ? 'Creating passkey…' : 'Enroll Passkey on This Device'}</span>
@@ -953,7 +953,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 type="button"
                 onClick={skipPasskeyEnrollment}
                 disabled={loading}
-                className="w-full min-h-[44px] border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-xl disabled:opacity-50"
+                className="btn btn-secondary w-full min-h-[46px] text-[13px]"
               >
                 Skip for now — enroll later in Settings → Security
               </button>
@@ -966,19 +966,19 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         )}
 
         {step === 'login' && (
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8">
+          <div className="w-full max-w-md card p-6 sm:p-8 animate-rise">
             <button
               type="button"
               onClick={() => {
                 resetErrors();
                 setStep('welcome');
               }}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white mb-5"
+              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-2 hover:text-ink mb-5 min-h-[36px]"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>
             <div className="flex items-center gap-3 mb-2">
-              <Phone className="w-5 h-5 text-blue-600" />
+              <Phone className="w-5 h-5 accent-text" />
               <h1 className="font-display text-2xl font-bold">Sign In</h1>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
@@ -986,7 +986,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             </p>
 
             {error && (
-              <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+              <div role="alert" className="mb-4 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-[13px] text-red-700 dark:text-red-300">
                 {error}
               </div>
             )}
@@ -997,7 +997,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 type="button"
                 onClick={() => beginLogin('login')}
                 disabled={loading}
-                className="w-full min-h-[46px] bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                className="btn btn-primary w-full min-h-[48px]"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
                 <span>{loading ? 'Checking account…' : 'Continue'}</span>
@@ -1012,7 +1012,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                     type="button"
                     onClick={() => handlePasskeyLogin()}
                     disabled={loading}
-                    className="w-full min-h-[46px] border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/30 hover:bg-blue-100 dark:hover:bg-blue-950/50 disabled:opacity-50 text-blue-700 dark:text-blue-300 text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                    className="btn btn-soft w-full min-h-[48px]"
                   >
                     <Fingerprint className="w-4 h-4" />
                     <span>Use device passkey</span>
@@ -1023,7 +1023,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                     type="button"
                     onClick={() => requestDeviceApproval('login')}
                     disabled={loading}
-                    className="w-full min-h-[46px] border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                    className="btn btn-secondary w-full min-h-[48px]"
                   >
                     <Smartphone className="w-4 h-4" />
                     <span>Approve on a trusted device</span>
@@ -1051,7 +1051,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                   setRecoveryLimitation(null);
                   setStep('recovery');
                 }}
-                className="text-xs text-blue-600 hover:underline font-medium"
+                className="text-xs accent-text hover:underline font-medium"
               >
                 Recover access with a passkey or trusted device
               </button>
@@ -1072,19 +1072,19 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         )}
 
         {step === 'recovery' && (
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8">
+          <div className="w-full max-w-md card p-6 sm:p-8 animate-rise">
             <button
               type="button"
               onClick={() => {
                 resetErrors();
                 setStep('login');
               }}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white mb-5"
+              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-2 hover:text-ink mb-5 min-h-[36px]"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back to sign in
             </button>
             <div className="flex items-center gap-3 mb-2">
-              <KeyRound className="w-5 h-5 text-blue-600" />
+              <KeyRound className="w-5 h-5 accent-text" />
               <h1 className="font-display text-2xl font-bold">Recover Access</h1>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
@@ -1093,7 +1093,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             </p>
 
             {error && (
-              <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+              <div role="alert" className="mb-4 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-[13px] text-red-700 dark:text-red-300">
                 {error}
               </div>
             )}
@@ -1103,7 +1103,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full min-h-[46px] bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                className="btn btn-primary w-full min-h-[48px]"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                 <span>{loading ? 'Checking recovery options…' : 'Check recovery options'}</span>
@@ -1127,7 +1127,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                       if (options) await handlePasskeyLogin(options);
                     }}
                     disabled={loading}
-                    className="w-full min-h-[44px] border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                    className="btn btn-soft w-full min-h-[46px]"
                   >
                     <Fingerprint className="w-4 h-4" /> Use registered passkey
                   </button>
@@ -1137,7 +1137,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                     type="button"
                     onClick={() => requestDeviceApproval('recovery')}
                     disabled={loading}
-                    className="w-full min-h-[44px] border border-slate-200 dark:border-slate-700 text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                    className="btn btn-secondary w-full min-h-[46px]"
                   >
                     <Laptop className="w-4 h-4" /> Approve on signed-in device
                   </button>
@@ -1154,8 +1154,8 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         )}
 
         {step === 'approval' && approval && (
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-300 flex items-center justify-center mx-auto mb-4">
+          <div className="w-full max-w-md card p-6 sm:p-8 text-center animate-rise">
+            <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/40 accent-text dark:text-blue-300 flex items-center justify-center mx-auto mb-4">
               {approval.status === 'approved' ? <CheckCircle2 className="w-7 h-7" /> : <Clock className="w-7 h-7" />}
             </div>
             <h1 className="font-display text-2xl font-bold">
@@ -1172,7 +1172,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               </div>
             )}
 
-            <div className="mt-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-left text-[11px] text-slate-600 dark:text-slate-400 space-y-1">
+            <div className="mt-4 p-3.5 rounded-2xl surface-2 text-left text-xs text-ink-2 space-y-1">
               <div>
                 <span className="font-semibold">Request:</span> <span className="font-mono">{approval.approvalId}</span>
               </div>
@@ -1189,7 +1189,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 type="button"
                 onClick={() => consumeApproval(approval.approvalId, approval.pollToken)}
                 disabled={approvalConsuming || approval.status !== 'approved'}
-                className="w-full min-h-[44px] bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                className="btn btn-primary w-full min-h-[48px]"
               >
                 {approvalConsuming ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                 <span>{approvalConsuming ? 'Completing sign-in…' : approval.status === 'approved' ? 'Finish sign-in' : 'Waiting for approval…'}</span>
@@ -1200,7 +1200,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                   setApproval(null);
                   setStep('login');
                 }}
-                className="w-full min-h-[40px] border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-xl"
+                className="btn btn-secondary w-full min-h-[44px] text-[13px]"
               >
                 Cancel request
               </button>
@@ -1209,7 +1209,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         )}
       </main>
 
-      <footer className="px-4 py-4 text-center text-[11px] text-slate-500 dark:text-slate-400">
+      <footer className="px-5 py-5 text-center text-[11px] text-ink-3 leading-relaxed max-w-md mx-auto">
         Optional App Lock is off by default. New accounts are verified by SMS; sign-in still requires a passkey or an approved trusted
         device, never a password, carrier lookup, or SMS fallback.
       </footer>
