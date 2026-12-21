@@ -548,36 +548,71 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
       {/* Contact Profile Drawer */}
       {selectedContact && (
-        <aside className="w-full sm:w-96 border-l border-slate-200 dark:border-slate-800 p-6 overflow-y-auto bg-slate-50 dark:bg-slate-950 space-y-5 shrink-0">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-base font-bold">Contact Profile</h2>
-            <button type="button" onClick={() => setSelectedContact(null)} className="text-xs text-slate-500 hover:text-slate-900">
-              Close
-            </button>
-          </div>
+        <>
+          <button
+            type="button"
+            aria-label="Close contact profile"
+            onClick={() => setSelectedContact(null)}
+            className="sm:hidden fixed inset-0 z-40 bg-black/40"
+          />
+          <aside className="fixed inset-0 z-50 sm:static sm:z-auto w-full sm:w-[360px] border-l border-line overflow-y-auto thin-scroll surface px-5 pt-4 pb-8 sm:p-5 space-y-5 shrink-0 animate-rise">
+            <div className="flex items-center justify-between sm:hidden">
+              <button type="button" onClick={() => setSelectedContact(null)} className="btn btn-ghost -ml-2">
+                <X className="w-4 h-4" /> Back
+              </button>
+              <span className="text-xs font-semibold text-ink-3">Contact</span>
+            </div>
 
-          <div className="flex flex-col items-center text-center space-y-2">
-            <div className="w-20 h-20 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800">
-              {selectedContact.avatar_url && (
-                <img src={selectedContact.avatar_url} alt={selectedContact.display_name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+            <div className="flex flex-col items-center text-center space-y-2 pt-2">
+              <span className="avatar avatar-xl">
+                {selectedContact.avatar_url ? (
+                  <img src={selectedContact.avatar_url} alt={selectedContact.display_name} referrerPolicy="no-referrer" />
+                ) : (
+                  contactInitials(selectedContact.local_alias || selectedContact.display_name)
+                )}
+              </span>
+              <div className="font-display text-xl font-bold">{selectedContact.local_alias || selectedContact.display_name}</div>
+              <div className="text-xs text-ink-3">
+                {selectedContact.username ? `@${selectedContact.username} · ` : ''}{formatPhoneDisplay(selectedContact.phone_e164)}
+              </div>
+              {(selectedContact.bio || selectedContact.status_text) && (
+                <p className="text-sm text-ink-2">{selectedContact.bio || selectedContact.status_text}</p>
               )}
             </div>
-            <div className="font-display text-lg font-bold">{selectedContact.local_alias || selectedContact.display_name}</div>
-            <div className="text-xs font-mono text-slate-500">
-              @{selectedContact.username || 'unassigned'} · {formatPhoneDisplay(selectedContact.phone_e164)}
-            </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400">{selectedContact.bio || selectedContact.status_text}</p>
-          </div>
 
-          <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1">
-            <div className="flex items-center gap-1.5 text-xs font-semibold">
-              <QrCode className="w-3.5 h-3.5 text-blue-600" />
-              <span>E2EE Safety Number</span>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenDirectChat(selectedContact.contact_user_id)}
+                className="btn btn-primary flex-col min-h-[64px] rounded-2xl text-xs gap-1"
+              >
+                <MessageSquare className="w-5 h-5" /> Message
+              </button>
+              <button
+                type="button"
+                onClick={() => onStartCall(selectedContact.contact_user_id, selectedContact.display_name, 'voice')}
+                className="btn btn-secondary flex-col min-h-[64px] rounded-2xl text-xs gap-1"
+              >
+                <Phone className="w-5 h-5" /> Call
+              </button>
+              <button
+                type="button"
+                onClick={() => onStartCall(selectedContact.contact_user_id, selectedContact.display_name, 'video')}
+                className="btn btn-secondary flex-col min-h-[64px] rounded-2xl text-xs gap-1"
+              >
+                <Video className="w-5 h-5" /> Video
+              </button>
             </div>
-            <p className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
-              {computeSafetyNumber(currentUser.public_key, selectedContact.public_key)}
-            </p>
-          </div>
+
+            <div className="p-3.5 rounded-2xl surface-2 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                <QrCode className="w-3.5 h-3.5 accent-text" />
+                <span>Safety number</span>
+              </div>
+              <p className="font-mono text-[11px] leading-relaxed tabular-nums text-ink-2 break-all">
+                {computeSafetyNumber(currentUser.public_key, selectedContact.public_key)}
+              </p>
+            </div>
 
             <div className="space-y-3">
               <div>
@@ -589,6 +624,18 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   onBlur={() => updateContact(selectedContact.contact_user_id, { local_alias: selectedContact.local_alias })}
                   placeholder="Other name for this contact"
                   className="input min-h-[42px] text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="contact-notes" className="field-label">Private notes</label>
+                <textarea
+                  id="contact-notes"
+                  rows={3}
+                  value={selectedContact.notes}
+                  onChange={(e) => setSelectedContact({ ...selectedContact, notes: e.target.value })}
+                  onBlur={() => updateContact(selectedContact.contact_user_id, { notes: selectedContact.notes })}
+                  placeholder="Only you can see these notes"
+                  className="input text-sm"
                 />
               </div>
             </div>
@@ -611,24 +658,45 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 <Pin className="w-4 h-4 accent-text" />
               </button>
               <button
+                type="button"
+                onClick={() => updateContact(selectedContact.contact_user_id, { is_blocked: !selectedContact.is_blocked })}
+                className="w-full min-h-[46px] px-4 rounded-2xl text-sm flex items-center justify-between text-red-600 dark:text-red-400 bg-red-500/10 hover:bg-red-500/15 transition-colors"
+              >
+                <span>{selectedContact.is_blocked ? 'Unblock contact' : 'Block contact'}</span>
+                <Ban className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await apiFetch(`/api/contacts/${selectedContact.contact_user_id}`, { method: 'DELETE' });
+                  setSelectedContact(null);
+                  await onRefreshContacts();
+                }}
+                className="w-full min-h-[46px] px-4 rounded-2xl text-sm flex items-center justify-between text-ink-2 hover:bg-[var(--surface-2)] transition-colors"
+              >
+                <span>Remove contact</span>
+                <Trash2 className="w-4 h-4" />
+              </button>
             </div>
           </aside>
+        </>
       )}
 
       {/* Contact Discovery Permission Modal */}
       {showPermissionModal && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 shadow-2xl">
+        <div role="dialog" aria-modal="true" aria-label="Contact access permission" className="sheet-overlay" onClick={() => setShowPermissionModal(false)}>
+          <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-handle" />
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold flex items-center gap-2">
-                <Lock className="w-4 h-4 text-blue-600" />
-                Contact Access Permission
+                <Lock className="w-4 h-4 accent-text" />
+                Contact access permission
               </h2>
-              <button type="button" onClick={() => setShowPermissionModal(false)} aria-label="Close permission prompt">
+              <button type="button" onClick={() => setShowPermissionModal(false)} aria-label="Close permission prompt" className="icon-btn">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="text-xs text-slate-600 dark:text-slate-400 space-y-2 leading-relaxed">
+            <div className="text-xs text-ink-2 space-y-2 leading-relaxed">
               <p>
                 Messenger Pro requests your permission before reading phone numbers from your device contacts or local contact files.
               </p>
@@ -642,9 +710,9 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowPermissionModal(false)}
-                className="min-h-[40px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                className="btn btn-secondary"
               >
-                Not Now
+                Not now
               </button>
               <button
                 type="button"
@@ -653,9 +721,9 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   setShowPermissionModal(false);
                   setShowDiscoveryPanel(true);
                 }}
-                className="min-h-[40px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                className="btn btn-primary"
               >
-                Allow Contact Hashing
+                Allow contact matching
               </button>
             </div>
           </div>
