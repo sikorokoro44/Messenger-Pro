@@ -54,14 +54,14 @@ export const PatternPad: React.FC<PatternPadProps> = ({ value, onChange, disable
         })}
       </div>
       <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-        <span>{value.length}/9 dots</span>
+        <span>{value.length}/9 {t('dots')}</span>
         <button
           type="button"
           disabled={disabled || value.length === 0}
           onClick={() => onChange('')}
           className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white disabled:opacity-40"
         >
-          <RotateCcw className="w-3 h-3" /> Reset
+          <RotateCcw className="w-3 h-3" /> {t('Reset')}
         </button>
       </div>
     </div>

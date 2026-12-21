@@ -48,7 +48,7 @@ export const ProductivityView: React.FC = () => {
           <div>
             <h1 className="font-display text-2xl font-bold">{t("Productivity Hub")}</h1>
             <p className="text-sm text-ink-3">
-              Tasks & deadlines, personal notes, saved messages, calendar events, and scheduled dispatches.
+              {t('Tasks & deadlines, personal notes, saved messages, calendar events, and scheduled dispatches.')}
             </p>
           </div>
           <div className="flex flex-wrap gap-1 p-1 rounded-xl surface-2">
@@ -105,7 +105,7 @@ export const ProductivityView: React.FC = () => {
                 className="input w-auto text-xs"
               />
               <button type="submit" className="btn btn-primary text-xs">
-                <Plus className="w-4 h-4" /> Add Task
+                <Plus className="w-4 h-4" /> {t('Add Task')}
               </button>
             </form>
 
@@ -131,7 +131,7 @@ export const ProductivityView: React.FC = () => {
                     <div className="min-w-0">
                       <div className={`text-sm font-medium break-words ${task.completed ? 'line-through text-ink-3' : ''}`}>{task.title}</div>
                       {task.due_at && (
-                        <div className="text-xs font-mono text-ink-3 mt-0.5">Due: {formatDateTime(new Date(task.due_at), lang)}</div>
+                        <div className="text-xs font-mono text-ink-3 mt-0.5">{t('Due:')} {formatDateTime(new Date(task.due_at), lang)}</div>
                       )}
                     </div>
                   </label>
@@ -156,7 +156,7 @@ export const ProductivityView: React.FC = () => {
           <div className="space-y-3">
             {starred.length === 0 ? (
               <div className="card p-8 text-center text-sm text-ink-3">
-                Star or pin messages inside any chat to collect them here.
+                {t('Star or pin messages inside any chat to collect them here.')}
               </div>
             ) : (
               starred.map((m) => (
@@ -200,7 +200,7 @@ export const ProductivityView: React.FC = () => {
                 className="input text-sm"
               />
               <button type="submit" className="btn btn-primary text-xs">
-                Save Note
+                {t('Save Note')}
               </button>
             </form>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -258,7 +258,7 @@ export const ProductivityView: React.FC = () => {
                 required
               />
               <button type="submit" className="btn btn-primary text-xs">
-                Create Event
+                {t('Create Event')}
               </button>
             </form>
             <div className="space-y-3">
@@ -297,7 +297,7 @@ export const ProductivityView: React.FC = () => {
           <div className="space-y-3">
             {scheduled.length === 0 ? (
               <div className="card p-8 text-center text-sm text-ink-3">
-                No scheduled messages pending. Use the clock icon in any chat composer to schedule a message.
+                {t('No scheduled messages pending. Use the clock icon in any chat composer to schedule a message.')}
               </div>
             ) : (
               scheduled.map((m) => (
@@ -305,7 +305,7 @@ export const ProductivityView: React.FC = () => {
                   <div className="min-w-0">
                     <div className="text-sm break-words">{m.body}</div>
                     <div className="text-xs font-mono text-ink-3 mt-1">
-                      Scheduled for: {m.scheduled_for ? formatDateTime(new Date(m.scheduled_for), lang) : ''}
+                      {t('Scheduled for:')} {m.scheduled_for ? formatDateTime(new Date(m.scheduled_for), lang) : ''}
                     </div>
                   </div>
                   <button
@@ -316,7 +316,7 @@ export const ProductivityView: React.FC = () => {
                     }}
                     className="btn btn-danger text-xs shrink-0"
                   >
-                    Cancel Send
+                    {t('Cancel Send')}
                   </button>
                 </div>
               ))

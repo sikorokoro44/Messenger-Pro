@@ -121,7 +121,7 @@ export const AiAssistantView: React.FC = () => {
             <span>{t("AI Communication Assistant")}</span>
           </h1>
           <p className="text-sm text-ink-3 mt-1">
-            Server-side Gemini integration for drafting, grammar correction, translation, conversation summarization, task extraction, and spam detection.
+            {t('Server-side Gemini integration for drafting, grammar correction, translation, conversation summarization, task extraction, and spam detection.')}
           </p>
         </div>
 
@@ -196,7 +196,7 @@ export const AiAssistantView: React.FC = () => {
               className="btn btn-primary text-xs disabled:opacity-50"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{loading ? 'Processing...' : 'Run AI Task'}</span>
+              <span>{loading ? t('Processing...') : t('Run AI Task')}</span>
             </button>
             <button
               type="button"
@@ -252,7 +252,7 @@ export const AiAssistantView: React.FC = () => {
                 onClick={() => navigator.clipboard?.writeText(output)}
                 className="btn btn-soft text-xs"
               >
-                Copy Output
+                {t('Copy Output')}
               </button>
             </div>
             <div className="text-sm whitespace-pre-wrap leading-relaxed break-words">{output}</div>
@@ -280,20 +280,20 @@ export const AiAssistantView: React.FC = () => {
         {extractedTasks.length > 0 && (
           <div className="card p-4 sm:p-5 space-y-3">
             <h2 className="font-display text-sm font-bold">{t("Extracted Action Items")}</h2>
-            {extractedTasks.map((t, idx) => (
+            {extractedTasks.map((task, idx) => (
               <div key={idx} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl surface-2 text-xs">
                 <div className="min-w-0">
-                  <div className="font-semibold break-words">{t.title}</div>
-                  <div className="text-ink-3 break-words">{t.dueHint}</div>
+                  <div className="font-semibold break-words">{task.title}</div>
+                  <div className="text-ink-3 break-words">{task.dueHint}</div>
                 </div>
                 <button
                   type="button"
                   onClick={async () => {
-                    await apiFetch('/api/tasks', { method: 'POST', body: JSON.stringify({ title: t.title }) });
+                    await apiFetch('/api/tasks', { method: 'POST', body: JSON.stringify({ title: task.title }) });
                   }}
                   className="btn btn-primary text-xs shrink-0"
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Save Task
+                  <CheckCircle2 className="w-3.5 h-3.5" /> {t('Save Task')}
                 </button>
               </div>
             ))}
@@ -303,7 +303,7 @@ export const AiAssistantView: React.FC = () => {
         {moderation && (
           <div className="card p-4 sm:p-5 space-y-1 text-xs">
             <div className="font-semibold text-sm">
-              Moderation Result: {moderation.flagged ? `Flagged (${moderation.category})` : t("Clean")}
+              {t('Moderation Result:')} {moderation.flagged ? `${t('Flagged')} (${moderation.category})` : t('Clean')}
             </div>
             <p className="text-ink-2 break-words">{moderation.rationale}</p>
           </div>
