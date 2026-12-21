@@ -22,6 +22,7 @@ import {
 import { apiFetch } from '../lib/api';
 import { calculateSecurityScore } from '../lib/crypto';
 import { createBrowserPasskey, isWebAuthnSupported } from '../lib/webauthnClient';
+import { copyToClipboard, prepareProfilePhoto } from '../lib/profilePhoto';
 import { PatternPad } from './PatternPad';
 import type { BackupRecord, DeviceApprovalRequest, PresenceStatus, PrivacyScope, SessionInfo, UserProfile, UserSettings } from '../lib/types';
 
@@ -50,6 +51,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [bio, setBio] = useState(currentUser.bio);
   const [statusText, setStatusText] = useState(currentUser.status_text);
   const [presence, setPresence] = useState<PresenceStatus>(currentUser.presence_status);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(currentUser.avatar_url);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [approvals, setApprovals] = useState<DeviceApprovalRequest[]>([]);
   const [backups, setBackups] = useState<BackupRecord[]>([]);
@@ -122,14 +125,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           bio,
           status_text: statusText,
           presence_status: presence,
+          avatar_url: avatarUrl || '',
         }),
       });
       onUserUpdated(res.user);
       setUsernameInput(res.user.username || '');
+      setAvatarUrl(res.user.avatar_url);
       setFeedback('Profile and presence updated.');
     } catch (err) {
       setErrorMsg((err as Error).message);
     }
+  };
+
+  const chooseProfilePhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setAvatarBusy(true);
+    setErrorMsg(null);
+    setFeedback(null);
+    try {
+      const prepared = await prepareProfilePhoto(file);
+      const res = await apiFetch<{ attachment: { id: string } }>('/api/attachments/upload', {
+        method: 'POST',
+        body: JSON.stringify({
+          filename: prepared.filename,
+          mimeType: prepared.mimeType,
+          base64Data: prepared.base64Data,
+        }),
+      });
+      setAvatarUrl(`/api/avatars/${res.attachment.id}`);
+      setFeedback('Photo ready. Tap Save Profile to show it on your account.');
+    } catch (err) {
+      setErrorMsg((err as Error).message);
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const copyOwnPhone = async () => {
+    setErrorMsg(null);
+    const ok = await copyToClipboard(currentUser.phone_e164);
+    setFeedback(ok ? 'Phone number copied.' : 'Could not copy the phone number. Select it and copy it manually.');
   };
 
   const patchSettings = async (patch: Record<string, unknown>) => {
@@ -227,8 +262,61 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {tab === 'account' && (
             <form onSubmit={saveProfile} className="space-y-4">
               <h1 className="font-display text-2xl font-bold">Account & Profile</h1>
-              <div className="text-xs font-mono text-ink-3">
-                Phone: {currentUser.phone_e164} · Role: {currentUser.role} · ID: {currentUser.id}
+              <div className="rounded-2xl border border-line bg-[var(--surface-2)] p-3 flex items-center gap-3">
+                <div className="avatar avatar-xl shrink-0 overflow-hidden" aria-hidden="true">
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    (displayName || 'U').slice(0, 2).toUpperCase()
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="text-xs text-ink-3">Profile photo</div>
+                  <div className="flex flex-wrap gap-2">
+                    <label
+                      htmlFor="profile-photo-input"
+                      className={`btn btn-secondary text-xs cursor-pointer ${avatarBusy ? 'opacity-60 pointer-events-none' : ''}`}
+                    >
+                      {avatarBusy ? 'Preparing…' : 'Choose photo'}
+                    </label>
+                    <input
+                      id="profile-photo-input"
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        void chooseProfilePhoto(file);
+                      }}
+                    />
+                    {avatarUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAvatarUrl(null);
+                          setFeedback('Photo removed. Tap Save Profile to apply it.');
+                        }}
+                        className="btn btn-secondary text-xs"
+                      >
+                        Remove photo
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-ink-3">The photo is cropped to a square and compressed for mobile use.</p>
+                </div>
+              </div>
+              <div className="rounded-xl border border-line p-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs text-ink-3">Your phone number</div>
+                  <div className="font-mono text-sm break-all">{currentUser.phone_e164}</div>
+                </div>
+                <button type="button" onClick={copyOwnPhone} className="btn btn-secondary text-xs" aria-label="Copy your phone number">
+                  Copy number
+                </button>
+              </div>
+              <div className="text-xs font-mono text-ink-3 break-all">
+                Role: {currentUser.role} · ID: {currentUser.id}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -282,12 +370,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </div>
               <div>
-                <label htmlFor="set-bio" className="field-label">Bio</label>
+                <label htmlFor="set-bio" className="field-label">About</label>
                 <textarea
                   id="set-bio"
                   rows={3}
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
+                  placeholder="Tell people a little about yourself"
+                  maxLength={240}
                   className="input text-sm"
                 />
               </div>

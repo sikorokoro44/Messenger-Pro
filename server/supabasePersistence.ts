@@ -43,6 +43,7 @@ export const APP_TABLES: readonly TableSpec[] = [
   { name: 'message_reactions', pk: ['message_id', 'user_id', 'emoji'] },
   { name: 'message_receipts', pk: ['message_id', 'user_id'] },
   { name: 'message_stars', pk: ['user_id', 'message_id'] },
+  { name: 'message_hides', pk: ['user_id', 'message_id'] },
   { name: 'calls', pk: ['id'] },
   { name: 'call_links', pk: ['id'] },
   { name: 'statuses', pk: ['id'] },

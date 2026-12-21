@@ -250,6 +250,18 @@
   flex-shrink: 0;
 }
 
+@media (max-width: 640px) {
+  .thread-header .icon-btn {
+    min-width: 34px;
+    min-height: 34px;
+    width: 34px;
+    height: 34px;
+  }
+  .thread-header {
+    gap: 0.25rem;
+  }
+}
+
 .icon-btn:hover {
   background: var(--surface-2);
   color: var(--ink);

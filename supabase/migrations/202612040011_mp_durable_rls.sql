@@ -39,6 +39,7 @@ DECLARE
     'mp_message_reactions',
     'mp_message_receipts',
     'mp_message_stars',
+    'mp_message_hides',
     'mp_calls',
     'mp_call_links',
     'mp_statuses',

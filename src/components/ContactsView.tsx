@@ -15,6 +15,17 @@ interface ContactsViewProps {
   onStartCall: (peerId: string, peerName: string, callType: 'voice' | 'video') => void;
 }
 
+function contactLastSeenLabel(iso?: string | null): string {
+  if (!iso) return 'Offline';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Offline';
+  const diffMins = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
+  if (diffMins < 1) return 'Last seen just now';
+  if (diffMins < 60) return `Last seen ${diffMins} min ago`;
+  if (diffMins < 24 * 60) return `Last seen ${Math.floor(diffMins / 60)} h ago`;
+  return `Last seen ${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}`;
+}
+
 export const ContactsView: React.FC<ContactsViewProps> = ({
   currentUser,
   contacts,
@@ -515,7 +526,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                           {c.is_favorite && <Star className="w-3.5 h-3.5 text-amber-500 shrink-0 fill-amber-500" aria-label="Favorite" />}
                         </span>
                         <span className="block text-xs text-ink-3 truncate mt-0.5">
-                          {online ? 'Online' : 'Offline'} · {formatPhoneDisplay(c.phone_e164)}
+                          {online ? 'Online' : contactLastSeenLabel(c.last_seen_at)} · {formatPhoneDisplay(c.phone_e164)}
                         </span>
                       </span>
                     </button>
@@ -574,6 +585,11 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               <div className="font-display text-xl font-bold">{selectedContact.local_alias || selectedContact.display_name}</div>
               <div className="text-xs text-ink-3">
                 {selectedContact.username ? `@${selectedContact.username} · ` : ''}{formatPhoneDisplay(selectedContact.phone_e164)}
+              </div>
+              <div className="text-xs text-ink-3">
+                {selectedContact.presence_status !== 'offline' && selectedContact.presence_status !== 'invisible'
+                  ? 'Online'
+                  : contactLastSeenLabel(selectedContact.last_seen_at)}
               </div>
               {(selectedContact.bio || selectedContact.status_text) && (
                 <p className="text-sm text-ink-2">{selectedContact.bio || selectedContact.status_text}</p>

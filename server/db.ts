@@ -52,7 +52,8 @@ export function initSchema(): void {
       public_key TEXT NOT NULL,
       onboarding_completed INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
-      last_login_at TEXT NOT NULL
+      last_login_at TEXT NOT NULL,
+      last_seen_at TEXT
     );
 
     CREATE TABLE IF NOT EXISTS device_approvals (
@@ -177,6 +178,8 @@ export function initSchema(): void {
       folder TEXT NOT NULL DEFAULT 'All',
       last_read_at TEXT NOT NULL,
       joined_at TEXT NOT NULL,
+      cleared_at TEXT,
+      deleted_at TEXT,
       PRIMARY KEY (conversation_id, user_id)
     );
 
@@ -232,7 +235,15 @@ export function initSchema(): void {
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
       is_pinned INTEGER NOT NULL DEFAULT 0,
+      is_starred INTEGER DEFAULT 1,
       folder TEXT NOT NULL DEFAULT 'Saved',
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, message_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS message_hides (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
       created_at TEXT NOT NULL,
       PRIMARY KEY (user_id, message_id)
     );
@@ -428,6 +439,7 @@ export function initSchema(): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_messages_conv_created ON messages(conversation_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_message_hides_user ON message_hides(user_id);
     CREATE INDEX IF NOT EXISTS idx_otp_phone ON otp_challenges(phone_e164, created_at);
     CREATE INDEX IF NOT EXISTS idx_otp_phone_purpose_status ON otp_challenges(phone_e164, purpose, status, created_at);
     CREATE INDEX IF NOT EXISTS idx_auth_challenges_expiry ON auth_challenges(purpose, expires_at);
@@ -492,6 +504,23 @@ export function initSchema(): void {
   }
   if (!colSet.has('app_lock_mode')) {
     db.exec(`ALTER TABLE users ADD COLUMN app_lock_mode TEXT;`);
+  }
+  if (!colSet.has('last_seen_at')) {
+    db.exec(`ALTER TABLE users ADD COLUMN last_seen_at TEXT;`);
+  }
+
+  const cmCols = db.prepare(`PRAGMA table_info(conversation_members)`).all() as Array<{ name: string }>;
+  const cmSet = new Set(cmCols.map((c) => c.name));
+  if (!cmSet.has('cleared_at')) {
+    db.exec(`ALTER TABLE conversation_members ADD COLUMN cleared_at TEXT;`);
+  }
+  if (!cmSet.has('deleted_at')) {
+    db.exec(`ALTER TABLE conversation_members ADD COLUMN deleted_at TEXT;`);
+  }
+
+  const starCols = db.prepare(`PRAGMA table_info(message_stars)`).all() as Array<{ name: string }>;
+  if (!starCols.some((c) => c.name === 'is_starred')) {
+    db.exec(`ALTER TABLE message_stars ADD COLUMN is_starred INTEGER DEFAULT 1;`);
   }
 
   const attCols = db.prepare(`PRAGMA table_info(attachments)`).all() as Array<{ name: string }>;

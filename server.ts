@@ -96,6 +96,7 @@ import {
 import { COUNTRY_CODES, maskPhoneDisplay, parseLoginIdentifier, validatePhoneNumber, validateUsername } from './src/lib/phone';
 import { extractHashtags } from './src/lib/crypto';
 import { FEATURE_REGISTRY, PHASE_SUMMARIES } from './src/lib/featureRegistry';
+import { canDirectMessage, parseDeleteScope, resolveStarMutation, validateReportInput } from './server/chatEssentials';
 
 initSchema();
 
@@ -204,12 +205,13 @@ wss.on('connection', (ws) => {
         authedUserId = verified.sub;
         if (!userSockets.has(authedUserId)) userSockets.set(authedUserId, new Set());
         userSockets.get(authedUserId)!.add(ws);
-        db.prepare(`UPDATE users SET presence_status = CASE WHEN presence_status = 'offline' THEN 'available' ELSE presence_status END, last_login_at = ? WHERE id = ?`)
-          .run(new Date().toISOString(), authedUserId);
+        const seenNow = new Date().toISOString();
+        db.prepare(`UPDATE users SET presence_status = CASE WHEN presence_status = 'offline' THEN 'available' ELSE presence_status END, last_login_at = ?, last_seen_at = ? WHERE id = ?`)
+          .run(seenNow, seenNow, authedUserId);
         ws.send(JSON.stringify({ event: 'auth:ack', payload: { userId: authedUserId } }));
         // Broadcast presence update
         for (const uid of userSockets.keys()) {
-          broadcastToUser(uid, 'presence:update', { userId: authedUserId, status: 'available' });
+          broadcastToUser(uid, 'presence:update', { userId: authedUserId, status: 'available', last_seen_at: seenNow });
         }
         return;
       }
@@ -297,8 +299,14 @@ wss.on('connection', (ws) => {
       set.delete(ws);
       if (set.size === 0) {
         userSockets.delete(authedUserId);
+        const seenNow = new Date().toISOString();
+        try {
+          db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(seenNow, authedUserId);
+        } catch {
+          // Presence timestamp is best effort.
+        }
         for (const uid of userSockets.keys()) {
-          broadcastToUser(uid, 'presence:update', { userId: authedUserId, status: 'offline' });
+          broadcastToUser(uid, 'presence:update', { userId: authedUserId, status: 'offline', last_seen_at: seenNow });
         }
       }
     }
@@ -330,6 +338,7 @@ function formatUserRow(row: Record<string, unknown>) {
     public_key: row.public_key,
     created_at: row.created_at,
     last_login_at: row.last_login_at,
+    last_seen_at: row.last_seen_at ?? null,
     onboarding_completed: Boolean(row.onboarding_completed),
   };
 }
@@ -1885,6 +1894,18 @@ app.post('/api/auth/profile', requireAuth, async (req: AuthedRequest, res) => {
   }
 
   const nextBio = typeof bio === 'string' ? bio.slice(0, 240) : String(current.bio || '');
+  let nextAvatar: string | null = current.avatar_url ? String(current.avatar_url) : null;
+  if (avatar_url !== undefined) {
+    const rawAvatar = avatar_url ? String(avatar_url).trim() : '';
+    if (!rawAvatar) {
+      nextAvatar = null;
+    } else if (/^\/api\/avatars\/[A-Za-z0-9_-]+$/.test(rawAvatar) || /^https?:\/\//i.test(rawAvatar)) {
+      nextAvatar = rawAvatar.slice(0, 500);
+    } else {
+      res.status(400).json({ error: 'Invalid profile photo URL.' });
+      return;
+    }
+  }
   db.prepare(`
     UPDATE users
     SET display_name = ?, username = ?, bio = ?, status_text = ?, presence_status = ?, avatar_url = ?, onboarding_completed = ?
@@ -1895,7 +1916,7 @@ app.post('/api/auth/profile', requireAuth, async (req: AuthedRequest, res) => {
     nextBio,
     typeof status_text === 'string' ? status_text.slice(0, 120) : current.status_text,
     typeof presence_status === 'string' ? presence_status : current.presence_status,
-    avatar_url !== undefined ? (avatar_url ? String(avatar_url) : null) : current.avatar_url,
+    nextAvatar,
     onboarding_completed !== undefined ? (onboarding_completed ? 1 : 0) : 1,
     req.auth!.userId
   );
@@ -2305,7 +2326,7 @@ app.get('/api/contacts', requireAuth, (req: AuthedRequest, res) => {
   const rows = db
     .prepare(`
       SELECT u.id as contact_user_id, u.phone_e164, u.username, u.display_name, u.avatar_url, u.bio,
-             u.status_text, u.presence_status, u.verified, u.public_key, u.last_login_at,
+             u.status_text, u.presence_status, u.verified, u.public_key, u.last_login_at, u.last_seen_at,
              c.local_alias, c.notes, c.category, c.is_favorite, c.is_pinned, c.is_blocked
       FROM contacts c
       JOIN users u ON u.id = c.contact_user_id
@@ -2545,36 +2566,65 @@ app.delete('/api/contacts/:contactUserId', requireAuth, (req: AuthedRequest, res
   res.json({ ok: true });
 });
 
+app.post('/api/users/:id/block', requireAuth, (req: AuthedRequest, res) => {
+  const targetId = req.params.id;
+  if (!targetId || targetId === req.auth!.userId) {
+    res.status(400).json({ error: 'You cannot block your own account.' });
+    return;
+  }
+  const target = db.prepare('SELECT id FROM users WHERE id = ?').get(targetId);
+  if (!target) {
+    res.status(404).json({ error: 'User not found.' });
+    return;
+  }
+  const blocked = Boolean((req.body as { blocked?: boolean })?.blocked);
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO contacts (owner_id, contact_user_id, is_blocked, created_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(owner_id, contact_user_id) DO UPDATE SET is_blocked = excluded.is_blocked
+  `).run(req.auth!.userId, targetId, blocked ? 1 : 0, now);
+  res.json({ ok: true, blocked });
+});
+
 // ---------- CONVERSATIONS & MESSAGING ----------
 
 app.get('/api/conversations', requireAuth, (req: AuthedRequest, res) => {
   const userId = req.auth!.userId;
   const rows = db
     .prepare(`
-      SELECT c.*, cm.role as member_role, cm.muted, cm.archived, cm.pinned, cm.folder, cm.last_read_at
+      SELECT c.*, cm.role as member_role, cm.muted, cm.archived, cm.pinned, cm.folder, cm.last_read_at, cm.cleared_at, cm.deleted_at
       FROM conversations c
       JOIN conversation_members cm ON cm.conversation_id = c.id
-      WHERE cm.user_id = ?
+      WHERE cm.user_id = ? AND cm.deleted_at IS NULL
     `)
     .all(userId) as Array<Record<string, unknown>>;
 
+  const nowIso = new Date().toISOString();
   const conversations = rows.map((c) => {
     const convId = String(c.id);
+    const clearedAt = c.cleared_at ? String(c.cleared_at) : null;
     const lastMsg = db
       .prepare(`
-        SELECT body, msg_type, created_at FROM messages
-        WHERE conversation_id = ? AND deleted_for_everyone = 0 AND (scheduled_for IS NULL OR scheduled_for <= ?)
-        ORDER BY created_at DESC LIMIT 1
+        SELECT body, msg_type, created_at FROM messages m
+        WHERE m.conversation_id = ? AND m.deleted_for_everyone = 0
+          AND (m.scheduled_for IS NULL OR m.scheduled_for <= ?)
+          AND (? IS NULL OR m.created_at > ?)
+          AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = ?)
+        ORDER BY m.created_at DESC LIMIT 1
       `)
-      .get(convId, new Date().toISOString()) as { body: string; msg_type: string; created_at: string } | undefined;
+      .get(convId, nowIso, clearedAt, clearedAt, userId) as { body: string; msg_type: string; created_at: string } | undefined;
 
     const unreadCount = (
       db
         .prepare(`
-          SELECT COUNT(*) as cnt FROM messages
-          WHERE conversation_id = ? AND sender_id != ? AND created_at > ? AND deleted_for_everyone = 0
+          SELECT COUNT(*) as cnt FROM messages m
+          WHERE m.conversation_id = ? AND m.sender_id != ?
+            AND m.created_at > ? AND m.deleted_for_everyone = 0
+            AND (? IS NULL OR m.created_at > ?)
+            AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = ?)
         `)
-        .get(convId, userId, String(c.last_read_at)) as { cnt: number }
+        .get(convId, userId, String(c.last_read_at), clearedAt, clearedAt, userId) as { cnt: number }
     ).cnt;
 
     const memberCount = (
@@ -2587,11 +2637,13 @@ app.get('/api/conversations', requireAuth, (req: AuthedRequest, res) => {
     let peerPresence = 'offline';
     let peerPhone: string | null = null;
     let peerPublicKey: string | null = null;
+    let peerLastSeenAt: string | null = null;
+    let peerBlocked = false;
 
     if (c.type === 'direct') {
       const peer = db
         .prepare(`
-          SELECT u.id, u.display_name, u.avatar_url, u.presence_status, u.phone_e164, u.public_key
+          SELECT u.id, u.display_name, u.avatar_url, u.presence_status, u.phone_e164, u.public_key, u.last_seen_at
           FROM conversation_members cm
           JOIN users u ON u.id = cm.user_id
           WHERE cm.conversation_id = ? AND cm.user_id != ?
@@ -2602,9 +2654,14 @@ app.get('/api/conversations', requireAuth, (req: AuthedRequest, res) => {
         title = String(peer.display_name || peer.phone_e164);
         avatarUrl = peer.avatar_url ? String(peer.avatar_url) : null;
         peerUserId = String(peer.id);
-        peerPresence = userSockets.has(peerUserId) ? String(peer.presence_status) : String(peer.presence_status === 'available' ? 'available' : peer.presence_status);
+        peerPresence = userSockets.has(peerUserId) ? String(peer.presence_status || 'available') : 'offline';
         peerPhone = String(peer.phone_e164);
         peerPublicKey = String(peer.public_key);
+        peerLastSeenAt = peer.last_seen_at ? String(peer.last_seen_at) : null;
+        const blockRow = db
+          .prepare('SELECT is_blocked FROM contacts WHERE owner_id = ? AND contact_user_id = ?')
+          .get(userId, peerUserId) as { is_blocked: number } | undefined;
+        peerBlocked = Boolean(blockRow?.is_blocked);
       }
     }
 
@@ -2621,12 +2678,15 @@ app.get('/api/conversations', requireAuth, (req: AuthedRequest, res) => {
       archived: Boolean(c.archived),
       pinned: Boolean(c.pinned),
       folder: c.folder,
+      cleared_at: clearedAt,
       unread_count: unreadCount,
       last_message_body: lastMsg?.body ?? null,
       last_message_type: lastMsg?.msg_type ?? null,
       last_message_at: lastMsg?.created_at ?? String(c.created_at),
       peer_user_id: peerUserId,
       peer_presence: peerPresence,
+      peer_last_seen_at: peerLastSeenAt,
+      peer_blocked: peerBlocked,
       peer_phone: peerPhone,
       peer_public_key: peerPublicKey,
       member_count: memberCount,
@@ -2652,6 +2712,12 @@ app.post('/api/conversations/direct', requireAuth, (req: AuthedRequest, res) => 
     .get(peerUserId, req.auth!.userId);
   if (!peer) {
     res.status(404).json({ error: 'This user account is not available for chat.' });
+    return;
+  }
+  const blockedByMe = db.prepare('SELECT 1 FROM contacts WHERE owner_id = ? AND contact_user_id = ? AND is_blocked = 1').get(req.auth!.userId, peerUserId);
+  const blockedMe = db.prepare('SELECT 1 FROM contacts WHERE owner_id = ? AND contact_user_id = ? AND is_blocked = 1').get(peerUserId, req.auth!.userId);
+  if (!canDirectMessage(Boolean(blockedByMe), Boolean(blockedMe))) {
+    res.status(403).json({ error: 'You cannot start a chat with this user. Unblock the user first.' });
     return;
   }
   const existing = db
@@ -2783,6 +2849,34 @@ app.patch('/api/conversations/:id', requireAuth, (req: AuthedRequest, res) => {
   res.json({ ok: true });
 });
 
+app.post('/api/conversations/:id/clear', requireAuth, (req: AuthedRequest, res) => {
+  const member = db
+    .prepare('SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+    .get(req.params.id, req.auth!.userId);
+  if (!member) {
+    res.status(404).json({ error: 'Conversation membership not found' });
+    return;
+  }
+  const now = new Date().toISOString();
+  db.prepare('UPDATE conversation_members SET cleared_at = ?, last_read_at = ? WHERE conversation_id = ? AND user_id = ?')
+    .run(now, now, req.params.id, req.auth!.userId);
+  res.json({ ok: true, clearedAt: now });
+});
+
+app.delete('/api/conversations/:id', requireAuth, (req: AuthedRequest, res) => {
+  const member = db
+    .prepare('SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+    .get(req.params.id, req.auth!.userId);
+  if (!member) {
+    res.status(404).json({ error: 'Conversation membership not found' });
+    return;
+  }
+  const now = new Date().toISOString();
+  db.prepare('UPDATE conversation_members SET deleted_at = ?, cleared_at = ?, pinned = 0, archived = 0 WHERE conversation_id = ? AND user_id = ?')
+    .run(now, now, req.params.id, req.auth!.userId);
+  res.json({ ok: true, deletedAt: now });
+});
+
 function hydrateMessages(rows: Array<Record<string, unknown>>, viewerId: string) {
   return rows.map((r) => {
     const msgId = String(r.id);
@@ -2800,8 +2894,8 @@ function hydrateMessages(rows: Array<Record<string, unknown>>, viewerId: string)
       user_ids,
     }));
 
-    const star = db.prepare('SELECT is_pinned FROM message_stars WHERE user_id = ? AND message_id = ?').get(viewerId, msgId) as
-      | { is_pinned: number }
+    const star = db.prepare('SELECT is_pinned, is_starred FROM message_stars WHERE user_id = ? AND message_id = ?').get(viewerId, msgId) as
+      | { is_pinned: number; is_starred?: number | null }
       | undefined;
 
     const receipt = db
@@ -2858,18 +2952,54 @@ function hydrateMessages(rows: Array<Record<string, unknown>>, viewerId: string)
       receipt_status: receipt?.status ?? 'sent',
       reactions,
       is_pinned: Boolean(star?.is_pinned),
-      is_starred: Boolean(star),
+      is_starred: Boolean(star) && (star?.is_starred === undefined || star?.is_starred === null ? true : Boolean(star.is_starred)),
       created_at: r.created_at,
     };
   });
 }
 
+app.get('/api/conversations/:id/messages/search', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const convId = req.params.id;
+  const membership = db
+    .prepare('SELECT cleared_at FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+    .get(convId, userId) as { cleared_at: string | null } | undefined;
+  if (!membership) {
+    res.status(403).json({ error: 'Not a member of this conversation' });
+    return;
+  }
+  const rawQ = String(req.query.q ?? '').trim().slice(0, 100);
+  if (!rawQ) {
+    res.json({ messages: [] });
+    return;
+  }
+  const now = new Date().toISOString();
+  const clearedAt = membership.cleared_at ?? null;
+  const rows = db
+    .prepare(`
+      SELECT m.*, u.display_name as sender_name, u.avatar_url as sender_avatar
+      FROM messages m
+      JOIN users u ON u.id = m.sender_id
+      WHERE m.conversation_id = ?
+        AND (m.scheduled_for IS NULL OR m.scheduled_for <= ?)
+        AND (m.expires_at IS NULL OR m.expires_at > ?)
+        AND (? IS NULL OR m.created_at > ?)
+        AND m.deleted_for_everyone = 0
+        AND m.body LIKE ?
+        AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = ?)
+      ORDER BY m.created_at DESC
+      LIMIT 50
+    `)
+    .all(convId, now, now, clearedAt, clearedAt, `%${rawQ}%`, userId) as Array<Record<string, unknown>>;
+  res.json({ messages: hydrateMessages(rows, userId) });
+});
+
 app.get('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, res) => {
   const userId = req.auth!.userId;
   const convId = req.params.id;
   const membership = db
-    .prepare('SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
-    .get(convId, userId);
+    .prepare('SELECT cleared_at FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+    .get(convId, userId) as { cleared_at: string | null } | undefined;
   if (!membership) {
     res.status(403).json({ error: 'Not a member of this conversation' });
     return;
@@ -2877,39 +3007,78 @@ app.get('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, res
 
   const limit = Math.min(100, Math.max(10, Number(req.query.limit ?? 40)));
   const before = req.query.before ? String(req.query.before) : null;
+  const focus = req.query.focus ? String(req.query.focus) : null;
   const now = new Date().toISOString();
+  const clearedAt = membership.cleared_at ?? null;
+  const visibleWhere = `
+    m.conversation_id = ?
+    AND (m.scheduled_for IS NULL OR m.scheduled_for <= ?)
+    AND (m.expires_at IS NULL OR m.expires_at > ?)
+    AND (? IS NULL OR m.created_at > ?)
+    AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = ?)
+  `;
+  const visibleParams = [convId, now, now, clearedAt, clearedAt, userId];
 
-  const descRows = before
-    ? (db
-        .prepare(`
-          SELECT m.*, u.display_name as sender_name, u.avatar_url as sender_avatar
-          FROM messages m
-          JOIN users u ON u.id = m.sender_id
-          WHERE m.conversation_id = ?
-            AND (m.scheduled_for IS NULL OR m.scheduled_for <= ?)
-            AND (m.expires_at IS NULL OR m.expires_at > ?)
-            AND m.created_at < ?
-          ORDER BY m.created_at DESC
-          LIMIT ?
-        `)
-        .all(convId, now, now, before, limit + 1) as Array<Record<string, unknown>>)
-    : (db
-        .prepare(`
-          SELECT m.*, u.display_name as sender_name, u.avatar_url as sender_avatar
-          FROM messages m
-          JOIN users u ON u.id = m.sender_id
-          WHERE m.conversation_id = ?
-            AND (m.scheduled_for IS NULL OR m.scheduled_for <= ?)
-            AND (m.expires_at IS NULL OR m.expires_at > ?)
-          ORDER BY m.created_at DESC
-          LIMIT ?
-        `)
-        .all(convId, now, now, limit + 1) as Array<Record<string, unknown>>);
+  let descRows: Array<Record<string, unknown>> = [];
+  let hasMore = false;
+  const focusTarget = focus
+    ? (db.prepare('SELECT created_at FROM messages WHERE id = ? AND conversation_id = ?').get(focus, convId) as { created_at: string } | undefined)
+    : undefined;
 
-  const hasMore = descRows.length > limit;
-  const rows = descRows.slice(0, limit).reverse();
+  if (focusTarget) {
+    const beforeLimit = Math.max(5, Math.floor(limit / 2));
+    const afterLimit = limit - beforeLimit;
+    const beforeRows = db
+      .prepare(`
+        SELECT m.*, u.display_name as sender_name, u.avatar_url as sender_avatar
+        FROM messages m
+        JOIN users u ON u.id = m.sender_id
+        WHERE ${visibleWhere} AND m.created_at <= ?
+        ORDER BY m.created_at DESC
+        LIMIT ?
+      `)
+      .all(...visibleParams, focusTarget.created_at, beforeLimit + 1) as Array<Record<string, unknown>>;
+    hasMore = beforeRows.length > beforeLimit;
+    const keptBefore = beforeRows.slice(0, beforeLimit).reverse();
+    const afterRows = db
+      .prepare(`
+        SELECT m.*, u.display_name as sender_name, u.avatar_url as sender_avatar
+        FROM messages m
+        JOIN users u ON u.id = m.sender_id
+        WHERE ${visibleWhere} AND m.created_at > ?
+        ORDER BY m.created_at ASC
+        LIMIT ?
+      `)
+      .all(...visibleParams, focusTarget.created_at, afterLimit) as Array<Record<string, unknown>>;
+    descRows = [...keptBefore, ...afterRows].reverse();
+  } else if (before) {
+    descRows = db
+      .prepare(`
+        SELECT m.*, u.display_name as sender_name, u.avatar_url as sender_avatar
+        FROM messages m
+        JOIN users u ON u.id = m.sender_id
+        WHERE ${visibleWhere} AND m.created_at < ?
+        ORDER BY m.created_at DESC
+        LIMIT ?
+      `)
+      .all(...visibleParams, before, limit + 1) as Array<Record<string, unknown>>;
+    hasMore = descRows.length > limit;
+  } else {
+    descRows = db
+      .prepare(`
+        SELECT m.*, u.display_name as sender_name, u.avatar_url as sender_avatar
+        FROM messages m
+        JOIN users u ON u.id = m.sender_id
+        WHERE ${visibleWhere}
+        ORDER BY m.created_at DESC
+        LIMIT ?
+      `)
+      .all(...visibleParams, limit + 1) as Array<Record<string, unknown>>;
+    hasMore = descRows.length > limit;
+  }
 
-  // Mark messages from peers as read
+  const rows = focusTarget ? descRows : descRows.slice(0, limit).reverse();
+
   db.prepare('UPDATE conversation_members SET last_read_at = ? WHERE conversation_id = ? AND user_id = ?').run(now, convId, userId);
   for (const r of rows) {
     if (String(r.sender_id) !== userId) {
@@ -2945,6 +3114,19 @@ app.post('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, re
     res.status(403).json({ error: 'Announcements channel is read-only for standard members.' });
     return;
   }
+  if (conv.type === 'direct') {
+    const peer = db
+      .prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id != ? LIMIT 1')
+      .get(convId, userId) as { user_id: string } | undefined;
+    if (peer) {
+      const blockedByMe = db.prepare('SELECT 1 FROM contacts WHERE owner_id = ? AND contact_user_id = ? AND is_blocked = 1').get(userId, peer.user_id);
+      const blockedMe = db.prepare('SELECT 1 FROM contacts WHERE owner_id = ? AND contact_user_id = ? AND is_blocked = 1').get(peer.user_id, userId);
+      if (!canDirectMessage(Boolean(blockedByMe), Boolean(blockedMe))) {
+        res.status(403).json({ error: 'Message not sent. One of you has blocked the other. Unblock to continue.' });
+        return;
+      }
+    }
+  }
 
   const { body = '', msg_type = 'text', reply_to_id = null, forwarded_from_id = null, attachment_id = null, metadata = {}, scheduled_for = null, view_once = false } = req.body as Record<string, unknown>;
   if (!String(body).trim() && !attachment_id && msg_type === 'text') {
@@ -2974,6 +3156,10 @@ app.post('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, re
     view_once ? 1 : 0,
     now
   );
+
+  if (!scheduled_for) {
+    db.prepare('UPDATE conversation_members SET deleted_at = NULL WHERE conversation_id = ?').run(convId);
+  }
 
   // Create receipts for peers
   const peers = db.prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id != ?').all(convId, userId) as Array<{ user_id: string }>;
@@ -3015,14 +3201,35 @@ app.patch('/api/messages/:id', requireAuth, (req: AuthedRequest, res) => {
 });
 
 app.delete('/api/messages/:id', requireAuth, (req: AuthedRequest, res) => {
-  const msg = db.prepare('SELECT * FROM messages WHERE id = ? AND sender_id = ?').get(req.params.id, req.auth!.userId) as Record<string, unknown> | undefined;
+  const scope = parseDeleteScope(req.query.scope ?? (req.body as { scope?: string } | undefined)?.scope);
+  const msg = db.prepare('SELECT * FROM messages WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
   if (!msg) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+  if (scope === 'me') {
+    const member = db
+      .prepare('SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+      .get(String(msg.conversation_id), req.auth!.userId);
+    if (!member) {
+      res.status(404).json({ error: 'Message not found' });
+      return;
+    }
+    db.prepare('INSERT OR IGNORE INTO message_hides (user_id, message_id, created_at) VALUES (?, ?, ?)').run(
+      req.auth!.userId,
+      req.params.id,
+      new Date().toISOString()
+    );
+    res.json({ ok: true, scope: 'me' });
+    return;
+  }
+  if (String(msg.sender_id) !== req.auth!.userId) {
     res.status(404).json({ error: 'Message not found or unauthorized' });
     return;
   }
   db.prepare('UPDATE messages SET deleted_for_everyone = 1, body = ? WHERE id = ?').run('This message was deleted.', req.params.id);
   broadcastToConversation(String(msg.conversation_id), 'message:deleted', { messageId: req.params.id });
-  res.json({ ok: true });
+  res.json({ ok: true, scope: 'everyone' });
 });
 
 app.post('/api/messages/:id/react', requireAuth, (req: AuthedRequest, res) => {
@@ -3052,21 +3259,32 @@ app.post('/api/messages/:id/react', requireAuth, (req: AuthedRequest, res) => {
 });
 
 app.post('/api/messages/:id/star', requireAuth, (req: AuthedRequest, res) => {
-  const { is_pinned = false, folder = 'Saved' } = req.body as { is_pinned?: boolean; folder?: string };
-  const existing = db.prepare('SELECT * FROM message_stars WHERE user_id = ? AND message_id = ?').get(req.auth!.userId, req.params.id) as
-    | { is_pinned: number }
+  const { is_pinned, starred, folder = 'Saved' } = req.body as { is_pinned?: boolean; starred?: boolean; folder?: string };
+  const target = db
+    .prepare('SELECT m.id FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = ? WHERE m.id = ?')
+    .get(req.auth!.userId, req.params.id);
+  if (!target) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+  const existing = db.prepare('SELECT is_pinned, is_starred FROM message_stars WHERE user_id = ? AND message_id = ?').get(req.auth!.userId, req.params.id) as
+    | { is_pinned: number; is_starred?: number | null }
     | undefined;
-  if (existing && !is_pinned) {
+  const mutation = resolveStarMutation(existing, { is_pinned, starred });
+  if (mutation.action === 'delete') {
     db.prepare('DELETE FROM message_stars WHERE user_id = ? AND message_id = ?').run(req.auth!.userId, req.params.id);
     res.json({ starred: false, pinned: false });
     return;
   }
   db.prepare(`
-    INSERT INTO message_stars (user_id, message_id, is_pinned, folder, created_at)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(user_id, message_id) DO UPDATE SET is_pinned = excluded.is_pinned, folder = excluded.folder
-  `).run(req.auth!.userId, req.params.id, is_pinned ? 1 : 0, folder, new Date().toISOString());
-  res.json({ starred: true, pinned: Boolean(is_pinned) });
+    INSERT INTO message_stars (user_id, message_id, is_pinned, is_starred, folder, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id, message_id) DO UPDATE SET
+      is_pinned = excluded.is_pinned,
+      is_starred = excluded.is_starred,
+      folder = excluded.folder
+  `).run(req.auth!.userId, req.params.id, mutation.is_pinned, mutation.is_starred, String(folder).slice(0, 40) || 'Saved', new Date().toISOString());
+  res.json({ starred: Boolean(mutation.is_starred), pinned: Boolean(mutation.is_pinned) });
 });
 
 app.post('/api/messages/:id/poll-vote', requireAuth, (req: AuthedRequest, res) => {
@@ -3097,16 +3315,23 @@ app.post('/api/messages/:id/poll-vote', requireAuth, (req: AuthedRequest, res) =
 });
 
 app.get('/api/messages/starred', requireAuth, (req: AuthedRequest, res) => {
+  const now = new Date().toISOString();
   const rows = db
     .prepare(`
       SELECT m.*, u.display_name as sender_name, u.avatar_url as sender_avatar, ms.folder
       FROM message_stars ms
       JOIN messages m ON m.id = ms.message_id
       JOIN users u ON u.id = m.sender_id
+      JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = ms.user_id
       WHERE ms.user_id = ?
+        AND (COALESCE(ms.is_starred, 1) = 1 OR ms.is_pinned = 1)
+        AND (m.scheduled_for IS NULL OR m.scheduled_for <= ?)
+        AND (m.expires_at IS NULL OR m.expires_at > ?)
+        AND (cm.cleared_at IS NULL OR m.created_at > cm.cleared_at)
+        AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = ms.user_id)
       ORDER BY ms.created_at DESC
     `)
-    .all(req.auth!.userId) as Array<Record<string, unknown>>;
+    .all(req.auth!.userId, now, now) as Array<Record<string, unknown>>;
   res.json({ messages: hydrateMessages(rows, req.auth!.userId) });
 });
 
@@ -3149,8 +3374,11 @@ app.post('/api/messages/forward', requireAuth, (req: AuthedRequest, res) => {
           SELECT m.* FROM messages m
           JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = ?
           WHERE m.id = ? AND m.deleted_for_everyone = 0
+            AND (m.scheduled_for IS NULL OR m.scheduled_for <= ?)
+            AND (cm.cleared_at IS NULL OR m.created_at > cm.cleared_at)
+            AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = ?)
         `)
-        .get(userId, srcMsgId) as Record<string, unknown> | undefined;
+        .get(userId, srcMsgId, now, userId) as Record<string, unknown> | undefined;
       if (!src) continue;
 
       const newMsgId = newId('msg');
@@ -3169,6 +3397,7 @@ app.post('/api/messages/forward', requireAuth, (req: AuthedRequest, res) => {
         now
       );
 
+      db.prepare('UPDATE conversation_members SET deleted_at = NULL WHERE conversation_id = ?').run(targetConvId);
       const peers = db
         .prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id != ?')
         .all(targetConvId, userId) as Array<{ user_id: string }>;
@@ -3329,6 +3558,49 @@ app.post('/api/attachments/upload', requireAuth, async (req: AuthedRequest, res)
       download_url: `/api/attachments/${attId}?token=${encodeURIComponent(signDownloadToken(attId))}`,
     },
   });
+});
+
+app.get('/api/avatars/:id', async (req, res) => {
+  const attachmentId = String(req.params.id || '');
+  if (!/^[A-Za-z0-9_-]+$/.test(attachmentId)) {
+    res.status(404).json({ error: 'Avatar not found' });
+    return;
+  }
+  const usedAsAvatar = db.prepare('SELECT 1 FROM users WHERE avatar_url = ?').get(`/api/avatars/${attachmentId}`);
+  if (!usedAsAvatar) {
+    res.status(404).json({ error: 'Avatar not found' });
+    return;
+  }
+  const att = db.prepare('SELECT * FROM attachments WHERE id = ?').get(attachmentId) as
+    | { filename: string; mime_type: string; storage_path: string }
+    | undefined;
+  if (!att) {
+    res.status(404).json({ error: 'Avatar not found' });
+    return;
+  }
+  res.setHeader('Content-Type', att.mime_type);
+  res.setHeader('Content-Disposition', 'inline');
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  if (isRemoteStoragePath(att.storage_path)) {
+    try {
+      const data = await getAttachmentObject(objectStore, objectPathFromStoragePath(att.storage_path));
+      if (data) {
+        res.send(data);
+        return;
+      }
+    } catch (err) {
+      console.error('[avatars] durable storage download failed', (err as Error).message);
+    }
+  }
+  const localFilename = isRemoteStoragePath(att.storage_path)
+    ? `${attachmentId}_${path.basename(att.filename)}`
+    : att.storage_path;
+  const resolved = path.resolve(UPLOAD_DIR, localFilename);
+  if (!resolved.startsWith(UPLOAD_DIR + path.sep) || !fs.existsSync(resolved)) {
+    res.status(404).json({ error: 'Avatar not found' });
+    return;
+  }
+  fs.createReadStream(resolved).pipe(res);
 });
 
 app.get('/api/attachments/:id', async (req, res) => {
@@ -3742,35 +4014,48 @@ app.delete('/api/notifications/:id', requireAuth, (req: AuthedRequest, res) => {
 });
 
 app.get('/api/search', requireAuth, (req: AuthedRequest, res) => {
-  const q = `%${String(req.query.q ?? '').trim()}%`;
-  if (q === '%%') {
+  const rawQ = String(req.query.q ?? '').trim().slice(0, 100);
+  if (!rawQ) {
     res.json({ messages: [], contacts: [], communities: [], tasks: [] });
     return;
   }
+  const q = `%${rawQ}%`;
+  const userId = req.auth!.userId;
+  const now = new Date().toISOString();
   const messages = db
     .prepare(`
-      SELECT m.id, m.conversation_id, m.body, m.created_at, u.display_name as sender_name
+      SELECT m.id, m.conversation_id, m.body, m.msg_type, m.created_at, m.sender_id,
+        u.display_name as sender_name, u.avatar_url as sender_avatar,
+        CASE WHEN c.type = 'direct' THEN (
+          SELECT pu.display_name FROM conversation_members pcm JOIN users pu ON pu.id = pcm.user_id
+          WHERE pcm.conversation_id = c.id AND pcm.user_id != ? LIMIT 1
+        ) ELSE c.title END as conversation_title
       FROM messages m
       JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = ?
+      JOIN conversations c ON c.id = m.conversation_id
       JOIN users u ON u.id = m.sender_id
       WHERE m.body LIKE ? AND m.deleted_for_everyone = 0
-      ORDER BY m.created_at DESC LIMIT 20
+        AND cm.deleted_at IS NULL
+        AND (cm.cleared_at IS NULL OR m.created_at > cm.cleared_at)
+        AND (m.scheduled_for IS NULL OR m.scheduled_for <= ?)
+        AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = ?)
+      ORDER BY m.created_at DESC LIMIT 30
     `)
-    .all(req.auth!.userId, q);
+    .all(userId, userId, q, now, userId);
   const contacts = db
     .prepare(`
-      SELECT u.id, u.display_name, u.username, u.phone_e164
+      SELECT u.id, u.display_name, u.username, u.phone_e164, u.avatar_url
       FROM contacts c JOIN users u ON u.id = c.contact_user_id
       WHERE c.owner_id = ? AND (u.display_name LIKE ? OR u.username LIKE ? OR u.phone_e164 LIKE ?)
       LIMIT 15
     `)
-    .all(req.auth!.userId, q, q, q);
+    .all(userId, q, q, q);
   const communities = db
     .prepare(`SELECT id, name, description FROM communities WHERE name LIKE ? OR description LIKE ? LIMIT 10`)
     .all(q, q);
   const tasks = db
     .prepare(`SELECT id, title, completed, due_at FROM tasks WHERE user_id = ? AND (title LIKE ? OR description LIKE ?) LIMIT 15`)
-    .all(req.auth!.userId, q, q);
+    .all(userId, q, q);
   res.json({ messages, contacts, communities, tasks });
 });
 
@@ -4179,14 +4464,36 @@ app.post('/api/notifications/test-push', requireAuth, (req: AuthedRequest, res) 
 });
 
 app.post('/api/reports', requireAuth, (req: AuthedRequest, res) => {
-  const { target_type, target_id, reason } = req.body as { target_type?: string; target_id?: string; reason?: string };
-  if (!target_type || !target_id || !reason) {
-    res.status(400).json({ error: 'Target and reason required' });
+  const parsed = validateReportInput(req.body);
+  if (!parsed.ok) {
+    res.status(400).json({ error: parsed.error });
+    return;
+  }
+  const { targetType, targetId, reason } = parsed.value;
+  const userId = req.auth!.userId;
+  let targetExists = false;
+  if (targetType === 'user') {
+    targetExists = Boolean(db.prepare('SELECT 1 FROM users WHERE id = ?').get(targetId));
+  } else if (targetType === 'message') {
+    targetExists = Boolean(
+      db
+        .prepare('SELECT 1 FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = ? WHERE m.id = ?')
+        .get(userId, targetId)
+    );
+  } else if (targetType === 'conversation' || targetType === 'group') {
+    targetExists = Boolean(
+      db.prepare('SELECT 1 FROM conversations c JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = ? WHERE c.id = ?').get(userId, targetId)
+    );
+  } else if (targetType === 'community') {
+    targetExists = Boolean(db.prepare('SELECT 1 FROM communities WHERE id = ?').get(targetId));
+  }
+  if (!targetExists) {
+    res.status(404).json({ error: 'Report target not found.' });
     return;
   }
   const id = newId('rep');
   db.prepare(`INSERT INTO abuse_reports (id, reporter_id, target_type, target_id, reason, status, created_at) VALUES (?, ?, ?, ?, ?, 'open', ?)`)
-    .run(id, req.auth!.userId, target_type, target_id, reason, new Date().toISOString());
+    .run(id, userId, targetType, targetId, reason, new Date().toISOString());
   res.status(201).json({ id });
 });
 

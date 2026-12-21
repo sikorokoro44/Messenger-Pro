@@ -62,7 +62,8 @@ CREATE TABLE IF NOT EXISTS public.mp_users (
   onboarding_completed INTEGER NOT NULL DEFAULT 0,
   supabase_user_id TEXT,
   created_at TEXT NOT NULL,
-  last_login_at TEXT NOT NULL
+  last_login_at TEXT NOT NULL,
+  last_seen_at TEXT
 );
 
 ALTER TABLE public.mp_users ADD COLUMN IF NOT EXISTS supabase_user_id TEXT;
@@ -232,6 +233,8 @@ CREATE TABLE IF NOT EXISTS public.mp_conversation_members (
   folder TEXT NOT NULL DEFAULT 'All',
   last_read_at TEXT NOT NULL,
   joined_at TEXT NOT NULL,
+  cleared_at TEXT,
+  deleted_at TEXT,
   PRIMARY KEY (conversation_id, user_id)
 );
 
@@ -293,7 +296,15 @@ CREATE TABLE IF NOT EXISTS public.mp_message_stars (
   user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
   message_id TEXT NOT NULL REFERENCES public.mp_messages(id) ON DELETE CASCADE,
   is_pinned INTEGER NOT NULL DEFAULT 0,
+  is_starred INTEGER DEFAULT 1,
   folder TEXT NOT NULL DEFAULT 'Saved',
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, message_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_message_hides (
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  message_id TEXT NOT NULL REFERENCES public.mp_messages(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL,
   PRIMARY KEY (user_id, message_id)
 );
@@ -473,6 +484,7 @@ CREATE TABLE IF NOT EXISTS public.mp_platform_announcements (
 -- ---------------------------------------------------------------------------
 
 CREATE INDEX IF NOT EXISTS mp_idx_messages_conv_created ON public.mp_messages(conversation_id, created_at);
+CREATE INDEX IF NOT EXISTS mp_idx_message_hides_user ON public.mp_message_hides(user_id);
 CREATE INDEX IF NOT EXISTS mp_idx_otp_phone ON public.mp_otp_challenges(phone_e164, created_at);
 CREATE INDEX IF NOT EXISTS mp_idx_otp_phone_purpose_status ON public.mp_otp_challenges(phone_e164, purpose, status, created_at);
 CREATE INDEX IF NOT EXISTS mp_idx_auth_challenges_expiry ON public.mp_auth_challenges(purpose, expires_at);

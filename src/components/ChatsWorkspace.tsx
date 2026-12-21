@@ -12,6 +12,7 @@ import {
   Edit3,
   EyeOff,
   FileText,
+  Flag,
   Forward,
   History,
   Image as ImageIcon,
@@ -31,7 +32,9 @@ import {
   Square,
   Star,
   Trash2,
+  UserCheck,
   UserPlus,
+  UserX,
   Users,
   Video,
   VolumeX,
@@ -39,6 +42,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { computeSafetyNumber, decryptE2eeMessage, encryptE2eeMessage, isSuspiciousUrl, parseMessageFormatting } from '../lib/crypto';
+import { copyToClipboard } from '../lib/profilePhoto';
 import { ImageEditorModal } from './ImageEditorModal';
 import type { ContactRecord, ConversationSummary, MessageRecord, UserProfile } from '../lib/types';
 
@@ -56,6 +60,8 @@ interface ChatsWorkspaceProps {
   chatWallpaper?: string;
   onOpenDirectChat?: (peerId: string) => Promise<void>;
   onOpenContacts?: () => void;
+  focusMessageId?: string | null;
+  focusNonce?: number;
 }
 
 const QUICK_EMOJIS = ['👍', '❤️', '🔥', '🎉', '👀', '✅'];
@@ -99,6 +105,22 @@ function formatPhoneShort(raw?: string | null): string {
   return s;
 }
 
+function lastSeenLabel(iso?: string | null): string {
+  if (!iso) return 'Offline';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Offline';
+  const now = new Date();
+  const diffMs = Math.max(0, now.getTime() - d.getTime());
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  if (sameDay(d, now)) return `today ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(d, yesterday)) return 'yesterday';
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+
 function listTime(iso?: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
@@ -127,6 +149,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   chatWallpaper = 'default',
   onOpenDirectChat,
   onOpenContacts,
+  focusMessageId = null,
+  focusNonce = 0,
 }) => {
   const [filter, setFilter] = useState<'all' | 'unread' | 'groups' | 'today' | 'muted' | 'archived'>('all');
   const [showNewChat, setShowNewChat] = useState(false);
@@ -138,6 +162,17 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [msgSearch, setMsgSearch] = useState('');
   const [showMsgSearch, setShowMsgSearch] = useState(false);
+  const [msgSearchResults, setMsgSearchResults] = useState<MessageRecord[]>([]);
+  const [msgSearchLoading, setMsgSearchLoading] = useState(false);
+  const [msgSearchError, setMsgSearchError] = useState<string | null>(null);
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ message: MessageRecord; scope: 'me' | 'everyone' } | null>(null);
+  const [reportTarget, setReportTarget] = useState<{ targetType: 'user' | 'message' | 'conversation' | 'group'; targetId: string; label: string } | null>(null);
+  const [reportReason, setReportReason] = useState('');
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportBusy, setReportBusy] = useState(false);
+  const [threadConfirm, setThreadConfirm] = useState<'clear' | 'delete' | null>(null);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [replyTo, setReplyTo] = useState<MessageRecord | null>(null);
@@ -201,6 +236,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const lastFocusNonceRef = useRef(0);
+  const noticeTimerRef = useRef<number | null>(null);
 
   const activeConv = useMemo(
     () => conversations.find((c) => c.id === activeConversationId) ?? null,
@@ -213,10 +250,17 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     setDrafts((prev) => ({ ...prev, [activeConversationId]: val }));
   };
 
-  const fetchMessages = async (convId: string) => {
+  const showActionNotice = (text: string) => {
+    setActionNotice(text);
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setActionNotice(null), 2600);
+  };
+
+  const fetchMessages = async (convId: string, focusId?: string | null) => {
     setLoadingMsgs(true);
     try {
-      const res = await apiFetch<{ messages: MessageRecord[]; hasMore?: boolean }>(`/api/conversations/${convId}/messages?limit=40`);
+      const focusQuery = focusId ? `&focus=${encodeURIComponent(focusId)}` : '';
+      const res = await apiFetch<{ messages: MessageRecord[]; hasMore?: boolean }>(`/api/conversations/${convId}/messages?limit=40${focusQuery}`);
       setMessages(res.messages);
       setHasMoreMsgs(Boolean(res.hasMore));
     } catch (err) {
@@ -224,6 +268,15 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     } finally {
       setLoadingMsgs(false);
     }
+  };
+
+  const jumpToMessage = async (messageId: string) => {
+    if (!activeConversationId) return;
+    setShowMsgSearch(false);
+    setMsgSearch('');
+    setMsgSearchResults([]);
+    setHighlightedMessageId(messageId);
+    await fetchMessages(activeConversationId, messageId);
   };
 
   const loadOlderMessages = async () => {
@@ -247,12 +300,75 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     if (!activeConversationId) {
       setMessages([]);
       setHasMoreMsgs(false);
+      setHighlightedMessageId(null);
       return;
     }
     setAiSmartReplies([]);
     setAiThreadSummary(null);
-    fetchMessages(activeConversationId);
-  }, [activeConversationId, wsLastEventTs]);
+    if (focusMessageId && focusNonce && focusNonce !== lastFocusNonceRef.current) {
+      lastFocusNonceRef.current = focusNonce;
+      setHighlightedMessageId(focusMessageId);
+      void fetchMessages(activeConversationId, focusMessageId);
+    } else {
+      setHighlightedMessageId(null);
+      void fetchMessages(activeConversationId);
+    }
+  }, [activeConversationId, focusMessageId, focusNonce]);
+
+  useEffect(() => {
+    if (!activeConversationId || wsLastEventTs === 0 || highlightedMessageId) return;
+    void fetchMessages(activeConversationId);
+  }, [wsLastEventTs]);
+
+  useEffect(() => {
+    if (!highlightedMessageId) return;
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`msg-${highlightedMessageId}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [highlightedMessageId, messages.length]);
+
+  useEffect(() => {
+    if (!showMsgSearch || !activeConversationId) {
+      setMsgSearchResults([]);
+      setMsgSearchError(null);
+      setMsgSearchLoading(false);
+      return;
+    }
+    const q = msgSearch.trim();
+    if (!q) {
+      setMsgSearchResults([]);
+      setMsgSearchError(null);
+      setMsgSearchLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setMsgSearchLoading(true);
+    setMsgSearchError(null);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await apiFetch<{ messages: MessageRecord[] }>(
+          `/api/conversations/${activeConversationId}/messages/search?q=${encodeURIComponent(q)}`
+        );
+        if (!cancelled) setMsgSearchResults(res.messages);
+      } catch (err) {
+        if (!cancelled) setMsgSearchError((err as Error).message);
+      } finally {
+        if (!cancelled) setMsgSearchLoading(false);
+      }
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [msgSearch, showMsgSearch, activeConversationId]);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!activeConv?.peer_public_key) return;
@@ -370,11 +486,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     });
   }, [conversations, filter, searchTerm]);
 
-  const displayedMessages = useMemo(() => {
-    if (!msgSearch.trim()) return messages;
-    const q = msgSearch.toLowerCase();
-    return messages.filter((m) => m.body.toLowerCase().includes(q) || m.sender_name.toLowerCase().includes(q));
-  }, [messages, msgSearch]);
+  const displayedMessages = messages;
 
   const startDirectChat = async (peerId: string) => {
     if (!onOpenDirectChat || startingChat) return;
@@ -589,6 +701,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
   const openThreadOptions = async () => {
     setShowSafetyModal(true);
+    setThreadConfirm(null);
     setSelectedNewMembers([]);
     if (activeConv?.type === 'group') {
       try {
@@ -617,6 +730,92 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       setErrorBanner((err as Error).message);
     } finally {
       setAddingMembers(false);
+    }
+  };
+
+  const confirmDeleteMessage = async () => {
+    if (!deleteTarget) return;
+    const { message, scope } = deleteTarget;
+    try {
+      await apiFetch(`/api/messages/${message.id}${scope === 'me' ? '?scope=me' : ''}`, { method: 'DELETE' });
+      setDeleteTarget(null);
+      if (activeConversationId) await fetchMessages(activeConversationId, highlightedMessageId);
+      await onRefreshConversations();
+      showActionNotice(scope === 'me' ? 'Message deleted for you.' : 'Message deleted for everyone.');
+    } catch (err) {
+      setErrorBanner((err as Error).message);
+      setDeleteTarget(null);
+    }
+  };
+
+  const submitReport = async () => {
+    if (!reportTarget) return;
+    if (reportReason.trim().length < 3) {
+      setReportError('Tell us what happened (at least 3 characters).');
+      return;
+    }
+    setReportBusy(true);
+    setReportError(null);
+    try {
+      await apiFetch('/api/reports', {
+        method: 'POST',
+        body: JSON.stringify({
+          target_type: reportTarget.targetType,
+          target_id: reportTarget.targetId,
+          reason: reportReason.trim(),
+        }),
+      });
+      setReportTarget(null);
+      setReportReason('');
+      showActionNotice('Report sent to moderators.');
+    } catch (err) {
+      setReportError((err as Error).message);
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
+  const toggleBlockPeer = async () => {
+    if (!activeConv?.peer_user_id) return;
+    try {
+      const res = await apiFetch<{ blocked: boolean }>(`/api/users/${activeConv.peer_user_id}/block`, {
+        method: 'POST',
+        body: JSON.stringify({ blocked: !activeConv.peer_blocked }),
+      });
+      await onRefreshConversations();
+      setShowSafetyModal(false);
+      setThreadConfirm(null);
+      showActionNotice(res.blocked ? 'User blocked. Messages are paused.' : 'User unblocked.');
+    } catch (err) {
+      setErrorBanner((err as Error).message);
+    }
+  };
+
+  const clearConversationMessages = async () => {
+    if (!activeConv) return;
+    try {
+      await apiFetch(`/api/conversations/${activeConv.id}/clear`, { method: 'POST' });
+      setShowSafetyModal(false);
+      setThreadConfirm(null);
+      await onRefreshConversations();
+      await fetchMessages(activeConv.id);
+      showActionNotice('All messages cleared from your view.');
+    } catch (err) {
+      setErrorBanner((err as Error).message);
+    }
+  };
+
+  const deleteConversation = async () => {
+    if (!activeConv) return;
+    try {
+      await apiFetch(`/api/conversations/${activeConv.id}`, { method: 'DELETE' });
+      setShowSafetyModal(false);
+      setThreadConfirm(null);
+      onSelectConversation(null);
+      await onRefreshConversations();
+      showActionNotice('Chat deleted from your list.');
+    } catch (err) {
+      setErrorBanner((err as Error).message);
     }
   };
 
@@ -880,8 +1079,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         ) : (
           <>
             {/* Conversation Header */}
-            <header className="px-2 sm:px-4 py-2 border-b border-line surface flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+            <header className="thread-header px-2 sm:px-4 py-2 border-b border-line surface flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1 sm:gap-3 min-w-0">
                 <button
                   type="button"
                   onClick={() => onSelectConversation(null)}
@@ -908,15 +1107,22 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     {activeConv.disappearing_ttl > 0 && (
                       <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 shrink-0 bg-amber-500/10 px-1.5 py-0.5 rounded-full">24h</span>
                     )}
+                    {activeConv.peer_blocked && (
+                      <span className="text-[10px] font-semibold text-red-600 dark:text-red-400 shrink-0 bg-red-500/10 px-1.5 py-0.5 rounded-full">Blocked</span>
+                    )}
                   </div>
-                  <p className="text-[12px] text-ink-3 truncate leading-tight mt-0.5">
+                  <p className="text-[11px] text-ink-3 truncate leading-tight mt-0.5">
                     {typingMap[activeConv.id] ? (
                       <span className="accent-text font-medium inline-flex items-center gap-1.5">
                         <span className="typing-dots"><span /><span /><span /></span>
                         typing…
                       </span>
                     ) : activeConv.type === 'direct' ? (
-                      peerOnline ? 'Online' : 'Offline'
+                      peerOnline
+                        ? 'Online'
+                        : activeConv.peer_last_seen_at
+                          ? `Last seen ${lastSeenLabel(activeConv.peer_last_seen_at)}`
+                          : 'Offline'
                     ) : (
                       `${activeConv.member_count || 1} members`
                     )}
@@ -949,7 +1155,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   type="button"
                   onClick={() => setShowMsgSearch((s) => !s)}
                   aria-label="Search in conversation"
-                  className="hidden sm:inline-flex icon-btn"
+                  className="icon-btn"
                 >
                   <Search className="w-[18px] h-[18px]" />
                 </button>
@@ -965,19 +1171,48 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             </header>
 
             {showMsgSearch && (
-              <div className="px-3 py-2 border-b border-line surface-2 flex items-center gap-2 shrink-0">
-                <Search className="w-4 h-4 text-ink-3" />
-                <input
-                  type="search"
-                  value={msgSearch}
-                  onChange={(e) => setMsgSearch(e.target.value)}
-                  placeholder="Search in this chat…"
-                  aria-label="Search messages in this conversation"
-                  className="flex-1 bg-transparent text-sm focus:outline-none min-h-[36px]"
-                />
-                <button type="button" onClick={() => { setMsgSearch(''); setShowMsgSearch(false); }} aria-label="Close message search" className="icon-btn min-h-[34px] min-w-[34px]">
-                  <X className="w-4 h-4" />
-                </button>
+              <div className="border-b border-line shrink-0">
+                <div className="px-3 py-2 surface-2 flex items-center gap-2">
+                  <Search className="w-4 h-4 text-ink-3" />
+                  <input
+                    type="search"
+                    autoFocus
+                    value={msgSearch}
+                    onChange={(e) => setMsgSearch(e.target.value)}
+                    placeholder="Search in this chat…"
+                    aria-label="Search messages in this conversation"
+                    className="flex-1 bg-transparent text-sm focus:outline-none min-h-[36px]"
+                  />
+                  <button type="button" onClick={() => { setMsgSearch(''); setShowMsgSearch(false); }} aria-label="Close message search" className="icon-btn min-h-[34px] min-w-[34px]">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                {msgSearch.trim() && (
+                  <div className="surface max-h-52 overflow-y-auto thin-scroll px-2 py-2 space-y-1">
+                    {msgSearchLoading ? (
+                      <p className="text-xs text-ink-3 px-2 py-2">Searching messages…</p>
+                    ) : msgSearchError ? (
+                      <p className="text-xs text-red-600 px-2 py-2">{msgSearchError}</p>
+                    ) : msgSearchResults.length === 0 ? (
+                      <p className="text-xs text-ink-3 px-2 py-2">No messages found in this chat.</p>
+                    ) : (
+                      msgSearchResults.map((r) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => void jumpToMessage(r.id)}
+                          className="w-full text-left p-2 rounded-xl hover:bg-[var(--surface-2)] active:bg-[var(--surface-2)]"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-ink-3">
+                            <span className="font-semibold text-ink-2 truncate">{r.sender_name}</span>
+                            <span className="shrink-0 tabular-nums">{listTime(r.created_at)}</span>
+                          </div>
+                          <div className="text-xs text-ink-2 truncate">{r.body}</div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -987,6 +1222,11 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <button type="button" onClick={() => setErrorBanner(null)} aria-label="Dismiss alert" className="p-1.5 shrink-0">
                   <X className="w-3.5 h-3.5" />
                 </button>
+              </div>
+            )}
+            {actionNotice && (
+              <div role="status" className="px-3 py-2 border-b border-line text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 shrink-0">
+                {actionNotice}
               </div>
             )}
 
@@ -1031,7 +1271,12 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   return (
                     <React.Fragment key={m.id}>
                       {showDay && <div className="day-sep select-none">{dayLabel(m.created_at)}</div>}
-                    <div className={`bubble-row flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+                    <div
+                      id={`msg-${m.id}`}
+                      className={`bubble-row flex flex-col rounded-2xl ${isMine ? 'items-end' : 'items-start'} ${
+                        highlightedMessageId === m.id ? 'ring-2 ring-[var(--accent-color)] ring-offset-2 ring-offset-transparent bg-[color-mix(in_srgb,var(--accent-color)_8%,transparent)] px-1 py-1' : ''
+                      }`}
+                    >
                       <div className={`max-w-[86%] sm:max-w-[72%] min-w-0`}>
                         <div className={`flex items-center gap-1.5 mb-0.5 px-1 text-[11px] text-ink-3 ${isMine ? 'justify-end' : 'justify-start'}`}>
                           {!isMine && <span className="font-semibold text-ink-2 truncate max-w-[140px]">{m.sender_name}</span>}
@@ -1230,29 +1475,43 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               </button>
                               <button
                                 type="button"
-                                aria-label="Star message"
+                                aria-label={m.is_starred ? 'Unstar message' : 'Star message'}
                                 onClick={async () => {
-                                  await apiFetch(`/api/messages/${m.id}/star`, {
-                                    method: 'POST',
-                                    body: JSON.stringify({ is_pinned: m.is_pinned }),
-                                  });
-                                  fetchMessages(activeConv.id);
+                                  try {
+                                    await apiFetch(`/api/messages/${m.id}/star`, {
+                                      method: 'POST',
+                                      body: JSON.stringify({ starred: !m.is_starred }),
+                                    });
+                                    await fetchMessages(activeConv.id, highlightedMessageId);
+                                    showActionNotice(m.is_starred ? 'Star removed.' : 'Message starred.');
+                                  } catch (err) {
+                                    setErrorBanner((err as Error).message);
+                                  }
                                 }}
-                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
+                                className={`w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] ${
+                                  m.is_starred ? 'text-amber-500' : 'text-ink-3'
+                                }`}
                               >
-                                <Star className="w-3.5 h-3.5" />
+                                <Star className={`w-3.5 h-3.5 ${m.is_starred ? 'fill-current' : ''}`} />
                               </button>
                               <button
                                 type="button"
-                                aria-label="Pin message"
+                                aria-label={m.is_pinned ? 'Unpin message' : 'Pin message'}
                                 onClick={async () => {
-                                  await apiFetch(`/api/messages/${m.id}/star`, {
-                                    method: 'POST',
-                                    body: JSON.stringify({ is_pinned: !m.is_pinned }),
-                                  });
-                                  fetchMessages(activeConv.id);
+                                  try {
+                                    await apiFetch(`/api/messages/${m.id}/star`, {
+                                      method: 'POST',
+                                      body: JSON.stringify({ is_pinned: !m.is_pinned }),
+                                    });
+                                    await fetchMessages(activeConv.id, highlightedMessageId);
+                                    showActionNotice(m.is_pinned ? 'Message unpinned.' : 'Message pinned.');
+                                  } catch (err) {
+                                    setErrorBanner((err as Error).message);
+                                  }
                                 }}
-                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
+                                className={`w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] ${
+                                  m.is_pinned ? 'accent-text' : 'text-ink-3'
+                                }`}
                               >
                                 <Pin className="w-3.5 h-3.5" />
                               </button>
@@ -1270,11 +1529,38 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               <button
                                 type="button"
                                 aria-label="Copy message text"
-                                onClick={() => navigator.clipboard?.writeText(displayBody)}
+                                onClick={async () => {
+                                  const ok = await copyToClipboard(displayBody);
+                                  showActionNotice(ok ? 'Message copied.' : 'Could not copy this message.');
+                                }}
                                 className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
                                 <Copy className="w-3.5 h-3.5" />
                               </button>
+                              <button
+                                type="button"
+                                aria-label="Delete message for me"
+                                title="Delete for me"
+                                onClick={() => setDeleteTarget({ message: m, scope: 'me' })}
+                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                              {!isMine && (
+                                <button
+                                  type="button"
+                                  aria-label="Report message"
+                                  title="Report message"
+                                  onClick={() => {
+                                    setReportReason('');
+                                    setReportError(null);
+                                    setReportTarget({ targetType: 'message', targetId: m.id, label: `message from ${m.sender_name}` });
+                                  }}
+                                  className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
+                                >
+                                  <Flag className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                               {isMine && (
                                 <>
                                   <button
@@ -1291,13 +1577,11 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                   <button
                                     type="button"
                                     aria-label="Delete message for everyone"
-                                    onClick={async () => {
-                                      await apiFetch(`/api/messages/${m.id}`, { method: 'DELETE' });
-                                      fetchMessages(activeConv.id);
-                                    }}
+                                    title="Delete for everyone"
+                                    onClick={() => setDeleteTarget({ message: m, scope: 'everyone' })}
                                     className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-red-50 dark:hover:bg-red-950/40 text-red-500"
                                   >
-                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <Trash2 className="w-3.5 h-3.5 text-red-500" />
                                   </button>
                                 </>
                               )}
@@ -1768,7 +2052,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
           <div className="sheet space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">Thread Security & Options</h2>
-              <button type="button" onClick={() => setShowSafetyModal(false)} aria-label="Close thread options">
+              <button type="button" onClick={() => { setShowSafetyModal(false); setThreadConfirm(null); }} aria-label="Close thread options">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -1898,6 +2182,68 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <span>{activeConv.disappearing_ttl > 0 ? 'Disable Disappearing Messages' : 'Enable 24h Disappearing Messages'}</span>
                 <Clock className="w-4 h-4" />
               </button>
+              {activeConv.type === 'direct' && activeConv.peer_user_id && (
+                <button
+                  type="button"
+                  onClick={() => void toggleBlockPeer()}
+                  className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
+                >
+                  <span>{activeConv.peer_blocked ? 'Unblock User' : 'Block User'}</span>
+                  {activeConv.peer_blocked ? <UserCheck className="w-4 h-4" /> : <UserX className="w-4 h-4" />}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const isDirect = activeConv.type === 'direct' && activeConv.peer_user_id;
+                  setReportReason('');
+                  setReportError(null);
+                  setReportTarget({
+                    targetType: isDirect ? 'user' : 'group',
+                    targetId: isDirect ? activeConv.peer_user_id! : activeConv.id,
+                    label: activeConv.title,
+                  });
+                  setShowSafetyModal(false);
+                }}
+                className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
+              >
+                <span>Report {activeConv.type === 'direct' ? 'User' : 'Group'}</span>
+                <Flag className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setThreadConfirm(threadConfirm === 'clear' ? null : 'clear')}
+                className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
+              >
+                <span>Clear Messages</span>
+                <Trash2 className="w-4 h-4" />
+              </button>
+              {threadConfirm === 'clear' && (
+                <div className="p-3 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 space-y-2 text-xs">
+                  <p className="text-amber-900 dark:text-amber-100">Clear all messages in this chat from your view? Other people keep their copy.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => setThreadConfirm(null)} className="btn btn-secondary min-h-[40px] text-xs">Cancel</button>
+                    <button type="button" onClick={() => void clearConversationMessages()} className="btn btn-primary min-h-[40px] text-xs">Clear messages</button>
+                  </div>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setThreadConfirm(threadConfirm === 'delete' ? null : 'delete')}
+                className="w-full min-h-[46px] px-4 rounded-2xl border border-red-200 dark:border-red-900 text-red-600 dark:text-red-300 text-sm font-medium flex items-center justify-between hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+              >
+                <span>Delete Chat</span>
+                <Trash2 className="w-4 h-4" />
+              </button>
+              {threadConfirm === 'delete' && (
+                <div className="p-3 rounded-2xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 space-y-2 text-xs">
+                  <p className="text-red-800 dark:text-red-200">Delete this chat from your list? Your copy of the messages is removed. This cannot be undone.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => setThreadConfirm(null)} className="btn btn-secondary min-h-[40px] text-xs">Cancel</button>
+                    <button type="button" onClick={() => void deleteConversation()} className="btn btn-danger min-h-[40px] text-xs">Delete chat</button>
+                  </div>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -2030,6 +2376,60 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             >
               Forward to {forwardTargets.length} Conversation{forwardTargets.length === 1 ? '' : 's'}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Message Confirmation Modal */}
+      {deleteTarget && (
+        <div role="dialog" aria-modal="true" aria-label="Confirm delete" className="sheet-overlay" onClick={() => setDeleteTarget(null)}>
+          <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h2 className="font-display text-lg font-bold">
+              {deleteTarget.scope === 'me' ? 'Delete message for you?' : 'Delete message for everyone?'}
+            </h2>
+            <p className="text-sm text-ink-2">
+              {deleteTarget.scope === 'me'
+                ? 'This message is hidden only for you. Other people still see it.'
+                : 'This message is replaced with a deleted notice for everyone in this chat.'}
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={() => setDeleteTarget(null)} className="btn btn-secondary min-h-[42px] text-xs">Cancel</button>
+              <button type="button" onClick={() => void confirmDeleteMessage()} className="btn btn-danger min-h-[42px] text-xs">
+                {deleteTarget.scope === 'me' ? 'Delete for me' : 'Delete for everyone'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Report Modal */}
+      {reportTarget && (
+        <div role="dialog" aria-modal="true" aria-label="Report" className="sheet-overlay" onClick={() => setReportTarget(null)}>
+          <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-bold truncate">Report {reportTarget.label}</h2>
+              <button type="button" onClick={() => setReportTarget(null)} aria-label="Close report dialog" className="icon-btn shrink-0">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-ink-3">Your report is stored privately for the moderation team.</p>
+            <label htmlFor="report-reason" className="field-label">What happened?</label>
+            <textarea
+              id="report-reason"
+              rows={4}
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              placeholder="Describe the problem (at least 3 characters)…"
+              maxLength={500}
+              className="input text-sm"
+            />
+            {reportError && <div role="alert" className="text-xs text-red-600 dark:text-red-300">{reportError}</div>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={() => setReportTarget(null)} className="btn btn-secondary min-h-[42px] text-xs">Cancel</button>
+              <button type="button" disabled={reportBusy} onClick={() => void submitReport()} className="btn btn-primary min-h-[42px] text-xs">
+                {reportBusy ? 'Sending…' : 'Send report'}
+              </button>
+            </div>
           </div>
         </div>
       )}

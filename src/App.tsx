@@ -61,6 +61,8 @@ export default function App() {
   const [contacts, setContacts] = useState<ContactRecord[]>([]);
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [focusMessageId, setFocusMessageId] = useState<string | null>(null);
+  const [focusNonce, setFocusNonce] = useState(0);
   const [typingMap, setTypingMap] = useState<Record<string, string>>({});
   const [wsConnected, setWsConnected] = useState(false);
   const [wsLastEventTs, setWsLastEventTs] = useState(0);
@@ -69,8 +71,8 @@ export default function App() {
   const [showSearch, setShowSearch] = useState(false);
   const [globalQuery, setGlobalQuery] = useState('');
   const [globalResults, setGlobalResults] = useState<{
-    messages: Array<{ id: string; conversation_id: string; body: string; sender_name: string }>;
-    contacts: Array<{ id: string; display_name: string; phone_e164: string }>;
+    messages: Array<{ id: string; conversation_id: string; body: string; sender_name: string; conversation_title?: string | null; created_at?: string }>;
+    contacts: Array<{ id: string; display_name: string; phone_e164: string; avatar_url?: string | null }>;
     communities: Array<{ id: string; name: string; description: string }>;
     tasks: Array<{ id: string; title: string; completed: number }>;
   } | null>(null);
@@ -110,7 +112,9 @@ export default function App() {
       setContacts(cntRes.contacts);
       setNotifications(ntfRes.notifications);
       setAnnouncements(annRes.announcements || []);
-      setActiveConversationId((prev) => prev || convRes.conversations[0]?.id || null);
+      setActiveConversationId((prev) =>
+        prev && convRes.conversations.some((c) => c.id === prev) ? prev : convRes.conversations[0]?.id || null
+      );
     } catch {
       // Handled by apiFetch
     }
@@ -454,6 +458,12 @@ export default function App() {
     { id: 'admin', label: 'Registry', icon: ShieldAlert },
   ];
 
+  const openConversation = (id: string | null) => {
+    setActiveConversationId(id);
+    setFocusMessageId(null);
+    setFocusNonce(0);
+  };
+
   const mobileThreadOpen = activeNav === 'chats' && Boolean(activeConversationId);
 
   const openDirectChat = async (peerId: string) => {
@@ -661,7 +671,9 @@ export default function App() {
               conversations={conversations}
               contacts={contacts}
               activeConversationId={activeConversationId}
-              onSelectConversation={setActiveConversationId}
+              onSelectConversation={openConversation}
+              focusMessageId={focusMessageId}
+              focusNonce={focusNonce}
               onRefreshConversations={refreshData}
               onStartCall={handleStartCall}
               typingMap={typingMap}
@@ -710,7 +722,7 @@ export default function App() {
             <CommunitiesView
               onOpenChannel={async (channelId) => {
                 await refreshData();
-                setActiveConversationId(channelId);
+                openConversation(channelId);
                 setActiveNav('chats');
               }}
             />
@@ -722,7 +734,10 @@ export default function App() {
             <SettingsView
               currentUser={currentUser}
               settings={settings}
-              onUserUpdated={setCurrentUser}
+              onUserUpdated={(user) => {
+                setCurrentUser(user);
+                void refreshData();
+              }}
               onSettingsUpdated={setSettings}
               onLogout={handleLogout}
               onLogoutAll={handleLogoutAll}
@@ -949,12 +964,17 @@ export default function App() {
                           type="button"
                           onClick={() => {
                             setActiveConversationId(m.conversation_id);
+                            setFocusMessageId(m.id);
+                            setFocusNonce((n) => n + 1);
                             setActiveNav('chats');
                             setShowSearch(false);
                           }}
                           className="w-full text-left p-2.5 rounded-xl hover:bg-[var(--surface-2)]"
                         >
-                          <div className="font-semibold">{m.sender_name}</div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold truncate">{m.sender_name}</span>
+                            <span className="text-[11px] text-ink-3 shrink-0">{m.conversation_title || 'Chat'}</span>
+                          </div>
                           <div className="text-ink-2 text-xs truncate">{m.body}</div>
                         </button>
                       ))}
@@ -973,7 +993,13 @@ export default function App() {
                           }}
                           className="w-full text-left p-2.5 rounded-xl hover:bg-[var(--surface-2)] flex items-center gap-3"
                         >
-                          <span className="avatar avatar-sm">{(c.display_name || 'U').slice(0, 2).toUpperCase()}</span>
+                          <span className="avatar avatar-sm overflow-hidden">
+                            {c.avatar_url ? (
+                              <img src={c.avatar_url} alt={c.display_name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                            ) : (
+                              (c.display_name || 'U').slice(0, 2).toUpperCase()
+                            )}
+                          </span>
                           <span className="min-w-0">
                             <span className="font-semibold block truncate">{c.display_name}</span>
                             <span className="text-xs text-ink-3 font-mono">{c.phone_e164}</span>

@@ -84,6 +84,13 @@ import {
   TABLE_PREFIX,
 } from '../../server/supabasePersistence';
 import {
+  canDirectMessage,
+  isHiddenByClear,
+  parseDeleteScope,
+  resolveStarMutation,
+  validateReportInput,
+} from '../../server/chatEssentials';
+import {
   ATTACHMENT_BUCKET,
   isRemoteStoragePath,
   objectPathFromStoragePath,
@@ -1496,7 +1503,7 @@ test('Every SQLite application table has a namespaced Supabase mirror definition
   const created = Array.from(schema.matchAll(/CREATE TABLE IF NOT EXISTS\s+([a-z_]+)/g)).map(
     (match) => match[1]
   );
-  assert.ok(created.length >= 35, `expected at least 35 SQLite tables, found ${created.length}`);
+  assert.ok(created.length >= 36, `expected at least 36 SQLite tables, found ${created.length}`);
   assert.deepEqual(
     new Set(APP_TABLES.map((table) => table.name)),
     new Set(created),
@@ -1549,10 +1556,11 @@ test('Combined Supabase apply script is ordered, repeatable, and generated from 
   assert.ok(bundle.indexOf('BEGIN;') < bundle.indexOf('CREATE TABLE'), 'BEGIN must precede DDL');
   assert.ok(bundle.lastIndexOf('COMMIT;') > bundle.lastIndexOf('ENABLE ROW LEVEL SECURITY'));
 
-  const tablePhase = bundle.indexOf('PHASE 1/3');
-  const otpPhase = bundle.indexOf('PHASE 2/3');
-  const rlsPhase = bundle.indexOf('PHASE 3/3');
-  assert.ok(tablePhase > 0 && otpPhase > tablePhase && rlsPhase > otpPhase, 'phases are out of order');
+  const tablePhase = bundle.indexOf('PHASE 1/4');
+  const otpPhase = bundle.indexOf('PHASE 2/4');
+  const essentialsPhase = bundle.indexOf('PHASE 3/4');
+  const rlsPhase = bundle.indexOf('PHASE 4/4');
+  assert.ok(tablePhase > 0 && otpPhase > tablePhase && essentialsPhase > otpPhase && rlsPhase > essentialsPhase, 'phases are out of order');
 
   for (const table of APP_TABLES) {
     assert.match(
@@ -1563,7 +1571,7 @@ test('Combined Supabase apply script is ordered, repeatable, and generated from 
     assert.ok(bundle.includes(`'mp_${table.name}'`), `bundle RLS is missing mp_${table.name}`);
   }
 
-  for (const column of ['gateway_message_id', 'purpose', 'resend_available_at', 'consumed_at', 'request_ip', 'display_name']) {
+  for (const column of ['gateway_message_id', 'purpose', 'resend_available_at', 'consumed_at', 'request_ip', 'display_name', 'last_seen_at', 'cleared_at', 'deleted_at', 'is_starred']) {
     assert.match(bundle, new RegExp(`ADD COLUMN IF NOT EXISTS ${column}\\b`));
   }
 
@@ -1614,7 +1622,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 35);
+  assert.equal(sqlite.size, 36);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -1765,4 +1773,119 @@ test('Production deployment is Render Free + Supabase, without a persistent Rend
   assert.match(migrationScript, /--i-understand-overwrites/);
   assert.match(migrationScript, /--confirm-rollback/);
   assert.doesNotMatch(migrationScript, /\bTRUNCATE\b/i);
+});
+
+
+test('Messenger essentials helpers cover delete scope, star/pin toggles, reports, cleared history, and blocking', () => {
+  assert.equal(parseDeleteScope(undefined), 'everyone');
+  assert.equal(parseDeleteScope('ALL'), 'everyone');
+  assert.equal(parseDeleteScope(' me '), 'me');
+
+  assert.deepEqual(resolveStarMutation(undefined, { starred: true }), { action: 'upsert', is_pinned: 0, is_starred: 1 });
+  assert.deepEqual(resolveStarMutation(undefined, { starred: false }), { action: 'delete', is_pinned: 0, is_starred: 0 });
+  assert.deepEqual(resolveStarMutation({ is_pinned: 1, is_starred: 1 }, { is_pinned: false }), {
+    action: 'upsert',
+    is_pinned: 0,
+    is_starred: 1,
+  });
+  assert.deepEqual(resolveStarMutation({ is_pinned: 1, is_starred: 1 }, { starred: false }), {
+    action: 'upsert',
+    is_pinned: 1,
+    is_starred: 0,
+  });
+  assert.deepEqual(resolveStarMutation({ is_pinned: 1, is_starred: 0 }, { starred: false }), {
+    action: 'upsert',
+    is_pinned: 1,
+    is_starred: 0,
+  });
+  assert.deepEqual(resolveStarMutation({ is_pinned: 0, is_starred: 0 }, { is_pinned: true }), {
+    action: 'upsert',
+    is_pinned: 1,
+    is_starred: 1,
+  });
+  // Legacy rows without is_starred count as starred.
+  assert.deepEqual(resolveStarMutation({ is_pinned: 1, is_starred: null }, { is_pinned: false }), {
+    action: 'upsert',
+    is_pinned: 0,
+    is_starred: 1,
+  });
+
+  assert.equal(validateReportInput({ target_type: 'user', target_id: 'usr_1', reason: 'Spam' }).ok, true);
+  assert.equal(validateReportInput({ target_type: 'unknown', target_id: 'x', reason: 'bad' }).ok, false);
+  assert.equal(validateReportInput({ target_type: 'message', target_id: '', reason: 'bad' }).ok, false);
+  assert.equal(validateReportInput({ target_type: 'message', target_id: 'msg_1', reason: '  ' }).ok, false);
+
+  assert.equal(isHiddenByClear('2026-12-20T10:00:00.000Z', null), false);
+  assert.equal(isHiddenByClear('2026-12-20T10:00:00.000Z', '2026-12-20T10:00:00.000Z'), true);
+  assert.equal(isHiddenByClear('2026-12-20T10:00:01.000Z', '2026-12-20T10:00:00.000Z'), false);
+
+  assert.equal(canDirectMessage(false, false), true);
+  assert.equal(canDirectMessage(true, false), false);
+  assert.equal(canDirectMessage(false, true), false);
+  assert.equal(canDirectMessage(true, true), false);
+});
+
+test('Messenger essentials backend routes persist per-user state and enforce safety checks', () => {
+  const server = repoFile('server.ts');
+  assert.match(server, /app\.get\('\/api\/avatars\/:id'/);
+  assert.match(server, /SELECT 1 FROM users WHERE avatar_url = \?/);
+  assert.match(server, /app\.post\('\/api\/users\/:id\/block'/);
+  assert.match(server, /ON CONFLICT\(owner_id, contact_user_id\) DO UPDATE SET is_blocked/);
+  assert.match(server, /app\.post\('\/api\/conversations\/:id\/clear'/);
+  assert.match(server, /SET cleared_at = \?, last_read_at = \?/);
+  assert.match(server, /app\.delete\('\/api\/conversations\/:id'/);
+  assert.match(server, /SET deleted_at = \?, cleared_at = \?, pinned = 0, archived = 0/);
+  assert.match(server, /app\.get\('\/api\/conversations\/:id\/messages\/search'/);
+  assert.match(server, /const focus = req\.query\.focus/);
+  assert.match(server, /INSERT OR IGNORE INTO message_hides/);
+  assert.match(server, /parseDeleteScope\(/);
+  assert.match(server, /resolveStarMutation\(/);
+  assert.match(server, /validateReportInput\(/);
+  assert.match(server, /UPDATE users SET last_seen_at = \? WHERE id = \?/);
+  assert.match(server, /peer_last_seen_at: peerLastSeenAt/);
+  assert.match(server, /peer_blocked: peerBlocked/);
+  assert.match(server, /NOT EXISTS \(SELECT 1 FROM message_hides mh WHERE mh\.message_id = m\.id AND mh\.user_id = \?\)/);
+  assert.match(server, /peer_last_seen_at|last_seen_at/);
+});
+
+test('Messenger essentials SQL migration is additive and service-role only', () => {
+  const migration = repoFile('supabase/migrations/202612210001_mp_messenger_essentials.sql');
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS last_seen_at TEXT/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS cleared_at TEXT/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS deleted_at TEXT/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS is_starred INTEGER DEFAULT 1/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.mp_message_hides/);
+  assert.match(migration, /ALTER TABLE public\.mp_message_hides ENABLE ROW LEVEL SECURITY/);
+  assert.match(migration, /REVOKE ALL ON TABLE public\.mp_message_hides FROM anon, authenticated/);
+  assert.match(migration, /GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public\.mp_message_hides TO service_role/);
+  assert.doesNotMatch(migration, /\bDROP\s+(TABLE|COLUMN)\b|\bTRUNCATE\b|\bDELETE\s+FROM\b/i);
+  const bundle = repoFile('supabase/apply-mp-schema.sql');
+  assert.match(bundle, /mp_message_hides/);
+  assert.match(bundle, /last_seen_at/);
+});
+
+test('Messenger essentials UI wires profile photo, chat controls, search, presence and safety', () => {
+  const settings = repoFile('src/components/SettingsView.tsx');
+  assert.match(settings, /prepareProfilePhoto/);
+  assert.match(settings, /Profile photo/);
+  assert.match(settings, /Remove photo/);
+  assert.match(settings, /Copy number/);
+  assert.match(settings, /avatar_url: avatarUrl \|\| ''/);
+  const chats = repoFile('src/components/ChatsWorkspace.tsx');
+  assert.match(chats, /messages\/search\?q=/);
+  assert.match(chats, /jumpToMessage/);
+  assert.match(chats, /focusMessageId/);
+  assert.match(chats, /Delete Chat/);
+  assert.match(chats, /Clear Messages/);
+  assert.match(chats, /Block User|Unblock User/);
+  assert.match(chats, /Report \{reportTarget\.label\}/);
+  assert.match(chats, /Delete message for me/);
+  assert.match(chats, /Delete message for everyone/);
+  assert.match(chats, /lastSeenLabel/);
+  assert.match(chats, /starred: !m\.is_starred/);
+  const app = repoFile('src/App.tsx');
+  assert.match(app, /setFocusMessageId\(m\.id\)/);
+  assert.match(app, /focusNonce=\{focusNonce\}/);
+  const contacts = repoFile('src/components/ContactsView.tsx');
+  assert.match(contacts, /contactLastSeenLabel/);
 });

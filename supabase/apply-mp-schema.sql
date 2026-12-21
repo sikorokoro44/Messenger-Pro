@@ -7,6 +7,7 @@
 -- project's SQL editor. It is the same DDL as:
 --   supabase/migrations/202612040010_mp_durable_persistence.sql
 --   supabase/migrations/202612040012_mp_sms_otp_registration.sql
+--   supabase/migrations/202612210001_mp_messenger_essentials.sql
 --   supabase/migrations/202612040011_mp_durable_rls.sql
 --
 -- Properties:
@@ -24,7 +25,7 @@
 BEGIN;
 
 -- =========================================================================
--- PHASE 1/3 - tables, indexes, and private attachment bucket
+-- PHASE 1/4 - tables, indexes, and private attachment bucket
 -- Source: supabase/migrations/202612040010_mp_durable_persistence.sql
 -- =========================================================================
 
@@ -92,7 +93,8 @@ CREATE TABLE IF NOT EXISTS public.mp_users (
   onboarding_completed INTEGER NOT NULL DEFAULT 0,
   supabase_user_id TEXT,
   created_at TEXT NOT NULL,
-  last_login_at TEXT NOT NULL
+  last_login_at TEXT NOT NULL,
+  last_seen_at TEXT
 );
 
 ALTER TABLE public.mp_users ADD COLUMN IF NOT EXISTS supabase_user_id TEXT;
@@ -262,6 +264,8 @@ CREATE TABLE IF NOT EXISTS public.mp_conversation_members (
   folder TEXT NOT NULL DEFAULT 'All',
   last_read_at TEXT NOT NULL,
   joined_at TEXT NOT NULL,
+  cleared_at TEXT,
+  deleted_at TEXT,
   PRIMARY KEY (conversation_id, user_id)
 );
 
@@ -323,7 +327,15 @@ CREATE TABLE IF NOT EXISTS public.mp_message_stars (
   user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
   message_id TEXT NOT NULL REFERENCES public.mp_messages(id) ON DELETE CASCADE,
   is_pinned INTEGER NOT NULL DEFAULT 0,
+  is_starred INTEGER DEFAULT 1,
   folder TEXT NOT NULL DEFAULT 'Saved',
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, message_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_message_hides (
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  message_id TEXT NOT NULL REFERENCES public.mp_messages(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL,
   PRIMARY KEY (user_id, message_id)
 );
@@ -503,6 +515,7 @@ CREATE TABLE IF NOT EXISTS public.mp_platform_announcements (
 -- ---------------------------------------------------------------------------
 
 CREATE INDEX IF NOT EXISTS mp_idx_messages_conv_created ON public.mp_messages(conversation_id, created_at);
+CREATE INDEX IF NOT EXISTS mp_idx_message_hides_user ON public.mp_message_hides(user_id);
 CREATE INDEX IF NOT EXISTS mp_idx_otp_phone ON public.mp_otp_challenges(phone_e164, created_at);
 CREATE INDEX IF NOT EXISTS mp_idx_otp_phone_purpose_status ON public.mp_otp_challenges(phone_e164, purpose, status, created_at);
 CREATE INDEX IF NOT EXISTS mp_idx_auth_challenges_expiry ON public.mp_auth_challenges(purpose, expires_at);
@@ -536,7 +549,7 @@ END
 $$;
 
 -- =========================================================================
--- PHASE 2/3 - additive SMS OTP columns and index
+-- PHASE 2/4 - additive SMS OTP columns and index
 -- Source: supabase/migrations/202612040012_mp_sms_otp_registration.sql
 -- =========================================================================
 
@@ -558,7 +571,44 @@ CREATE INDEX IF NOT EXISTS mp_idx_otp_phone_purpose_status
   ON public.mp_otp_challenges(phone_e164, purpose, status, created_at);
 
 -- =========================================================================
--- PHASE 3/3 - enable RLS and grant only service_role
+-- PHASE 3/4 - everyday messenger columns, message hides and new-table RLS
+-- Source: supabase/migrations/202612210001_mp_messenger_essentials.sql
+-- =========================================================================
+
+-- Messenger Pro Web - everyday messenger features
+--
+-- Additive, repeatable upgrade for existing deployments that already applied
+-- 202612040010_mp_durable_persistence.sql. Adds:
+--   * users.last_seen_at (presence),
+--   * conversation_members.cleared_at and deleted_at (per-user clear/delete),
+--   * message_stars.is_starred (star and pin can be toggled independently),
+--   * message_hides (per-user delete for me),
+--   * the mp_message_hides RLS lockdown (service_role only, no browser access).
+--
+-- No existing row is deleted and no column is dropped.
+
+
+ALTER TABLE public.mp_users ADD COLUMN IF NOT EXISTS last_seen_at TEXT;
+ALTER TABLE public.mp_conversation_members ADD COLUMN IF NOT EXISTS cleared_at TEXT;
+ALTER TABLE public.mp_conversation_members ADD COLUMN IF NOT EXISTS deleted_at TEXT;
+ALTER TABLE public.mp_message_stars ADD COLUMN IF NOT EXISTS is_starred INTEGER DEFAULT 1;
+UPDATE public.mp_message_stars SET is_starred = 1 WHERE is_starred IS NULL;
+
+CREATE TABLE IF NOT EXISTS public.mp_message_hides (
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  message_id TEXT NOT NULL REFERENCES public.mp_messages(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, message_id)
+);
+
+CREATE INDEX IF NOT EXISTS mp_idx_message_hides_user ON public.mp_message_hides(user_id);
+
+ALTER TABLE public.mp_message_hides ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.mp_message_hides FROM anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.mp_message_hides TO service_role;
+
+-- =========================================================================
+-- PHASE 4/4 - enable RLS and grant only service_role
 -- Source: supabase/migrations/202612040011_mp_durable_rls.sql
 -- =========================================================================
 
@@ -603,6 +653,7 @@ DECLARE
     'mp_message_reactions',
     'mp_message_receipts',
     'mp_message_stars',
+    'mp_message_hides',
     'mp_calls',
     'mp_call_links',
     'mp_statuses',

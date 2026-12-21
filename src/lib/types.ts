@@ -26,6 +26,7 @@ export interface UserProfile {
   public_key: string;
   created_at: string;
   last_login_at: string;
+  last_seen_at?: string | null;
   onboarding_completed: boolean;
 }
 
@@ -74,6 +75,7 @@ export interface ContactRecord {
   verified: boolean;
   public_key: string;
   last_login_at: string;
+  last_seen_at?: string | null;
   local_alias: string | null;
   notes: string;
   category: string;
@@ -95,12 +97,15 @@ export interface ConversationSummary {
   archived: boolean;
   pinned: boolean;
   folder: string;
+  cleared_at?: string | null;
   unread_count: number;
   last_message_body: string | null;
   last_message_type: string | null;
   last_message_at: string | null;
   peer_user_id?: string | null;
   peer_presence?: PresenceStatus;
+  peer_last_seen_at?: string | null;
+  peer_blocked?: boolean;
   peer_phone?: string | null;
   peer_public_key?: string | null;
   member_count?: number;
