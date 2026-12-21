@@ -1,6 +1,6 @@
 name: Apply pending patches
 
-on:
+on: 
   push:
     branches: [main]
   workflow_dispatch:
@@ -8,7 +8,7 @@ on:
 jobs:
   apply:
     runs-on: ubuntu-latest
-    permissions:
+    permissions: 
       contents: write
     steps:
       - uses: actions/checkout@v4
@@ -17,12 +17,12 @@ jobs:
       - name: Apply patches
         run: |
           shopt -s nullglob
-          files=(patches/*.patch patches/*.patch.gz)
+          files=(patches/.patch patches/.patch.gz)
           if [ ${#files[@]} -gt 0 ]; then
             for p in "${files[@]}"; do
-              case "$p" in
-                *.patch.gz) gzip -dc "$p" | git apply ;;
-                *) git apply "$p" ;;
+              case "$P" in
+                *.patch.gz) gzip -dc "$P" | git apply --unidiff-zero ;;
+                *) git apply --unidiff-zero "$P" ;;
               esac
             done
             rm -rf patches
@@ -30,11 +30,11 @@ jobs:
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add -A
             if git diff --cached --quiet; then
-              echo "No changes to commit"
+              echo "no changes to commit"
             else
               git commit -m "Apply pending web app patches"
               git push
             fi
-          else
-            echo "No pending patches"
-          fi
+        else
+          echo "No pending patches"
+        fi
