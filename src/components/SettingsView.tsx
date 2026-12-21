@@ -165,8 +165,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   ];
 
   return (
-    <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden bg-white dark:bg-slate-900">
-      <aside className="w-full md:w-64 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 p-3 overflow-x-auto md:overflow-y-auto shrink-0 flex md:flex-col gap-1">
+    <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden app-bg">
+      <aside className="hidden md:flex md:w-64 md:border-r border-line bg-[var(--surface)] p-3 md:overflow-y-auto shrink-0 md:flex-col gap-1">
         {navItems.map((item) => {
           const Icon = item.icon;
           return (
@@ -179,8 +179,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }}
               className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 whitespace-nowrap shrink-0 transition-colors ${
                 tab === item.id
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'btn btn-primary'
+                  : 'text-ink-2 hover:bg-[var(--surface-2)]'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -190,8 +190,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         })}
       </aside>
 
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         <div className="max-w-3xl space-y-6">
+          <div className="md:hidden">
+            <label htmlFor="settings-section-mobile" className="field-label">
+              Settings section
+            </label>
+            <select
+              id="settings-section-mobile"
+              aria-label="Settings section"
+              value={tab}
+              onChange={(e) => {
+                setFeedback(null);
+                setTab(e.target.value as SettingsTab);
+              }}
+              className="input"
+            >
+              {navItems.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </div>
           {feedback && (
             <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-200">
               {feedback}
@@ -206,22 +227,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {tab === 'account' && (
             <form onSubmit={saveProfile} className="space-y-4">
               <h1 className="font-display text-2xl font-bold">Account & Profile</h1>
-              <div className="text-xs font-mono text-slate-500">
+              <div className="text-xs font-mono text-ink-3">
                 Phone: {currentUser.phone_e164} · Role: {currentUser.role} · ID: {currentUser.id}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="set-name" className="block text-xs font-medium mb-1">Display Name</label>
+                  <label htmlFor="set-name" className="field-label">Display Name</label>
                   <input
                     id="set-name"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    className="input text-sm"
                     required
                   />
                 </div>
                 <div>
-                  <label htmlFor="set-username" className="block text-xs font-medium mb-1">
+                  <label htmlFor="set-username" className="field-label">
                     Optional public handle (not used to sign in)
                   </label>
                   <input
