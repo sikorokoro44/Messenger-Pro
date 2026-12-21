@@ -39,16 +39,16 @@ export const ProductivityView: React.FC = () => {
   }, []);
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 bg-white dark:bg-slate-900">
+    <div className="flex-1 overflow-y-auto app-bg p-4 sm:p-6">
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="font-display text-2xl font-bold">Productivity Hub</h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-ink-3">
               Tasks & deadlines, personal notes, saved messages, calendar events, and scheduled dispatches.
             </p>
           </div>
-          <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <div className="flex flex-wrap gap-1 p-1 rounded-xl surface-2">
             {[
               { id: 'tasks', label: 'Tasks', icon: CheckSquare },
               { id: 'saved', label: 'Saved', icon: Bookmark },
@@ -62,9 +62,7 @@ export const ProductivityView: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id as typeof tab)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap ${
-                    tab === item.id ? 'bg-white dark:bg-slate-900 shadow-sm' : 'text-slate-500'
-                  }`}
+                  className={`chip ${tab === item.id ? 'chip-active' : ''}`}
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{item.label}</span>
@@ -88,27 +86,30 @@ export const ProductivityView: React.FC = () => {
                 setNewTaskDue('');
                 loadAll();
               }}
-              className="flex flex-col sm:flex-row gap-2 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+              className="flex flex-col sm:flex-row gap-2 p-4 rounded-2xl border border-line surface-2"
             >
               <input
                 value={newTaskTitle}
                 onChange={(e) => setNewTaskTitle(e.target.value)}
                 placeholder="New task or follow-up reminder..."
-                className="flex-1 min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                className="input min-w-0 flex-1 text-sm"
                 required
               />
               <input
                 type="datetime-local"
                 value={newTaskDue}
                 onChange={(e) => setNewTaskDue(e.target.value)}
-                className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                className="input w-auto text-xs"
               />
-              <button type="submit" className="min-h-[40px] px-4 bg-blue-600 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5">
+              <button type="submit" className="btn btn-primary text-xs">
                 <Plus className="w-4 h-4" /> Add Task
               </button>
             </form>
 
-            <div className="border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="card overflow-hidden divide-y divide-line">
+              {tasks.length === 0 && (
+                <div className="p-8 text-center text-sm text-ink-3">No tasks yet. Add a task above to get started.</div>
+              )}
               {tasks.map((task) => (
                 <div key={task.id} className="p-4 flex items-center justify-between gap-4">
                   <label className="flex items-start gap-3 cursor-pointer flex-1">
@@ -124,10 +125,10 @@ export const ProductivityView: React.FC = () => {
                       }}
                       className="mt-1"
                     />
-                    <div>
-                      <div className={`text-sm font-medium ${task.completed ? 'line-through text-slate-400' : ''}`}>{task.title}</div>
+                    <div className="min-w-0">
+                      <div className={`text-sm font-medium break-words ${task.completed ? 'line-through text-ink-3' : ''}`}>{task.title}</div>
                       {task.due_at && (
-                        <div className="text-xs font-mono text-slate-500 mt-0.5">Due: {new Date(task.due_at).toLocaleString()}</div>
+                        <div className="text-xs font-mono text-ink-3 mt-0.5">Due: {new Date(task.due_at).toLocaleString()}</div>
                       )}
                     </div>
                   </label>
@@ -138,7 +139,7 @@ export const ProductivityView: React.FC = () => {
                       await apiFetch(`/api/tasks/${task.id}`, { method: 'DELETE' });
                       loadAll();
                     }}
-                    className="p-2 text-slate-400 hover:text-red-600"
+                    className="icon-btn hover:text-[var(--danger)]"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -151,14 +152,14 @@ export const ProductivityView: React.FC = () => {
         {tab === 'saved' && (
           <div className="space-y-3">
             {starred.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500 border border-slate-200 dark:border-slate-800 rounded-2xl">
+              <div className="card p-8 text-center text-sm text-ink-3">
                 Star or pin messages inside any chat to collect them here.
               </div>
             ) : (
               starred.map((m) => (
-                <div key={m.id} className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-1">
-                  <div className="text-xs font-semibold text-blue-600">{m.sender_name} · {new Date(m.created_at).toLocaleString()}</div>
-                  <div className="text-sm">{m.body}</div>
+                <div key={m.id} className="card p-4 space-y-1">
+                  <div className="text-xs font-semibold accent-text">{m.sender_name} · {new Date(m.created_at).toLocaleString()}</div>
+                  <div className="text-sm break-words">{m.body}</div>
                 </div>
               ))
             )}
@@ -179,13 +180,13 @@ export const ProductivityView: React.FC = () => {
                 setNewNoteContent('');
                 loadAll();
               }}
-              className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-3"
+              className="p-4 rounded-2xl border border-line surface-2 space-y-3"
             >
               <input
                 value={newNoteTitle}
                 onChange={(e) => setNewNoteTitle(e.target.value)}
                 placeholder="Note title..."
-                className="w-full min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                className="input text-sm"
                 required
               />
               <textarea
@@ -193,17 +194,17 @@ export const ProductivityView: React.FC = () => {
                 value={newNoteContent}
                 onChange={(e) => setNewNoteContent(e.target.value)}
                 placeholder="Write private notes..."
-                className="w-full p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                className="input text-sm"
               />
-              <button type="submit" className="min-h-[40px] px-4 bg-blue-600 text-white text-xs font-semibold rounded-lg">
+              <button type="submit" className="btn btn-primary text-xs">
                 Save Note
               </button>
             </form>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {notes.map((note) => (
-                <div key={note.id} className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-semibold text-sm">{note.title}</h3>
+                <div key={note.id} className="card p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-semibold text-sm break-words min-w-0">{note.title}</h3>
                     <button
                       type="button"
                       aria-label={`Delete note ${note.title}`}
@@ -211,12 +212,12 @@ export const ProductivityView: React.FC = () => {
                         await apiFetch(`/api/notes/${note.id}`, { method: 'DELETE' });
                         loadAll();
                       }}
-                      className="text-slate-400 hover:text-red-600"
+                      className="icon-btn hover:text-[var(--danger)]"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 whitespace-pre-line">{note.content}</p>
+                  <p className="text-xs text-ink-2 whitespace-pre-line break-words">{note.content}</p>
                 </div>
               ))}
             </div>
@@ -237,32 +238,32 @@ export const ProductivityView: React.FC = () => {
                 setNewEventDate('');
                 loadAll();
               }}
-              className="flex flex-col sm:flex-row gap-2 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+              className="flex flex-col sm:flex-row gap-2 p-4 rounded-2xl border border-line surface-2"
             >
               <input
                 value={newEventTitle}
                 onChange={(e) => setNewEventTitle(e.target.value)}
                 placeholder="Schedule meeting or event..."
-                className="flex-1 min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                className="input min-w-0 flex-1 text-sm"
                 required
               />
               <input
                 type="datetime-local"
                 value={newEventDate}
                 onChange={(e) => setNewEventDate(e.target.value)}
-                className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                className="input w-auto text-xs"
                 required
               />
-              <button type="submit" className="min-h-[40px] px-4 bg-blue-600 text-white text-xs font-semibold rounded-lg">
+              <button type="submit" className="btn btn-primary text-xs">
                 Create Event
               </button>
             </form>
             <div className="space-y-3">
               {events.map((ev) => (
-                <div key={ev.id} className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-                  <div>
-                    <div className="font-semibold text-sm">{ev.title}</div>
-                    <div className="text-xs font-mono text-slate-500 mt-0.5">
+                <div key={ev.id} className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm break-words">{ev.title}</div>
+                    <div className="text-xs font-mono text-ink-3 mt-0.5 break-words">
                       {new Date(ev.starts_at).toLocaleString()} · {ev.meeting_link}
                     </div>
                   </div>
@@ -278,9 +279,9 @@ export const ProductivityView: React.FC = () => {
                       a.click();
                       URL.revokeObjectURL(url);
                     }}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5 shrink-0"
+                    className="btn btn-secondary text-xs shrink-0"
                   >
-                    <Download className="w-3.5 h-3.5 text-blue-600" />
+                    <Download className="w-3.5 h-3.5 accent-text" />
                     <span>Export .ics</span>
                   </button>
                 </div>
@@ -292,15 +293,15 @@ export const ProductivityView: React.FC = () => {
         {tab === 'scheduled' && (
           <div className="space-y-3">
             {scheduled.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500 border border-slate-200 dark:border-slate-800 rounded-2xl">
+              <div className="card p-8 text-center text-sm text-ink-3">
                 No scheduled messages pending. Use the clock icon in any chat composer to schedule a message.
               </div>
             ) : (
               scheduled.map((m) => (
-                <div key={m.id} className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm">{m.body}</div>
-                    <div className="text-xs font-mono text-slate-500 mt-1">
+                <div key={m.id} className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm break-words">{m.body}</div>
+                    <div className="text-xs font-mono text-ink-3 mt-1">
                       Scheduled for: {m.scheduled_for ? new Date(m.scheduled_for).toLocaleString() : ''}
                     </div>
                   </div>
@@ -310,7 +311,7 @@ export const ProductivityView: React.FC = () => {
                       await apiFetch(`/api/messages/scheduled/${m.id}`, { method: 'DELETE' });
                       loadAll();
                     }}
-                    className="px-3 py-1.5 text-xs text-red-600 border border-red-200 rounded-lg"
+                    className="btn btn-danger text-xs shrink-0"
                   >
                     Cancel Send
                   </button>
