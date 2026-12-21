@@ -579,7 +579,6 @@ export const siswati: Dictionary = {
   'Your phone number': 'Inombolo yakho yelucingo',
   'Your raw phone numbers are hashed locally with SHA-256 before leaving your device.': 'Tinombolo takho telucingo letiluhlata ti-hashed endzaweni nge-SHA-256 ngaphambi kwekutsi ushiye idivayisi yakho.',
   'Your report is stored privately for the moderation team.': 'Umbiko wakho ugcinwa ngasese ecenjini lekulinganisa.',
-  '\\n': '\\n',
   'a': 'i-',
   'call': 'kubita',
   'e.g. elena_vance': 'sib. ',
