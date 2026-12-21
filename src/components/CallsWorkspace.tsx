@@ -412,46 +412,46 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
   );
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 bg-white dark:bg-slate-900">
+    <div className="flex-1 overflow-y-auto app-bg p-4 sm:p-6">
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-display text-2xl font-bold">Voice & Video Calls</h1>
-              <span className="text-xs font-mono px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300">
+              <span className="text-xs font-mono px-2.5 py-1 rounded-lg border border-line surface-2 text-ink-2">
                 {iceMode === 'stun+turn' ? 'STUN + TURN Relay' : 'STUN Direct (TURN Optional)'}
               </span>
             </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-sm text-ink-3 mt-1">
               WebRTC DTLS-SRTP calling over WebSockets, live quality telemetry, screen sharing, and joinable call rooms.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
             <input
               value={roomTitle}
               onChange={(e) => setRoomTitle(e.target.value)}
               placeholder="Room title (optional)"
-              className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              className="input text-sm"
             />
             <button
               type="button"
               onClick={createCallLink}
-              className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold inline-flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              className="btn btn-secondary text-xs w-full sm:w-auto"
             >
-              <Link2 className="w-4 h-4 text-blue-600" />
+              <Link2 className="w-4 h-4 accent-text" />
               <span>Create Call Link</span>
             </button>
           </div>
         </div>
 
         {generatedLink && (
-          <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 flex items-center justify-between gap-3 text-xs">
-            <span className="font-mono truncate">{generatedLink}</span>
+          <div className="p-4 rounded-2xl bg-[color-mix(in_srgb,var(--accent-color)_8%,transparent)] border border-[color-mix(in_srgb,var(--accent-color)_22%,transparent)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <span className="font-mono break-all">{generatedLink}</span>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => navigator.clipboard?.writeText(generatedLink)}
-                className="px-3 py-1.5 bg-blue-600 text-white rounded-lg font-medium"
+                className="btn btn-primary text-xs flex-1 sm:flex-none"
               >
                 Copy Link
               </button>
@@ -461,7 +461,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                   const id = new URL(generatedLink).searchParams.get('call');
                   if (id) onJoinRoom(id);
                 }}
-                className="px-3 py-1.5 border border-blue-300 dark:border-blue-700 rounded-lg font-medium"
+                className="btn btn-secondary text-xs flex-1 sm:flex-none"
               >
                 Enter Lobby
               </button>
@@ -471,16 +471,16 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
 
         {/* Group Call Room Lobby */}
         {activeRoomId && (
-          <div className="p-5 rounded-2xl border border-blue-200 dark:border-blue-900 bg-slate-950 text-white space-y-4">
+          <div className="rounded-2xl border border-line bg-slate-950 text-white p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-xs font-mono text-blue-400">GROUP CALL LOBBY · {activeRoomId}</div>
+                <div className="text-xs font-mono accent-text">GROUP CALL LOBBY · {activeRoomId}</div>
                 <h2 className="font-display text-lg font-bold flex items-center gap-2 mt-0.5">
-                  <Users className="w-4 h-4 text-blue-400" />
+                  <Users className="w-4 h-4 accent-text" />
                   <span>Active Participants ({roomParticipants.length})</span>
                 </h2>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -488,9 +488,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                     setHandRaised(next);
                     onToggleHand(activeRoomId, next);
                   }}
-                  className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 ${
-                    handRaised ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
-                  }`}
+                  className={`btn text-xs ${handRaised ? 'bg-amber-500 text-slate-950 border-amber-500' : 'border border-white/10 bg-white/10 hover:bg-white/15 text-white'}`}
                 >
                   <Hand className="w-3.5 h-3.5" />
                   <span>{handRaised ? 'Lower Hand' : 'Raise Hand'}</span>
@@ -498,7 +496,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => onLeaveRoom(activeRoomId)}
-                  className="min-h-[38px] px-3 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-semibold"
+                  className="btn btn-danger-solid text-xs"
                 >
                   Leave Room
                 </button>
@@ -506,7 +504,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {roomParticipants.map((p) => (
-                <div key={p.userId} className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between text-xs">
+                <div key={p.userId} className="p-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between gap-2 text-xs">
                   <span className="font-semibold truncate">{p.displayName}</span>
                   {p.handRaised ? (
                     <span className="text-amber-400 font-mono inline-flex items-center gap-1">
@@ -523,7 +521,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
 
         {/* Active 1:1 WebRTC Call Stage */}
         {activeCall && (
-          <div className="rounded-2xl bg-slate-950 text-white p-6 border border-slate-800 space-y-6">
+          <div className="rounded-2xl bg-slate-950 text-white p-4 sm:p-6 border border-white/10 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-xs font-mono text-emerald-400 flex items-center gap-2">
@@ -540,26 +538,26 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                 </h2>
               </div>
               <div className="flex items-center gap-3 text-xs font-mono">
-                <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 inline-flex items-center gap-1.5">
+                <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 inline-flex items-center gap-1.5">
                   <Activity className="w-3.5 h-3.5 text-emerald-400" />
                   <span>
                     {netStats.grade} ({netStats.rttMs}ms · {netStats.lossPct}% loss)
                   </span>
                 </span>
-                <span className="text-slate-400 uppercase">{activeCall.callType} call</span>
+                <span className="text-ink-3 uppercase">{activeCall.callType} call</span>
               </div>
             </div>
 
             {activeCall.callType === 'video' && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="relative aspect-video w-full rounded-xl bg-slate-900 border border-slate-800 overflow-hidden flex items-center justify-center">
+                <div className="relative aspect-video w-full rounded-xl bg-slate-900 border border-white/10 overflow-hidden flex items-center justify-center">
                   <video ref={localVideoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${cameraOff ? 'hidden' : ''}`} />
                   {(cameraOff || mediaNotice) && (
-                    <div className="text-center p-4 text-xs text-slate-400">{mediaNotice || 'Local camera muted'}</div>
+                    <div className="text-center p-4 text-xs text-ink-3">{mediaNotice || 'Local camera muted'}</div>
                   )}
                   <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/60 text-[10px] font-mono">You</span>
                 </div>
-                <div className="relative aspect-video w-full rounded-xl bg-slate-900 border border-slate-800 overflow-hidden flex items-center justify-center">
+                <div className="relative aspect-video w-full rounded-xl bg-slate-900 border border-white/10 overflow-hidden flex items-center justify-center">
                   <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-full object-cover" />
                   <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/60 text-[10px] font-mono">
                     {activeCall.peerName} ({iceState})
@@ -573,8 +571,8 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                 type="button"
                 onClick={toggleMute}
                 aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
-                className={`min-h-[44px] px-4 rounded-xl text-xs font-medium inline-flex items-center gap-2 ${
-                  muted ? 'bg-amber-600' : 'bg-slate-800 hover:bg-slate-700'
+                className={`min-h-[44px] px-4 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 ${
+                  muted ? 'bg-amber-500 text-slate-950 border-amber-500' : 'bg-white/10 hover:bg-white/15 border border-white/10 text-white'
                 }`}
               >
                 {muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -583,7 +581,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setSpeakerMode((s) => !s)}
-                className="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium inline-flex items-center gap-2"
+                className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-semibold inline-flex items-center gap-2"
               >
                 <Volume2 className="w-4 h-4" />
                 <span>{speakerMode ? 'Speaker' : 'Earpiece'}</span>
@@ -591,8 +589,8 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={toggleHold}
-                className={`min-h-[44px] px-4 rounded-xl text-xs font-medium inline-flex items-center gap-2 ${
-                  onHold ? 'bg-amber-600' : 'bg-slate-800 hover:bg-slate-700'
+                className={`min-h-[44px] px-4 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 ${
+                  onHold ? 'bg-amber-500 text-slate-950 border-amber-500' : 'bg-white/10 hover:bg-white/15 border border-white/10 text-white'
                 }`}
               >
                 {onHold ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
@@ -603,7 +601,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={toggleCamera}
-                    className="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium inline-flex items-center gap-2"
+                    className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-semibold inline-flex items-center gap-2"
                   >
                     {cameraOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
                     <span>{cameraOff ? 'Camera On' : 'Camera Off'}</span>
@@ -611,7 +609,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={switchCamera}
-                    className="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium inline-flex items-center gap-2"
+                    className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-semibold inline-flex items-center gap-2"
                   >
                     <RefreshCw className="w-4 h-4" />
                     <span>Flip Camera</span>
@@ -619,7 +617,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={togglePictureInPicture}
-                    className="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium inline-flex items-center gap-2"
+                    className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-semibold inline-flex items-center gap-2"
                   >
                     <PictureInPicture2 className="w-4 h-4" />
                     <span>PiP</span>
@@ -629,7 +627,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={toggleScreenShare}
-                className="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium inline-flex items-center gap-2"
+                className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-semibold inline-flex items-center gap-2"
               >
                 <MonitorUp className="w-4 h-4" />
                 <span>{screenSharing ? 'Stop Share' : 'Share Screen'}</span>
@@ -644,7 +642,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                   });
                   onEndCall(elapsedSec);
                 }}
-                className="min-h-[44px] px-5 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-semibold inline-flex items-center gap-2"
+                className="btn btn-danger-solid text-xs min-h-[44px]"
               >
                 <PhoneOff className="w-4 h-4" />
                 <span>End Call</span>
@@ -655,23 +653,23 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
 
         {/* Quick Dial Contacts */}
         <div className="space-y-3">
-          <h2 className="font-display text-sm font-semibold text-slate-700 dark:text-slate-300">Quick Dial</h2>
+          <h2 className="font-display text-sm font-semibold text-ink-2">Quick Dial</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {contacts.slice(0, 6).map((c) => (
               <div
                 key={c.contact_user_id}
-                className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3"
+                className="card p-4 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <div className="font-semibold text-sm truncate">{c.display_name}</div>
-                  <div className="text-xs text-slate-500 capitalize">{c.presence_status}</div>
+                  <div className="text-xs text-ink-3 capitalize">{c.presence_status}</div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={() => onStartCall(c.contact_user_id, c.display_name, 'voice')}
                     aria-label={`Voice call ${c.display_name}`}
-                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-600 hover:text-white transition-colors"
+                    className="icon-btn icon-btn-bordered"
                   >
                     <Phone className="w-4 h-4" />
                   </button>
@@ -679,7 +677,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                     type="button"
                     onClick={() => onStartCall(c.contact_user_id, c.display_name, 'video')}
                     aria-label={`Video call ${c.display_name}`}
-                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-600 hover:text-white transition-colors"
+                    className="icon-btn icon-btn-bordered"
                   >
                     <Video className="w-4 h-4" />
                   </button>
@@ -692,20 +690,20 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
         {/* Saved Call Links */}
         {callLinks.length > 0 && (
           <div className="space-y-3">
-            <h2 className="font-display text-sm font-semibold text-slate-700 dark:text-slate-300">Active Call Links</h2>
+            <h2 className="font-display text-sm font-semibold text-ink-2">Active Call Links</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {callLinks.map((lnk) => (
-                <div key={lnk.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs">
+                <div key={lnk.id} className="card p-4 flex items-center justify-between gap-3 text-xs">
                   <div className="min-w-0">
                     <div className="font-semibold text-sm truncate">{lnk.title}</div>
-                    <div className="text-slate-500 font-mono truncate">
+                    <div className="text-ink-3 font-mono truncate">
                       {lnk.id} · Host: {lnk.creator_name || 'Member'}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => onJoinRoom(lnk.id)}
-                    className="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold shrink-0"
+                    className="btn btn-primary text-xs shrink-0"
                   >
                     Join Room
                   </button>
@@ -717,33 +715,33 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
 
         {/* Call History */}
         <div className="space-y-3">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="font-display text-sm font-semibold text-slate-700 dark:text-slate-300">Recent Call History</h2>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 className="font-display text-sm font-semibold text-ink-2">Recent Call History</h2>
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search call history..."
-              className="min-h-[36px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+              className="input text-sm sm:w-64"
             />
           </div>
-          <div className="border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="card overflow-hidden divide-y divide-line">
             {filteredCalls.length === 0 ? (
-              <div className="p-6 text-center text-sm text-slate-500">No call records yet.</div>
+              <div className="p-8 text-center text-sm text-ink-3">No call records yet.</div>
             ) : (
               filteredCalls.map((call) => (
-                <div key={call.id} className="p-4 flex items-center justify-between gap-4 text-sm">
-                  <div className="flex items-center gap-3">
+                <div key={call.id} className="p-4 flex items-start gap-3 text-sm">
+                  <div className="flex items-start gap-3 min-w-0">
                     {call.status === 'missed' ? (
-                      <PhoneMissed className="w-4 h-4 text-red-600" />
+                      <PhoneMissed className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                     ) : (
-                      <PhoneIncoming className="w-4 h-4 text-emerald-600" />
+                      <PhoneIncoming className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                     )}
-                    <div>
-                      <div className="font-semibold">
+                    <div className="min-w-0">
+                      <div className="font-semibold break-words">
                         {call.caller_name} → {call.peer_name}
                       </div>
-                      <div className="text-xs text-slate-500 font-mono tabular-nums">
+                      <div className="text-xs text-ink-3 font-mono tabular-nums break-words">
                         {call.call_type} · {call.status} · {call.duration_sec}s · {new Date(call.started_at).toLocaleString()}
                       </div>
                     </div>
