@@ -103,16 +103,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
   }, [registryData, phaseFilter, statusFilter, featureSearch]);
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 bg-white dark:bg-slate-900">
+    <div className="flex-1 overflow-y-auto app-bg p-4 sm:p-6">
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="font-display text-2xl font-bold">Governance, Diagnostics & Feature Registry</h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-ink-3">
               Honest tracking of all 1,000 catalogue targets (MP-0001–MP-1000), platform health, and moderation controls.
             </p>
           </div>
-          <div className="flex flex-wrap sm:flex-nowrap max-w-full gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 shrink-0">
+          <div className="flex flex-wrap max-w-full gap-1 p-1 rounded-xl surface-2 sm:shrink-0">
             {[
               { id: 'registry', label: 'Registry (1,000)', icon: ClipboardList },
               { id: 'diagnostics', label: 'Health', icon: Activity },
@@ -125,9 +125,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id as typeof tab)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                    tab === item.id ? 'bg-white dark:bg-slate-900 shadow-sm' : 'text-slate-500'
-                  }`}
+                  className={`chip ${tab === item.id ? 'chip-active' : ''}`}
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{item.label}</span>
@@ -139,24 +137,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentUser }) =
 
         {registryData && (
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-            <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-              <div className="text-xs text-slate-500">Total Catalogue IDs</div>
+            <div className="card p-4">
+              <div className="text-xs text-ink-3">Total Catalogue IDs</div>
               <div className="text-2xl font-bold font-mono tabular-nums mt-1">{registryData.total}</div>
             </div>
-            <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+            <div className="card p-4">
               <div className="text-xs text-emerald-600 font-medium">Verified</div>
               <div className="text-2xl font-bold font-mono tabular-nums mt-1">{registryData.counts.VERIFIED || 0}</div>
             </div>
-            <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-              <div className="text-xs text-blue-600 font-medium">In Progress</div>
+            <div className="card p-4">
+              <div className="text-xs accent-text font-medium">In Progress</div>
               <div className="text-2xl font-bold font-mono tabular-nums mt-1">{registryData.counts.IN_PROGRESS || 0}</div>
             </div>
-            <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-              <div className="text-xs text-blue-600 font-medium">Implemented</div>
+            <div className="card p-4">
+              <div className="text-xs accent-text font-medium">Implemented</div>
               <div className="text-2xl font-bold font-mono tabular-nums mt-1">{registryData.counts.IMPLEMENTED || 0}</div>
             </div>
-            <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-              <div className="text-xs text-amber-600 font-medium">Blocked (External Credentials/SDK)</div>
+            <div className="card p-4 col-span-2 sm:col-span-1">
+              <div className="text-xs text-[var(--warn)] font-medium">Blocked (External Credentials/SDK)</div>
               <div className="text-2xl font-bold font-mono tabular-nums mt-1">{registryData.counts.BLOCKED || 0}</div>
             </div>
           </div>
