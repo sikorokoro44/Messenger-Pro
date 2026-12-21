@@ -924,21 +924,25 @@ export default function App() {
                     setGlobalResults(null);
                   }
                 }}
-                placeholder="Search across messages, contacts, communities, and tasks..."
-                className="flex-1 bg-transparent text-sm focus:outline-none"
+                placeholder="Search messages, contacts, communities, tasks…"
+                aria-label="Search query"
+                className="flex-1 bg-transparent text-[15px] focus:outline-none min-h-[40px]"
               />
-              <button type="button" onClick={() => setShowSearch(false)} aria-label="Close global search">
+              <button type="button" onClick={() => setShowSearch(false)} aria-label="Close search" className="icon-btn">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="max-h-96 overflow-y-auto p-4 space-y-4 text-xs">
+            <div className="max-h-[60dvh] overflow-y-auto py-3 space-y-4 text-sm thin-scroll">
               {!globalResults ? (
-                <div className="text-center text-slate-500 py-8">Type at least 2 characters to search across your workspace.</div>
+                <div className="text-center text-ink-3 py-10 text-sm">
+                  <Search className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                  Type at least 2 characters to search.
+                </div>
               ) : (
                 <>
                   {globalResults.messages.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="font-semibold text-slate-500">Messages</div>
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-ink-3 px-2">Messages</div>
                       {globalResults.messages.map((m) => (
                         <button
                           key={m.id}
@@ -948,17 +952,17 @@ export default function App() {
                             setActiveNav('chats');
                             setShowSearch(false);
                           }}
-                          className="w-full text-left p-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="w-full text-left p-2.5 rounded-xl hover:bg-[var(--surface-2)]"
                         >
                           <div className="font-semibold">{m.sender_name}</div>
-                          <div className="text-slate-600 dark:text-slate-400 truncate">{m.body}</div>
+                          <div className="text-ink-2 text-xs truncate">{m.body}</div>
                         </button>
                       ))}
                     </div>
                   )}
                   {globalResults.contacts.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="font-semibold text-slate-500">Contacts</div>
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-ink-3 px-2">Contacts</div>
                       {globalResults.contacts.map((c) => (
                         <button
                           key={c.id}
@@ -967,16 +971,20 @@ export default function App() {
                             setActiveNav('contacts');
                             setShowSearch(false);
                           }}
-                          className="w-full text-left p-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="w-full text-left p-2.5 rounded-xl hover:bg-[var(--surface-2)] flex items-center gap-3"
                         >
-                          <span className="font-semibold">{c.display_name}</span> · <span className="font-mono">{c.phone_e164}</span>
+                          <span className="avatar avatar-sm">{(c.display_name || 'U').slice(0, 2).toUpperCase()}</span>
+                          <span className="min-w-0">
+                            <span className="font-semibold block truncate">{c.display_name}</span>
+                            <span className="text-xs text-ink-3 font-mono">{c.phone_e164}</span>
+                          </span>
                         </button>
                       ))}
                     </div>
                   )}
                   {globalResults.tasks.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="font-semibold text-slate-500">Tasks</div>
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-ink-3 px-2">Tasks</div>
                       {globalResults.tasks.map((t) => (
                         <button
                           key={t.id}
@@ -985,7 +993,7 @@ export default function App() {
                             setActiveNav('productivity');
                             setShowSearch(false);
                           }}
-                          className="w-full text-left p-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="w-full text-left p-2.5 rounded-xl hover:bg-[var(--surface-2)]"
                         >
                           {t.title}
                         </button>

@@ -292,7 +292,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         });
         avatarUrl = uploaded.attachment.download_url;
       }
-      await apiFetch('/api/auth/profile', {
+      const saved = await apiFetch<{ user?: UserProfile }>('/api/auth/profile', {
         method: 'POST',
         body: JSON.stringify({
           display_name: displayName.trim() || pendingAuth.user.display_name,
@@ -302,7 +302,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
       const auth = pendingAuth;
       setPendingAuth(null);
       setProfilePhotoFile(null);
-      finishAuthentication(auth);
+      finishAuthentication({ ...auth, user: saved.user ? { ...auth.user, ...saved.user } : auth.user });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -501,14 +501,14 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
   const PhoneFields = (
     <>
       <div>
-        <label htmlFor="auth-country" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-          Country / Region
+        <label htmlFor="auth-country" className="field-label">
+          Country or region
         </label>
         <select
           id="auth-country"
           value={countryIso}
           onChange={(e) => setCountryIso(e.target.value)}
-          className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+          className="input appearance-none"
           aria-label="Country or region"
         >
           {COUNTRY_CODES.map((c) => (
@@ -519,62 +519,63 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         </select>
       </div>
       <div>
-        <label htmlFor="auth-phone" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-          Phone Number
+        <label htmlFor="auth-phone" className="field-label">
+          Phone number
         </label>
         <div className="flex gap-2">
-          <div className="min-h-[42px] px-3 flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono text-sm tabular-nums">
+          <div className="input w-auto px-3.5 surface-2 border-transparent font-mono text-sm tabular-nums flex items-center shrink-0">
             {activeCountry.dial}
           </div>
           <input
             id="auth-phone"
             type="tel"
             autoComplete="tel-national"
+            inputMode="tel"
             value={nationalNumber}
             onChange={(e) => setNationalNumber(e.target.value)}
-            placeholder="Phone number"
-            className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+            placeholder="78 60 1720"
+            className="input flex-1 min-w-0 font-mono text-base tabular-nums"
             required
           />
         </div>
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-          Used for SMS-verified registration, sign-in lookup, and privacy-hashed contact discovery. All supported countries and territories are available, including Eswatini (+268).
+        <p className="text-[11px] text-ink-3 mt-1.5 leading-relaxed">
+          We use your number to send a one-time SMS code. It stays private.
         </p>
       </div>
     </>
   );
 
+  const signupStepIndex = step === 'register' ? 0 : step === 'verifyOtp' ? 1 : step === 'profileSetup' ? 2 : step === 'enrollPasskey' ? 3 : -1;
+  const signupSteps = ['Phone', 'Code', 'Profile', 'Passkey'];
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
-      <header className="h-16 px-4 sm:px-6 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-4 sticky top-0 z-20">
+    <div className="min-h-[100dvh] app-bg flex flex-col">
+      <header className="h-16 px-4 sm:px-6 surface/80 border-b border-line flex items-center justify-between gap-3 sticky top-0 z-20">
         <button
           type="button"
           onClick={() => {
             resetErrors();
             setStep('welcome');
           }}
-          className="flex items-center gap-2.5 text-left"
+          className="flex items-center gap-2.5 text-left min-w-0"
+          aria-label="Messenger Pro home"
         >
-          <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-display font-bold text-xs">MP</div>
-          <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0">Messenger Pro</span>
+          <div className="w-9 h-9 rounded-xl accent-bg text-white flex items-center justify-center shadow-sm shrink-0">
+            <ShieldCheck className="w-[18px] h-[18px]" />
+          </div>
+          <span className="font-display text-[17px] font-bold tracking-tight truncate">Messenger Pro</span>
         </button>
 
-        <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-400">
-          <span className="whitespace-nowrap shrink-0">SMS-Verified Registration</span>
-          <span className="whitespace-nowrap shrink-0">Passkeys + Trusted Devices</span>
-          <span className="whitespace-nowrap shrink-0">Privacy-Hashed Contacts</span>
-        </div>
-
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
               resetErrors();
               setStep('login');
             }}
-            className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+            className="btn btn-ghost min-h-[40px] px-3 text-[13px]"
           >
-            Sign In
+            Sign in
           </button>
           <button
             type="button"
@@ -591,34 +592,14 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
 
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
         {step === 'welcome' && (
-          <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 sm:p-10 flex flex-col justify-between">
-              <div>
-                <p className="text-xs font-medium text-blue-600 dark:text-blue-400 mb-3">
-                  Global Internet-Only Messaging · Security First
-                </p>
-                <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight [text-wrap:balance]">
-                  Private messaging, calling, and communities over Wi‑Fi and mobile data.
-                </h1>
-                <p className="mt-4 text-slate-600 dark:text-slate-400 text-base leading-relaxed">
-                  Register with your international phone number and a one-time SMS code, then enroll a device passkey for faster sign-in.
-                  A provider-accepted code marks the number <span className="font-semibold">verified by SMS</span>; sign-in still requires a
-                  passkey or an approved trusted device.
-                </p>
+          <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-8 lg:gap-12 items-center">
+            <div className="text-center lg:text-left animate-rise">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full surface border border-line accent-text text-[11px] font-semibold mb-5">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Private. Simple. Yours.
+              </div>
 
-                <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-slate-100 dark:border-slate-800 pt-6">
-                  <div>
-                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">SMS Code</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">Six digits, five-minute expiry</div>
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Trusted Device</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">Single-use WebSocket approval</div>
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Hashed Contacts</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">SHA-256 discovery opt-in</div>
-                  </div>
+              {error && (
                 </div>
               </div>
 
@@ -629,40 +610,9 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetErrors();
-                      setStep('register');
-                    }}
-                    className="min-h-[48px] px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors text-sm"
-                  >
-                    <UserPlus className="w-4 h-4" />
-                    <span>Create with SMS Code</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetErrors();
-                      setStep('login');
-                    }}
-                    className="min-h-[48px] px-5 py-3 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors text-sm"
-                  >
-                    <Lock className="w-4 h-4" />
-                    <span>Sign In with Phone</span>
-                  </button>
-                </div>
-
-                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-[11px] text-amber-800 dark:text-amber-200 flex gap-2">
-                  <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>
-                    A code is sent only when a real SMS provider is configured; no test code or hardcoded shortcut exists. SMS verifies new
-                    accounts, but sign-in and recovery still require a passkey or an already signed-in trusted device.
-                  </span>
-                </div>
-              </div>
+              <p className="mt-5 text-[11px] text-ink-3 leading-relaxed max-w-md mx-auto lg:mx-0 flex items-start gap-2 text-left">
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>
             </div>
 
             <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 min-h-[340px] bg-slate-900">
