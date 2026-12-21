@@ -342,7 +342,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         }}
                         className="btn btn-secondary text-xs"
                       >
-                        Remove photo
+                        {t('Remove photo')}
                       </button>
                     )}
                   </div>
@@ -355,7 +355,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="font-mono text-sm break-all">{currentUser.phone_e164}</div>
                 </div>
                 <button type="button" onClick={copyOwnPhone} className="btn btn-secondary text-xs" aria-label={t("Copy your phone number")}>
-                  Copy number
+                  {t('Copy number')}
                 </button>
               </div>
               <div className="text-xs font-mono text-ink-3 break-all">
@@ -374,7 +374,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
                 <div>
                   <label htmlFor="set-username" className="field-label">
-                    Optional public handle (not used to sign in)
+                    {t('Optional public handle (not used to sign in)')}
                   </label>
                   <input
                     id="set-username"
@@ -384,7 +384,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="input font-mono text-sm"
                   />
                   <p className="text-[11px] text-ink-3 mt-1">
-                    Sign-in uses your phone number plus a passkey or trusted device. This handle is only a display/profile convenience.
+                    {t('Sign-in uses your phone number plus a passkey or trusted device. This handle is only a display/profile convenience.')}
                   </p>
                 </div>
               </div>
@@ -442,14 +442,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }}
                   className="btn btn-secondary text-xs"
                 >
-                  <Download className="w-4 h-4" /> Export Account Data
+                  <Download className="w-4 h-4" /> {t('Export Account Data')}
                 </button>
                 <button
                   type="button"
                   onClick={onLogout}
                   className="btn btn-danger text-xs"
                 >
-                  <LogOut className="w-4 h-4" /> Log Out
+                  <LogOut className="w-4 h-4" /> {t('Log Out')}
                 </button>
               </div>
 
@@ -461,7 +461,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onClick={() => setConfirmDeleteAccount(true)}
                     className="btn btn-danger text-xs"
                   >
-                    Schedule Account Deletion (30-Day Grace)
+                    {t('Schedule Account Deletion (30-Day Grace)')}
                   </button>
                 ) : (
                   <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -485,7 +485,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         }}
                         className="btn btn-danger-solid text-xs"
                       >
-                        Confirm Deletion Request
+                        {t('Confirm Deletion Request')}
                       </button>
                     </div>
                   </div>
@@ -612,7 +612,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }}
                     className="btn btn-primary text-xs"
                   >
-                    Enable Browser Push
+                    {t('Enable Browser Push')}
                   </button>
                   <button
                     type="button"
@@ -628,7 +628,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }}
                     className="btn btn-secondary text-xs"
                   >
-                    Send Test Push
+                    {t('Send Test Push')}
                   </button>
                   {pushStatus.subscribed && (
                     <button
@@ -640,7 +640,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       }}
                       className="btn btn-danger text-xs"
                     >
-                      Unsubscribe
+                      {t('Unsubscribe')}
                     </button>
                   )}
                 </div>
@@ -654,7 +654,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="p-5 rounded-2xl border border-line surface-2 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm font-semibold flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 accent-text" /> Account Security Posture
+                    <ShieldCheck className="w-4 h-4 accent-text" /> {t('Account Security Posture')}
                   </span>
                   <span className="font-mono text-sm font-bold tabular-nums">
                     {securityEval.score}/100 ({securityEval.tier})
@@ -674,7 +674,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="font-semibold text-sm flex items-center gap-2">
-                      <KeyRound className="w-4 h-4 accent-text" /> Authenticator App (TOTP 2FA)
+                      <KeyRound className="w-4 h-4 accent-text" /> {t('Authenticator App (TOTP 2FA)')}
                     </div>
                     <p className="text-xs text-ink-3 mt-0.5">
                       Status: {currentUser.totp_enabled ? t("Enabled") : t('Not configured')}
@@ -693,7 +693,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         }}
                         className="btn btn-secondary text-xs"
                       >
-                        Regenerate Recovery Codes
+                        {t('Regenerate Recovery Codes')}
                       </button>
                       <button
                         type="button"
@@ -704,7 +704,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         }}
                         className="btn btn-danger text-xs"
                       >
-                        Disable 2FA
+                        {t('Disable 2FA')}
                       </button>
                     </div>
                   ) : (
@@ -716,7 +716,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       }}
                       className="btn btn-primary text-xs"
                     >
-                      Setup TOTP
+                      {t('Setup TOTP')}
                     </button>
                   )}
                 </div>
@@ -724,7 +724,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {totpSecret && !currentUser.totp_enabled && (
                   <div className="p-4 rounded-xl surface-2 border border-line space-y-3 text-xs">
                     <div>
-                      Secret Key: <strong className="font-mono select-all">{totpSecret}</strong>
+                      {t('Secret Key:')} <strong className="font-mono select-all">{totpSecret}</strong>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <input
@@ -767,7 +767,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div>
                     <div className="font-semibold text-sm flex items-center gap-2">
                       <Fingerprint className="w-4 h-4 accent-text" />
-                      Biometric / Fingerprint Passkey (WebAuthn FIDO2)
+                      {t('Biometric / Fingerprint Passkey (WebAuthn FIDO2)')}
                     </div>
                     <p className="text-xs text-ink-3 mt-0.5">
                       Use Touch ID, Windows Hello, or Android Fingerprint to unlock App Lock ({passkeys.length} enrolled).
@@ -826,7 +826,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }}
                     className="btn btn-primary text-xs whitespace-nowrap"
                   >
-                    Enroll Fingerprint / Passkey
+                    {t('Enroll Fingerprint / Passkey')}
                   </button>
                 </div>
                 {passkeys.length > 0 && (
@@ -981,7 +981,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onClick={onLogoutAll}
                     className="btn btn-danger text-xs"
                   >
-                    Log Out Everywhere
+                    {t('Log Out Everywhere')}
                   </button>
                 </div>
               </div>
@@ -1028,7 +1028,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           }}
                           className="btn btn-danger text-xs"
                         >
-                          Reject
+                          {t('Reject')}
                         </button>
                       </div>
                     </div>
@@ -1056,7 +1056,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         }}
                         className="btn btn-danger text-xs"
                       >
-                        Revoke
+                        {t('Revoke')}
                       </button>
                     )}
                   </div>
@@ -1078,7 +1078,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }}
                   className="btn btn-primary text-xs"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" /> Create Backup Now
+                  <RefreshCw className="w-3.5 h-3.5" /> {t('Create Backup Now')}
                 </button>
               </div>
               <div className="space-y-3">
@@ -1212,7 +1212,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }}
                   className="btn btn-secondary text-xs self-start sm:self-auto"
                 >
-                  Clear Cache
+                  {t('Clear Cache')}
                 </button>
               </div>
             </div>
@@ -1354,15 +1354,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div>
                 <h1 className="font-display text-2xl font-bold">{t("Encryption")}</h1>
                 <p className="text-sm text-ink-2 mt-1">
-                  Plain-language explanation of what Messenger Pro protects and what it does not.
+                  {t('Plain-language explanation of what Messenger Pro protects and what it does not.')}
                 </p>
               </div>
               <div className="card p-4 sm:p-5 space-y-2 text-sm">
                 <div className="flex items-center gap-2 font-semibold">
-                  <Lock className="w-4 h-4 text-emerald-600" /> End-to-end encryption for 1:1 chats
+                  <Lock className="w-4 h-4 text-emerald-600" /> {t('End-to-end encryption for 1:1 chats')}
                 </div>
                 <p className="text-ink-2">
-                  New messages in a 1:1 chat are locked on your device with X25519 key exchange and XChaCha20-Poly1305 authenticated encryption (libsodium). The server stores ciphertext only. When the other person has also opened Messenger Pro on a device with encryption keys, the chat shows "Encrypted" and text, photos and files are encrypted before they leave your device.
+                  {t('New messages in a 1:1 chat are locked on your device with X25519 key exchange and XChaCha20-Poly1305 authenticated encryption (libsodium). The server stores ciphertext only. When the other person has also opened Messenger Pro on a device with encryption keys, the chat shows "Encrypted" and text, photos and files are encrypted before they leave your device.')}
                 </p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">

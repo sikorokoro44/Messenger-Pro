@@ -116,7 +116,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   const handleDiscover = async (q: string) => {
     setAddQuery(q);
     const trimmed = q.trim();
-    // A phone number is added directly with the Add Contact button. Name and
+    // A phone number is added directly with the {t('Add Contact')} button. Name and
     // username searches use the discover endpoint.
     if (trimmed.length < 2 || /^[+]?[\d][\d\s().-]*$/.test(trimmed)) {
       setDiscoverResults([]);
@@ -233,10 +233,10 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 <div>
                   <h2 className="font-display text-base font-bold flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-blue-600" />
-                    Privacy-Preserving Contact Matching
+                    {t('Privacy-Preserving Contact Matching')}
                   </h2>
                   <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                    Phone numbers are converted to SHA-256 hashes locally in your browser before matching. Unmatched numbers are discarded and never stored.
+                    {t('Phone numbers are converted to SHA-256 hashes locally in your browser before matching. Unmatched numbers are discarded and never stored.')}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -250,7 +250,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                     }}
                     className="text-xs text-red-600 hover:underline font-medium"
                   >
-                    Revoke Permission
+                    {t('Revoke Permission')}
                   </button>
                   <button
                     type="button"
@@ -293,7 +293,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
               <div className="space-y-2">
                 <label htmlFor="local-contact-numbers" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Or check specific contact phone numbers locally (one per line or comma-separated):
+                  {t('Or check specific contact phone numbers locally (one per line or comma-separated):')}
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <textarea
@@ -718,7 +718,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             </div>
             <div className="text-xs text-ink-2 space-y-2 leading-relaxed">
               <p>
-                Messenger Pro requests your permission before reading phone numbers from your device contacts or local contact files.
+                {t('Messenger Pro requests your permission before reading phone numbers from your device contacts or local contact files.')}
               </p>
               <ul className="list-disc pl-4 space-y-1">
                 <li>{t("Your raw phone numbers are hashed locally with SHA-256 before leaving your device.")}</li>
@@ -732,7 +732,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 onClick={() => setShowPermissionModal(false)}
                 className="btn btn-secondary"
               >
-                Not now
+                {t('Not now')}
               </button>
               <button
                 type="button"
@@ -743,7 +743,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 }}
                 className="btn btn-primary"
               >
-                Allow contact matching
+                {t('Allow contact matching')}
               </button>
             </div>
           </div>

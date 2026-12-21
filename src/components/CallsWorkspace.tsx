@@ -456,7 +456,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                 onClick={() => navigator.clipboard?.writeText(generatedLink)}
                 className="btn btn-primary text-xs flex-1 sm:flex-none"
               >
-                Copy Link
+                {t('Copy Link')}
               </button>
               <button
                 type="button"
@@ -466,7 +466,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                 }}
                 className="btn btn-secondary text-xs flex-1 sm:flex-none"
               >
-                Enter Lobby
+                {t('Enter Lobby')}
               </button>
             </div>
           </div>
@@ -708,7 +708,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                     onClick={() => onJoinRoom(lnk.id)}
                     className="btn btn-primary text-xs shrink-0"
                   >
-                    Join Room
+                    {t('Join Room')}
                   </button>
                 </div>
               ))}
