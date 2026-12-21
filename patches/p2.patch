@@ -1,5 +1,5 @@
 diff --git a/server.ts b/server.ts
-index 8d72cd5..cbd39f3 100644
+index 8d72cd5..ed2a52d 100644
 --- a/server.ts
 +++ b/server.ts
 @@ -803,2 +803,20 @@ app.post('/api/auth/otp/request', async (req, res) => {
@@ -29,7 +29,7 @@ index 8d72cd5..cbd39f3 100644
 -      methods: accountMethodsFor(
 -        db.prepare('SELECT * FROM users WHERE phone_e164 = ?').get(phoneE164) as Record<string, unknown>
 -      ),
-+      methods: accountMethodsFor(userRow),
++      methods: accountMethodsFor(userRow as Record<string, unknown>),
 @@ -827 +843 @@ app.post('/api/auth/otp/request', async (req, res) => {
 -    .prepare(`SELECT * FROM otp_challenges WHERE phone_e164 = ? AND purpose = 'registration' ORDER BY created_at DESC LIMIT 1`)
 +    .prepare(`SELECT * FROM otp_challenges WHERE phone_e164 = ? AND purpose = '${otpPurpose}' ORDER BY created_at DESC LIMIT 1`)
