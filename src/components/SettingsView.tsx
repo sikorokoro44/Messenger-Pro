@@ -875,15 +875,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onChange={(e) => setAppLockMode(e.target.value as 'pin' | 'pattern')}
                     className="input w-auto text-xs"
                   >
-                    <option value="pin">PIN</option>
-                    <option value="pattern">Pattern</option>
+                    <option value="pin">{t("PIN")}</option>
+                    <option value="pattern">{t("Pattern")}</option>
                   </select>
                   {currentUser.app_lock_enabled || currentUser.pin_enabled ? (
                     <input
                       type="password"
                       value={appLockCurrentSecret}
                       onChange={(e) => setAppLockCurrentSecret(e.target.value)}
-                      placeholder="Current PIN/pattern"
+                      placeholder={t("Current PIN/pattern")}
                       className="flex-1 min-w-[160px] input w-auto font-mono text-sm"
                     />
                   ) : null}
@@ -895,7 +895,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     maxLength={6}
                     value={pinInput}
                     onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
-                    placeholder="New 4–6 digit PIN"
+                    placeholder={t("New 4\u20136 digit PIN")}
                     className="input font-mono text-sm"
                   />
                 ) : (
@@ -928,7 +928,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         setPinInput('');
                         setAppLockSecret('');
                         setAppLockCurrentSecret('');
-                        setFeedback('App Lock saved.');
+                        setFeedback(t('App Lock saved.'));
                       } catch (err) {
                         setErrorMsg((err as Error).message);
                       }
@@ -949,7 +949,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           });
                           onUserUpdated({ ...currentUser, app_lock_enabled: false, app_lock_mode: null, pin_enabled: false });
                           setAppLockCurrentSecret('');
-                          setFeedback('App Lock disabled.');
+                          setFeedback(t('App Lock disabled.'));
                         } catch (err) {
                           setErrorMsg((err as Error).message);
                         }
@@ -967,7 +967,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {tab === 'devices' && (
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="font-display text-2xl font-bold">Active Devices & Sessions</h1>
+                <h1 className="font-display text-2xl font-bold">{t("Active Devices & Sessions")}</h1>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -998,7 +998,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           {a.device_name} ({a.device_os}) · <span className="uppercase font-mono accent-text">{a.purpose}</span>
                         </div>
                         <div className="text-ink-3 font-mono">
-                          IP: {a.ip_addr} · Expires {new Date(a.expires_at).toLocaleTimeString()}
+                          IP: {a.ip_addr} · Expires {formatTime(new Date(a.expires_at))}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1009,7 +1009,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               method: 'POST',
                               body: JSON.stringify({ decision: 'approved' }),
                             });
-                            setFeedback('Device request approved.');
+                            setFeedback(t('Device request approved.'));
                             await loadSecurityAndData();
                           }}
                           className="btn btn-primary text-xs"
@@ -1023,7 +1023,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               method: 'POST',
                               body: JSON.stringify({ decision: 'rejected' }),
                             });
-                            setFeedback('Device request rejected.');
+                            setFeedback(t('Device request rejected.'));
                             await loadSecurityAndData();
                           }}
                           className="btn btn-danger text-xs"
@@ -1044,7 +1044,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         {s.device_name} {s.is_current && '(Current Device)'}
                       </div>
                       <div className="text-xs font-mono text-ink-3 break-words">
-                        {s.device_os} · {s.ip_addr} · Created {new Date(s.created_at).toLocaleString()}
+                        {s.device_os} · {s.ip_addr} · Created {formatDateTime(new Date(s.created_at), lang)}
                       </div>
                     </div>
                     {!s.is_current && (
@@ -1068,13 +1068,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {tab === 'backup' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="font-display text-2xl font-bold">Encrypted Backup & Restore</h1>
+                <h1 className="font-display text-2xl font-bold">{t("Encrypted Backup & Restore")}</h1>
                 <button
                   type="button"
                   onClick={async () => {
-                    await apiFetch('/api/backups', { method: 'POST', body: JSON.stringify({ label: `Snapshot ${new Date().toLocaleDateString()}` }) });
+                    await apiFetch('/api/backups', { method: 'POST', body: JSON.stringify({ label: `Snapshot ${formatDate(new Date(), lang, { day: 'numeric', month: 'short', year: 'numeric' })}` }) });
                     await loadSecurityAndData();
-                    setFeedback('Encrypted snapshot created.');
+                    setFeedback(t('Encrypted snapshot created.'));
                   }}
                   className="btn btn-primary text-xs"
                 >
@@ -1095,7 +1095,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={async () => {
                           await apiFetch(`/api/backups/${b.id}/restore`, { method: 'POST' });
-                          setFeedback('Backup integrity verified and restored.');
+                          setFeedback(t('Backup integrity verified and restored.'));
                         }}
                         className="px-3 py-1.5 text-xs btn btn-primary rounded-lg"
                       >
@@ -1107,7 +1107,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           await apiFetch(`/api/backups/${b.id}`, { method: 'DELETE' });
                           loadSecurityAndData();
                         }}
-                        aria-label={`Delete backup ${b.label}`}
+                        aria-label={t('Delete backup {label}', { label: b.label })}
                         className="icon-btn hover:text-[var(--danger)]"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1124,17 +1124,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <h1 className="font-display text-2xl font-bold">{t('settings.storage')}</h1>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="card p-4">
-                  <div className="text-xs text-ink-3">Uploaded Attachments</div>
+                  <div className="text-xs text-ink-3">{t("Uploaded Attachments")}</div>
                   <div className="text-2xl font-bold font-mono tabular-nums mt-1">{storage?.file_count ?? 0}</div>
                 </div>
                 <div className="card p-4">
-                  <div className="text-xs text-ink-3">Storage Footprint</div>
+                  <div className="text-xs text-ink-3">{t("Storage Footprint")}</div>
                   <div className="text-2xl font-bold font-mono tabular-nums mt-1">
                     {((storage?.attachments_bytes ?? 0) / 1024).toFixed(1)} KB
                   </div>
                 </div>
                 <div className="card p-4">
-                  <div className="text-xs text-ink-3">Messages Sent</div>
+                  <div className="text-xs text-ink-3">{t("Messages Sent")}</div>
                   <div className="text-2xl font-bold font-mono tabular-nums mt-1">{storage?.message_count ?? 0}</div>
                 </div>
               </div>
@@ -1168,7 +1168,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         // ignore
                       }
                     }}
-                    aria-label="Data saver mode"
+                    aria-label={t("Data saver mode")}
                   />
                 </div>
                 <div className="text-xs text-ink-3">
@@ -1181,20 +1181,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-line">
                 <span className="text-sm font-medium">{t('settings.autoDownload')}</span>
                 <select
-                  aria-label="Automatic media download"
+                  aria-label={t("Automatic media download")}
                   value={settings.auto_download}
                   onChange={(e) => patchSettings({ auto_download: e.target.value })}
                   className="input text-xs sm:w-auto sm:max-w-[240px]"
                 >
-                  <option value="always">Always (Wi-Fi &amp; Mobile Data)</option>
-                  <option value="wifi">Wi-Fi Only</option>
-                  <option value="never">Manual Tap Only</option>
+                  <option value="always">{t("Always (Wi-Fi &amp; Mobile Data)")}</option>
+                  <option value="wifi">{t("Wi-Fi Only")}</option>
+                  <option value="never">{t("Manual Tap Only")}</option>
                 </select>
               </div>
               <div className="p-4 rounded-xl border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <div className="text-sm font-medium">Clear Local &amp; Cached Data</div>
-                  <div className="text-xs text-ink-3">Purges local draft caches, expired notification buffers, and search cache.</div>
+                  <div className="text-sm font-medium">{t("Clear Local &amp; Cached Data")}</div>
+                  <div className="text-xs text-ink-3">{t("Purges local draft caches, expired notification buffers, and search cache.")}</div>
                 </div>
                 <button
                   type="button"
@@ -1208,7 +1208,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       // ignore storage quota errors
                     }
                     await loadSecurityAndData();
-                    setFeedback(`Cleared ${(res.clearedNotifications || 0) + (res.clearedExpiredStatuses || 0)} cached entries.`);
+                    setFeedback(t('Cleared {count} cached entries.', { count: (res.clearedNotifications || 0) + (res.clearedExpiredStatuses || 0) }));
                   }}
                   className="btn btn-secondary text-xs self-start sm:self-auto"
                 >
@@ -1220,7 +1220,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'appearance' && (
             <div className="space-y-4">
-              <h1 className="font-display text-2xl font-bold">Appearance & Theme</h1>
+              <h1 className="font-display text-2xl font-bold">{t("Appearance & Theme")}</h1>
               <div className="grid grid-cols-3 gap-3">
                 {(['light', 'dark', 'system'] as const).map((th) => (
                   <button
@@ -1236,13 +1236,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 ))}
               </div>
               <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
-                <span className="text-sm font-medium">Accent Color</span>
+                <span className="text-sm font-medium">{t("Accent Color")}</span>
                 <div className="flex items-center gap-2">
                   {['#2563eb', '#059669', '#7c3aed', '#d97706', '#e11d48'].map((hex) => (
                     <button
                       key={hex}
                       type="button"
-                      aria-label={`Accent color ${hex}`}
+                      aria-label={t('Accent color {hex}', { hex })}
                       onClick={() => patchSettings({ accent_color: hex })}
                       className={`w-7 h-7 rounded-full border-2 ${
                         settings.accent_color === hex ? 'border-[var(--ink)] scale-110' : 'border-transparent'
