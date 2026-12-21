@@ -67,19 +67,19 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
   );
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 bg-white dark:bg-slate-900">
+    <div className="flex-1 overflow-y-auto app-bg p-4 sm:p-6">
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="font-display text-2xl font-bold">Communities & Channels</h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-ink-3">
               Multi-channel guilds with announcement feeds, discussion rooms, member directories, and role-based moderation.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setShowCreate((s) => !s)}
-            className="min-h-[42px] px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-2 whitespace-nowrap"
+            className="btn btn-primary text-xs w-full sm:w-auto"
           >
             <Plus className="w-4 h-4" />
             <span>Create Community</span>
@@ -91,41 +91,41 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Discover public communities..."
-          className="w-full min-h-[42px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+          className="input text-sm"
         />
 
         {showCreate && (
-          <form onSubmit={createCommunity} className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-3">
+          <form onSubmit={createCommunity} className="p-4 sm:p-5 rounded-2xl border border-line surface-2 space-y-3">
             <h2 className="font-display text-base font-semibold">New Community</h2>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Community name"
-              className="w-full min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              className="input text-sm"
               required
             />
             <input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Community mission or topic"
-              className="w-full min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              className="input text-sm"
             />
             <textarea
               value={rules}
               onChange={(e) => setRules(e.target.value)}
               placeholder="Community rules..."
               rows={2}
-              className="w-full p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              className="input text-sm"
             />
             <label className="flex items-center gap-2 text-xs">
               <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
               <span>Public community (discoverable by all users)</span>
             </label>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700">
+              <button type="button" onClick={() => setShowCreate(false)} className="btn btn-secondary text-xs">
                 Cancel
               </button>
-              <button type="submit" className="px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white">
+              <button type="submit" className="btn btn-primary text-xs">
                 Create Community
               </button>
             </div>
@@ -134,36 +134,36 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
 
         <div className="grid grid-cols-1 gap-6">
           {filtered.map((comm) => (
-            <article key={comm.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900">
+            <article key={comm.id} className="card overflow-hidden">
               {comm.banner_url && (
-                <div className="h-40 w-full overflow-hidden bg-slate-900">
+                <div className="h-40 w-full overflow-hidden surface-2">
                   <img src={comm.banner_url} alt={comm.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                 </div>
               )}
-              <div className="p-6 space-y-4">
+              <div className="p-4 sm:p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h2 className="font-display text-xl font-bold">{comm.name}</h2>
-                      {!comm.is_public && <Lock className="w-4 h-4 text-slate-500" />}
+                      <h2 className="font-display text-xl font-bold break-words">{comm.name}</h2>
+                      {!comm.is_public && <Lock className="w-4 h-4 text-ink-3" />}
                     </div>
-                    <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{comm.description}</p>
-                    <div className="text-xs text-slate-500 font-mono mt-2 flex items-center gap-3">
-                      <button type="button" onClick={() => openMembers(comm)} className="inline-flex items-center gap-1 hover:text-blue-600 underline">
+                    <p className="text-sm text-ink-2 mt-1">{comm.description}</p>
+                    <div className="text-xs text-ink-3 font-mono mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <button type="button" onClick={() => openMembers(comm)} className="inline-flex items-center gap-1 hover:underline">
                         <Users className="w-3.5 h-3.5" /> {comm.member_count} members
                       </button>
                       <span>{comm.is_public ? 'Public' : 'Private'}</span>
                       <span>{comm.channels.length} channels</span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                     {(comm.my_role === 'owner' || comm.my_role === 'admin') && (
                       <button
                         type="button"
                         onClick={() => setAddingChannelTo(addingChannelTo === comm.id ? null : comm.id)}
-                        className="min-h-[40px] px-3 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5"
+                        className="btn btn-secondary text-xs"
                       >
-                        <Plus className="w-3.5 h-3.5 text-blue-600" />
+                        <Plus className="w-3.5 h-3.5 accent-text" />
                         <span>Add Channel</span>
                       </button>
                     )}
@@ -174,7 +174,7 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
                           await apiFetch(`/api/communities/${comm.id}/join`, { method: 'POST' });
                           await loadCommunities();
                         }}
-                        className="min-h-[40px] px-4 bg-blue-600 text-white text-xs font-semibold rounded-xl"
+                        className="btn btn-primary text-xs"
                       >
                         Join Community
                       </button>
@@ -183,49 +183,49 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
                 </div>
 
                 {addingChannelTo === comm.id && (
-                  <form onSubmit={createChannel} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row gap-2">
+                  <form onSubmit={createChannel} className="p-4 rounded-xl surface-2 border border-line flex flex-col sm:flex-row gap-2">
                     <input
                       value={channelTitle}
                       onChange={(e) => setChannelTitle(e.target.value)}
                       placeholder="Channel title (e.g. Releases)"
-                      className="flex-1 min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      className="input min-w-0 flex-1 text-xs"
                       required
                     />
                     <input
                       value={channelDesc}
                       onChange={(e) => setChannelDesc(e.target.value)}
                       placeholder="Topic description"
-                      className="flex-1 min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      className="input min-w-0 flex-1 text-xs"
                     />
-                    <button type="submit" className="min-h-[38px] px-4 bg-blue-600 text-white text-xs font-semibold rounded-lg">
+                    <button type="submit" className="btn btn-primary text-xs">
                       Create Channel
                     </button>
                   </form>
                 )}
 
                 {comm.rules && (
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 whitespace-pre-line">
-                    <div className="font-semibold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-1.5">
-                      <Shield className="w-3.5 h-3.5 text-blue-600" /> Community Rules
+                  <div className="p-3 rounded-xl surface-2 border border-line text-xs text-ink-2 whitespace-pre-line">
+                    <div className="font-semibold text-ink mb-1 flex items-center gap-1.5">
+                      <Shield className="w-3.5 h-3.5 accent-text" /> Community Rules
                     </div>
                     {comm.rules}
                   </div>
                 )}
 
                 <div className="space-y-2">
-                  <div className="text-xs font-semibold text-slate-500">Channels</div>
+                  <div className="text-xs font-semibold text-ink-3">Channels</div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {comm.channels.map((ch) => (
                       <button
                         key={ch.id}
                         type="button"
                         onClick={() => onOpenChannel(ch.id)}
-                        className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-500 text-left flex items-center gap-2.5 transition-colors"
+                        className="p-3 rounded-xl border border-line surface hover:border-[var(--accent-color)] text-left flex items-center gap-2.5 transition-colors"
                       >
-                        <Hash className="w-4 h-4 text-blue-600 shrink-0" />
+                        <Hash className="w-4 h-4 accent-text shrink-0" />
                         <div className="min-w-0">
                           <div className="text-sm font-semibold truncate">{ch.title}</div>
-                          <div className="text-xs text-slate-500 truncate">{ch.description}</div>
+                          <div className="text-xs text-ink-3 truncate">{ch.description}</div>
                         </div>
                       </button>
                     ))}
@@ -238,22 +238,23 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
       </div>
 
       {membersModal && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold">{membersModal.communityName} · Members</h2>
-              <button type="button" onClick={() => setMembersModal(null)} aria-label="Close members list">
+        <div role="dialog" aria-modal="true" className="sheet-overlay">
+          <div className="sheet sheet-lg space-y-4">
+            <div className="sheet-handle" />
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-lg font-bold break-words">{membersModal.communityName} · Members</h2>
+              <button type="button" onClick={() => setMembersModal(null)} aria-label="Close members list" className="icon-btn icon-btn-bordered">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="max-h-72 overflow-y-auto divide-y divide-line">
               {membersModal.members.map((m) => (
-                <div key={m.user_id} className="py-2.5 flex items-center justify-between text-xs">
-                  <div>
+                <div key={m.user_id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
                     <div className="font-semibold">{m.display_name}</div>
-                    <div className="font-mono text-slate-500">@{m.username || 'member'} · {m.presence_status}</div>
+                    <div className="font-mono text-ink-3 break-words">@{m.username || 'member'} · {m.presence_status}</div>
                   </div>
-                  <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono uppercase">{m.role}</span>
+                  <span className="px-2 py-0.5 rounded surface-2 font-mono uppercase shrink-0">{m.role}</span>
                 </div>
               ))}
             </div>
