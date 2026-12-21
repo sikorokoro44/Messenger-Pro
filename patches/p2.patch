@@ -1,0 +1,87 @@
+diff --git a/server.ts b/server.ts
+index 8d72cd5..cbd39f3 100644
+--- a/server.ts
++++ b/server.ts
+@@ -803,2 +803,20 @@ app.post('/api/auth/otp/request', async (req, res) => {
+-  const existing = db.prepare('SELECT 1 FROM users WHERE phone_e164 = ?').get(phoneE164);
+-  if (existing) {
++  const bodyRecord = req.body as Record<string, unknown>;
++  const requestedPurpose = String(bodyRecord.purpose ?? bodyRecord.mode ?? '').trim().toLowerCase();
++  const isSignIn = requestedPurpose === 'signin' || requestedPurpose === 'login' || requestedPurpose === 'sms_signin' || requestedPurpose === 'sms_login';
++  const otpPurpose = isSignIn ? 'signin' : 'registration';
++
++  const userRow = db.prepare('SELECT * FROM users WHERE phone_e164 = ?').get(phoneE164) as Record<string, unknown> | undefined;
++  if (isSignIn) {
++    if (!userRow) {
++      res.status(404).json({
++        error: 'No account was found for this phone number. Create a new account with an SMS code first.',
++        code: 'account_not_found',
++      });
++      return;
++    }
++    const signInCheck = canAccountSignIn(userRow);
++    if (!signInCheck.ok) {
++      res.status(403).json({ error: signInCheck.error, code: 'account_not_signable' });
++      return;
++    }
++  } else if (db.prepare('SELECT 1 FROM users WHERE phone_e164 = ?').get(phoneE164)) {
+@@ -809,3 +827 @@ app.post('/api/auth/otp/request', async (req, res) => {
+-      methods: accountMethodsFor(
+-        db.prepare('SELECT * FROM users WHERE phone_e164 = ?').get(phoneE164) as Record<string, unknown>
+-      ),
++      methods: accountMethodsFor(userRow),
+@@ -827 +843 @@ app.post('/api/auth/otp/request', async (req, res) => {
+-    .prepare(`SELECT * FROM otp_challenges WHERE phone_e164 = ? AND purpose = 'registration' ORDER BY created_at DESC LIMIT 1`)
++    .prepare(`SELECT * FROM otp_challenges WHERE phone_e164 = ? AND purpose = '${otpPurpose}' ORDER BY created_at DESC LIMIT 1`)
+@@ -854 +870 @@ app.post('/api/auth/otp/request', async (req, res) => {
+-      { to: phoneE164, code, purpose: 'registration' },
++      { to: phoneE164, code, purpose: otpPurpose },
+@@ -874 +890 @@ app.post('/api/auth/otp/request', async (req, res) => {
+-  db.prepare(`UPDATE otp_challenges SET status = 'expired' WHERE phone_e164 = ? AND purpose = 'registration' AND status = 'pending'`).run(
++  db.prepare(`UPDATE otp_challenges SET status = 'expired' WHERE phone_e164 = ? AND purpose = '${otpPurpose}' AND status = 'pending'`).run(
+@@ -886 +902 @@ app.post('/api/auth/otp/request', async (req, res) => {
+-    ) VALUES (?, ?, ?, 0, ?, 'pending', ?, 'registration', ?, NULL, ?, ?, ?, ?)
++    ) VALUES (?, ?, ?, 0, ?, 'pending', ?, '${otpPurpose}', ?, NULL, ?, ?, ?, ?)
+@@ -943 +959 @@ app.post('/api/auth/otp/verify', async (req, res) => {
+-    .prepare(`SELECT * FROM otp_challenges WHERE id = ? AND phone_e164 = ? AND purpose = 'registration'`)
++    .prepare(`SELECT * FROM otp_challenges WHERE id = ? AND phone_e164 = ?`)
+@@ -979,0 +996,39 @@ app.post('/api/auth/otp/verify', async (req, res) => {
++  const challengePurpose = String(row.purpose || 'registration').toLowerCase();
++  const isSignInChallenge =
++    challengePurpose === 'signin' ||
++    challengePurpose === 'login' ||
++    challengePurpose === 'sms_signin' ||
++    challengePurpose === 'sms_login';
++
++  if (isSignInChallenge) {
++    const account = db.prepare('SELECT * FROM users WHERE phone_e164 = ?').get(phone.e164) as Record<string, unknown> | undefined;
++    if (!account) {
++      res.status(404).json({ error: 'Account not found for this phone number.', code: 'account_not_found' });
++      return;
++    }
++    const signInCheck = canAccountSignIn(account);
++    if (!signInCheck.ok) {
++      res.status(403).json({ error: signInCheck.error, code: 'account_not_signable' });
++      return;
++    }
++    const now = new Date().toISOString();
++    db.prepare('UPDATE users SET last_login_at = ?, presence_status = ? WHERE id = ?').run(now, 'available', account.id);
++    const updatedUser = db.prepare('SELECT * FROM users WHERE id = ?').get(account.id) as Record<string, unknown>;
++    const { accessToken, sessionId } = issueSessionAndTokens(
++      res,
++      updatedUser,
++      'Web Browser',
++      'Web',
++      ip
++    );
++    logAuthEvent(String(account.id), phone.e164, 'sms_otp_login_success', ip, 0, { otpId, sessionId });
++    res.status(200).json({
++      accessToken,
++      sessionId,
++      user: formatUserRow(updatedUser),
++      settings: getSettingsForUser(String(account.id)),
++      phoneVerified: true,
++    });
++    return;
++  }
++
