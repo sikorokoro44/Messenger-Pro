@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Ban, CheckCircle2, FileUp, Lock, MessageSquare, Phone, Pin, QrCode, Search, ShieldCheck, Smartphone, Star, Trash2, UserPlus, Users, Video, X } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { useT } from '../i18n';
+import { useT, useLanguage, t, getDeviceLanguage, formatDate, formatTemplate } from '../i18n';
 import { computeSafetyNumber } from '../lib/crypto';
 import { extractNormalizedPhonesFromText, formatPhoneDisplay, hashContactPhoneClient } from '../lib/phone';
 import type { ContactRecord, MatchedContactUser, UserProfile, UserSettings } from '../lib/types';
@@ -16,15 +16,16 @@ interface ContactsViewProps {
   onStartCall: (peerId: string, peerName: string, callType: 'voice' | 'video') => void;
 }
 
-function contactLastSeenLabel(iso?: string | null): string {
-  if (!iso) return 'Offline';
+function contactLastSeenLabel(iso?: string | null, lang: string = getDeviceLanguage()): string {
+  const L = lang as any;
+  if (!iso) return t('Offline', L);
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'Offline';
+  if (Number.isNaN(d.getTime())) return t('Offline', L);
   const diffMins = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
-  if (diffMins < 1) return 'Last seen just now';
-  if (diffMins < 60) return `Last seen ${diffMins} min ago`;
-  if (diffMins < 24 * 60) return `Last seen ${Math.floor(diffMins / 60)} h ago`;
-  return `Last seen ${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}`;
+  if (diffMins < 1) return t('Last seen just now', L);
+  if (diffMins < 60) return formatTemplate(t('Last seen {mins} min ago', L), { mins: diffMins });
+  if (diffMins < 24 * 60) return formatTemplate(t('Last seen {hrs} h ago', L), { hrs: Math.floor(diffMins / 60) });
+  return formatTemplate(t('Last seen {date}', L), { date: formatDate(d, L, { day: 'numeric', month: 'short' }) });
 }
 
 export const ContactsView: React.FC<ContactsViewProps> = ({
@@ -37,6 +38,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   onStartCall,
 }) => {
   const t = useT();
+  const lang = useLanguage().lang;
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'online' | 'favorites' | 'blocked'>('all');
   const [sortBy, setSortBy] = useState<'favorites' | 'alpha' | 'recent'>('favorites');
@@ -104,7 +106,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       });
       setAddQuery('');
       setDiscoverResults([]);
-      setFeedback('Contact added to your directory. Tap the message icon to start a chat.');
+      setFeedback(t('Contact added to your directory. Tap the message icon to start a chat.'));
       await onRefreshContacts();
     } catch (err) {
       setFeedback((err as Error).message);
@@ -132,7 +134,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
   const runHashMatching = async (normalizedPhones: string[]) => {
     if (normalizedPhones.length === 0) {
-      setFeedback('No valid international or local phone numbers were found to check.');
+      setFeedback(t('No valid international or local phone numbers were found to check.'));
       return;
     }
     setMatchingBusy(true);
@@ -159,7 +161,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       contacts?: { select: (props: string[], opts?: { multiple?: boolean }) => Promise<Array<{ tel?: string[] }>> };
     }).contacts;
     if (!navContacts?.select) {
-      setFeedback('Browser Contact Picker API is unavailable on this desktop browser. Use local vCard (.vcf/.csv) import or enter numbers below.');
+      setFeedback(t('Browser Contact Picker API is unavailable on this desktop browser. Use local vCard (.vcf/.csv) import or enter numbers below.'));
       return;
     }
     try {
@@ -168,7 +170,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       const normalized = extractNormalizedPhonesFromText(rawNumbers, currentUser.country_code || '+1');
       await runHashMatching(normalized);
     } catch {
-      setFeedback('Contact selection cancelled.');
+      setFeedback(t('Contact selection cancelled.'));
     }
   };
 
@@ -205,7 +207,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
         <div className="w-full max-w-3xl mx-auto px-4 pt-5 pb-8 sm:p-6 space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="font-display text-[26px] leading-tight font-bold tracking-tight">Contacts</h1>
+              <h1 className="font-display text-[26px] leading-tight font-bold tracking-tight">{t("Contacts")}</h1>
               <p className="text-[13px] text-ink-3 mt-0.5 tabular-nums">{contacts.length} saved contact{contacts.length === 1 ? '' : 's'}</p>
             </div>
             <button
@@ -220,8 +222,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               className="btn btn-secondary min-h-[42px] rounded-full px-4 text-[13px] shrink-0"
             >
               <Users className="w-4 h-4" />
-              <span className="hidden sm:inline">Find friends from phone contacts</span>
-              <span className="sm:hidden">Find friends</span>
+              <span className="hidden sm:inline">{t("Find friends from phone contacts")}</span>
+              <span className="sm:hidden">{t("Find friends")}</span>
             </button>
           </div>
 
@@ -244,7 +246,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                       await persistContactsPermission(false);
                       setShowDiscoveryPanel(false);
                       setMatchedUsers([]);
-                      setFeedback('Contact access permission revoked.');
+                      setFeedback(t('Contact access permission revoked.'));
                     }}
                     className="text-xs text-red-600 hover:underline font-medium"
                   >
@@ -253,7 +255,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowDiscoveryPanel(false)}
-                    aria-label="Close contact discovery"
+                    aria-label={t("Close contact discovery")}
                     className="text-slate-400 hover:text-slate-700"
                   >
                     <X className="w-4 h-4" />
@@ -269,7 +271,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold inline-flex items-center gap-2"
                 >
                   <Smartphone className="w-4 h-4 text-blue-600" />
-                  <span>Select Device Contacts</span>
+                  <span>{t("Select Device Contacts")}</span>
                 </button>
                 <input
                   ref={fileInputRef}
@@ -285,7 +287,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold inline-flex items-center gap-2"
                 >
                   <FileUp className="w-4 h-4 text-blue-600" />
-                  <span>Import Local .vcf / .csv File</span>
+                  <span>{t("Import Local .vcf / .csv File")}</span>
                 </button>
               </div>
 
@@ -380,8 +382,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 <UserPlus className="w-4 h-4" />
               </span>
               <div>
-                <h2 className="font-display font-bold text-sm">Add a contact</h2>
-                <p className="text-xs text-ink-3">Enter a phone number or @username.</p>
+                <h2 className="font-display font-bold text-sm">{t("Add a contact")}</h2>
+                <p className="text-xs text-ink-3">{t("Enter a phone number or @username.")}</p>
               </div>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -389,8 +391,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 type="text"
                 value={addQuery}
                 onChange={(e) => handleDiscover(e.target.value)}
-                placeholder="Phone number or @username"
-                aria-label="Add contact by phone number or username"
+                placeholder={t("Phone number or @username")}
+                aria-label={t("Add contact by phone number or username")}
                 className="input flex-1"
               />
               <button type="submit" className="btn btn-primary sm:w-auto w-full">
@@ -455,7 +457,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   onClick={() => setFilter(f)}
                   className={`chip capitalize ${filter === f ? 'chip-active' : ''}`}
                 >
-                  {f === 'favorites' ? 'Favorites' : f}
+                  {f === 'favorites' ? t("Favorites") : f}
                 </button>
               ))}
             </div>
@@ -473,14 +475,14 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 />
               </div>
               <select
-                aria-label="Sort contacts"
+                aria-label={t("Sort contacts")}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as 'favorites' | 'alpha' | 'recent')}
                 className="input min-h-[42px] w-auto max-w-[40%] rounded-full surface-2 border-transparent text-xs font-medium pr-2"
               >
-                <option value="favorites">Favorites first</option>
-                <option value="alpha">A to Z</option>
-                <option value="recent">Recently active</option>
+                <option value="favorites">{t("Favorites first")}</option>
+                <option value="alpha">{t("A to Z")}</option>
+                <option value="recent">{t("Recently active")}</option>
               </select>
             </div>
           </div>
