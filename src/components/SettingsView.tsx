@@ -511,16 +511,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onChange={(e) => patchSettings({ privacy: { [field]: e.target.value as PrivacyScope } })}
                     className="input w-auto text-xs"
                   >
-                    <option value="everyone">Everyone</option>
-                    <option value="contacts">Contacts Only</option>
-                    <option value="nobody">Nobody</option>
+                    <option value="everyone">{t("Everyone")}</option>
+                    <option value="contacts">{t("Contacts Only")}</option>
+                    <option value="nobody">{t("Nobody")}</option>
                   </select>
                 </div>
               ))}
               <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
                 <div>
-                  <span className="text-sm font-medium block">Allow Contact Hash Matching</span>
-                  <span className="text-xs text-ink-3">Let friends who already have your phone number find you via SHA-256 contact discovery.</span>
+                  <span className="text-sm font-medium block">{t("Allow Contact Hash Matching")}</span>
+                  <span className="text-xs text-ink-3">{t("Let friends who already have your phone number find you via SHA-256 contact discovery.")}</span>
                 </div>
                 <input
                   type="checkbox"
@@ -529,7 +529,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </label>
               <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
-                <span className="text-sm font-medium">Send Read Receipts</span>
+                <span className="text-sm font-medium">{t("Send Read Receipts")}</span>
                 <input
                   type="checkbox"
                   checked={settings.privacy.read_receipts}
@@ -537,7 +537,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </label>
               <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
-                <span className="text-sm font-medium">Show Typing Indicators</span>
+                <span className="text-sm font-medium">{t("Show Typing Indicators")}</span>
                 <input
                   type="checkbox"
                   checked={settings.privacy.typing_indicators}
@@ -549,14 +549,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'notifications' && (
             <div className="space-y-5">
-              <h1 className="font-display text-2xl font-bold">Notifications & Web Push</h1>
+              <h1 className="font-display text-2xl font-bold">{t("Notifications & Web Push")}</h1>
               <div className="space-y-3">
                 {(
                   [
-                    { key: 'sound', label: 'Message & Call Sound Alerts' },
-                    { key: 'vibration', label: 'Haptic / Vibration Alerts' },
-                    { key: 'preview_text', label: 'Show Message Preview in Notifications' },
-                    { key: 'quiet_hours', label: 'Quiet Hours (Mute Popups)' },
+                    { key: 'sound', label: t("Message & Call Sound Alerts") },
+                    { key: 'vibration', label: t("Haptic / Vibration Alerts") },
+                    { key: 'preview_text', label: t("Show Message Preview in Notifications") },
+                    { key: 'quiet_hours', label: t("Quiet Hours (Mute Popups)") },
                   ] as const
                 ).map((item) => (
                   <label key={item.key} className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
@@ -589,7 +589,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       setErrorMsg(null);
                       try {
                         if (!('Notification' in window)) {
-                          setErrorMsg('Browser Notification API is unavailable in this environment.');
+                          setErrorMsg(t('Browser Notification API is unavailable in this environment.'));
                           return;
                         }
                         const perm = await Notification.requestPermission();
@@ -605,7 +605,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           }),
                         });
                         await loadSecurityAndData();
-                        setFeedback(`Web Push registration updated (browser permission: ${perm}).`);
+                        setFeedback(t('Web Push registration updated (browser permission: {perm}).', { perm }));
                       } catch (err) {
                         setErrorMsg((err as Error).message);
                       }
@@ -624,7 +624,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       if ('Notification' in window && Notification.permission === 'granted') {
                         new Notification(res.notification.title, { body: res.notification.body });
                       }
-                      setFeedback('Test push notification dispatched via WebSocket & stored in Notification Center.');
+                      setFeedback(t('Test push notification dispatched via WebSocket & stored in Notification Center.'));
                     }}
                     className="btn btn-secondary text-xs"
                   >
@@ -636,7 +636,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onClick={async () => {
                         await apiFetch('/api/notifications/push-subscribe', { method: 'DELETE' });
                         await loadSecurityAndData();
-                        setFeedback('Push subscription removed.');
+                        setFeedback(t('Push subscription removed.'));
                       }}
                       className="btn btn-danger text-xs"
                     >
@@ -650,7 +650,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'security' && (
             <div className="space-y-6">
-              <h1 className="font-display text-2xl font-bold">Security & Two-Factor Authentication</h1>
+              <h1 className="font-display text-2xl font-bold">{t("Security & Two-Factor Authentication")}</h1>
               <div className="p-5 rounded-2xl border border-line surface-2 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm font-semibold flex items-center gap-2">
@@ -677,7 +677,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <KeyRound className="w-4 h-4 accent-text" /> Authenticator App (TOTP 2FA)
                     </div>
                     <p className="text-xs text-ink-3 mt-0.5">
-                      Status: {currentUser.totp_enabled ? 'Enabled' : 'Not configured'}
+                      Status: {currentUser.totp_enabled ? t("Enabled") : 'Not configured'}
                     </p>
                   </div>
                   {currentUser.totp_enabled ? (
@@ -689,7 +689,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             method: 'POST',
                           });
                           setRecoveryCodes(res.recoveryCodes);
-                          setFeedback('New single-use recovery codes generated. Previous codes are invalidated.');
+                          setFeedback(t('New single-use recovery codes generated. Previous codes are invalidated.'));
                         }}
                         className="btn btn-secondary text-xs"
                       >
@@ -700,7 +700,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onClick={async () => {
                           await apiFetch('/api/auth/totp/disable', { method: 'POST' });
                           onUserUpdated({ ...currentUser, totp_enabled: false });
-                          setFeedback('TOTP 2FA disabled.');
+                          setFeedback(t('TOTP 2FA disabled.'));
                         }}
                         className="btn btn-danger text-xs"
                       >
@@ -730,7 +730,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <input
                         value={totpCode}
                         onChange={(e) => setTotpCode(e.target.value)}
-                        placeholder="Enter 6-digit authenticator code"
+                        placeholder={t("Enter 6-digit authenticator code")}
                         className="input min-w-0 flex-1 font-mono"
                       />
                       <button
@@ -743,7 +743,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           setRecoveryCodes(res.recoveryCodes);
                           onUserUpdated({ ...currentUser, totp_enabled: true });
                           setTotpSecret(null);
-                          setFeedback('TOTP 2FA enabled. Save your recovery codes.');
+                          setFeedback(t('TOTP 2FA enabled. Save your recovery codes.'));
                         }}
                         className="btn btn-primary text-xs"
                       >
@@ -755,7 +755,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 {recoveryCodes.length > 0 && (
                   <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs space-y-1">
-                    <div className="font-semibold">One-Time Recovery Codes:</div>
+                    <div className="font-semibold">{t("One-Time Recovery Codes:")}</div>
                     <div className="font-mono break-all">{recoveryCodes.join('  ·  ')}</div>
                   </div>
                 )}
@@ -778,7 +778,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <input
                     value={passkeyLabel}
                     onChange={(e) => setPasskeyLabel(e.target.value)}
-                    placeholder="Device label (e.g. Pixel Fingerprint)"
+                    placeholder={t("Device label (e.g. Pixel Fingerprint)")}
                     className="input min-w-0 flex-1 text-xs"
                   />
                   <button
@@ -787,7 +787,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       setErrorMsg(null);
                       try {
                         if (!isWebAuthnSupported()) {
-                          setErrorMsg('WebAuthn FIDO2 is unavailable in this browser.');
+                          setErrorMsg(t('WebAuthn FIDO2 is unavailable in this browser.'));
                           return;
                         }
                         const opts = await apiFetch<{
@@ -819,7 +819,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           }),
                         });
                         await loadSecurityAndData();
-                        setFeedback('Biometric / Fingerprint passkey enrolled.');
+                        setFeedback(t('Biometric / Fingerprint passkey enrolled.'));
                       } catch (err) {
                         setErrorMsg((err as Error).message);
                       }
@@ -836,8 +836,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <div>
                           <div className="font-semibold">{pk.device_label}</div>
                           <div className="font-mono text-ink-3">
-                            Added {new Date(pk.created_at).toLocaleDateString()}
-                            {pk.last_used_at ? ` · Last used ${new Date(pk.last_used_at).toLocaleDateString()}` : ''}
+                            Added {formatDate(new Date(pk.created_at), lang, { day: 'numeric', month: 'short', year: 'numeric' })}
+                            {pk.last_used_at ? ` · Last used ${formatDate(new Date(pk.last_used_at), lang, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}
                           </div>
                         </div>
                         <button
@@ -845,7 +845,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           onClick={async () => {
                             await apiFetch(`/api/auth/webauthn/${pk.id}`, { method: 'DELETE' });
                             await loadSecurityAndData();
-                            setFeedback('Biometric passkey removed.');
+                            setFeedback(t('Biometric passkey removed.'));
                           }}
                           className="btn btn-danger text-xs"
                         >
@@ -861,9 +861,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="card p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="font-semibold text-sm">
-                    App Lock ({currentUser.app_lock_enabled || currentUser.pin_enabled ? 'Enabled' : 'Off'})
+                    App Lock ({currentUser.app_lock_enabled || currentUser.pin_enabled ? t("Enabled") : t("Off")})
                   </div>
-                  <span className="text-[11px] text-ink-3">Optional · default off</span>
+                  <span className="text-[11px] text-ink-3">{t("Optional \u00b7 default off")}</span>
                 </div>
                 <p className="text-xs text-ink-3">
                   App Lock gates the local interface. It does not replace your passkey or trusted-device sign-in. Choose a 4–6 digit PIN or a
