@@ -1590,65 +1590,130 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   <p className="text-sm font-semibold">No contacts yet</p>
                   <p className="text-xs text-ink-3 mt-1 mb-4">Add someone by phone number first. Then you can chat here.</p>
                   {onOpenContacts && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowNewChat(false);
+                        onOpenContacts();
+                      }}
+                      className="btn btn-primary"
+                    >
+                      <UserPlus className="w-4 h-4" /> Add a contact
+                    </button>
+                  )}
+                </div>
+              ) : (
+                contacts
+                  .filter((c) => {
+                    const q = newChatSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      (c.local_alias || c.display_name || '').toLowerCase().includes(q) ||
+                      (c.username || '').toLowerCase().includes(q) ||
+                      c.phone_e164.includes(q)
+                    );
+                  })
+                  .map((c) => (
+                    <button
+                      key={c.contact_user_id}
+                      type="button"
+                      disabled={!onOpenDirectChat || startingChat === c.contact_user_id}
+                      onClick={() => void startDirectChat(c.contact_user_id)}
+                      className="w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-[var(--surface-2)] text-left transition-colors disabled:opacity-50"
+                    >
+                      <span className="avatar avatar-md">
+                        {c.avatar_url ? (
+                          <img src={c.avatar_url} alt={c.display_name} referrerPolicy="no-referrer" />
+                        ) : (
+                          initialsOf(c.local_alias || c.display_name || c.phone_e164)
+                        )}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold text-sm truncate">{c.local_alias || c.display_name}</span>
+                        <span className="block text-xs text-ink-3 truncate">
+                          {startingChat === c.contact_user_id ? 'Opening chat…' : formatPhoneShort(c.phone_e164)}
+                        </span>
+                      </span>
+                      <MessageSquare className="w-4 h-4 text-ink-3" />
+                    </button>
+                  ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Group Creation Modal */}
       {showGroupModal && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+        <div role="dialog" aria-modal="true" aria-label="Create group" className="sheet-overlay" onClick={() => setShowGroupModal(false)}>
+          <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-handle" />
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold">Create Group</h2>
-              <button type="button" onClick={() => setShowGroupModal(false)} aria-label="Close group dialog">
+              <h2 className="font-display text-lg font-bold">Create group</h2>
+              <button type="button" onClick={() => setShowGroupModal(false)} aria-label="Close group dialog" className="icon-btn">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={createGroup} className="space-y-4">
               <div>
-                <label htmlFor="grp-title" className="block text-xs font-medium mb-1">Group Name</label>
+                <label htmlFor="grp-title" className="field-label">Group name</label>
                 <input
                   id="grp-title"
                   value={groupTitle}
                   onChange={(e) => setGroupTitle(e.target.value)}
-                  placeholder="Product Engineering"
-                  className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  placeholder="Family, Work, Friends…"
+                  className="input"
                   required
                 />
               </div>
               <div>
-                <label htmlFor="grp-desc" className="block text-xs font-medium mb-1">Description</label>
+                <label htmlFor="grp-desc" className="field-label">Description <span className="font-normal text-ink-3">(optional)</span></label>
                 <input
                   id="grp-desc"
                   value={groupDesc}
                   onChange={(e) => setGroupDesc(e.target.value)}
-                  placeholder="Release coordination and sprint updates"
-                  className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  placeholder="What is this group about?"
+                  className="input"
                 />
               </div>
               <div>
-                <span className="block text-xs font-medium mb-2">Add Members</span>
-                <div className="max-h-40 overflow-y-auto space-y-1 border border-slate-200 dark:border-slate-800 rounded-lg p-2">
+                <span className="field-label">Add members</span>
+                <div className="max-h-48 overflow-y-auto space-y-0.5 surface-2 rounded-2xl p-1.5 thin-scroll">
                   {contacts.length === 0 ? (
-                    <p className="text-xs text-slate-500 p-2">
+                    <p className="text-xs text-ink-3 p-3 text-center">
                       No contacts yet. Add a contact from the Contacts tab first, then create the group.
                     </p>
                   ) : (
-                    contacts.map((c) => (
-                      <label key={c.contact_user_id} className="flex items-center gap-2 p-1.5 text-sm cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={selectedGroupMembers.includes(c.contact_user_id)}
-                          onChange={(e) => {
-                            setSelectedGroupMembers((prev) =>
-                              e.target.checked ? [...prev, c.contact_user_id] : prev.filter((id) => id !== c.contact_user_id)
-                            );
-                          }}
-                        />
-                        <span>{c.local_alias || c.display_name || c.phone_e164}</span>
-                      </label>
-                    ))
+                    contacts.map((c) => {
+                      const checked = selectedGroupMembers.includes(c.contact_user_id);
+                      return (
+                        <label
+                          key={c.contact_user_id}
+                          className={`flex items-center gap-3 p-2 rounded-xl text-sm cursor-pointer transition-colors ${checked ? 'bg-[color-mix(in_srgb,var(--accent-color)_12%,transparent)]' : 'hover:bg-[var(--surface-3)]'}`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="w-4 h-4 accent-[var(--accent-color)]"
+                            checked={checked}
+                            onChange={(e) => {
+                              setSelectedGroupMembers((prev) =>
+                                e.target.checked ? [...prev, c.contact_user_id] : prev.filter((id) => id !== c.contact_user_id)
+                              );
+                            }}
+                          />
+                          <span className="avatar avatar-sm">
+                            {c.avatar_url ? <img src={c.avatar_url} alt={c.display_name} referrerPolicy="no-referrer" /> : initialsOf(c.local_alias || c.display_name || c.phone_e164)}
+                          </span>
+                          <span className="truncate font-medium">{c.local_alias || c.display_name || c.phone_e164}</span>
+                        </label>
+                      );
+                    })
                   )}
                 </div>
               </div>
-              <button type="submit" className="w-full min-h-[44px] bg-blue-600 text-white rounded-xl font-semibold text-sm">
-                Create Group
+              <button type="submit" className="btn btn-primary w-full">
+                <Users className="w-4 h-4" />
+                Create group{selectedGroupMembers.length > 0 ? ` (${selectedGroupMembers.length})` : ''}
               </button>
             </form>
           </div>
@@ -1657,8 +1722,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
       {/* Poll Modal */}
       {showPollModal && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+        <div role="dialog" aria-modal="true" className="sheet-overlay">
+          <div className="sheet space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">Create Poll</h2>
               <button type="button" onClick={() => setShowPollModal(false)} aria-label="Close poll dialog">
@@ -1670,7 +1735,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 value={pollQuestion}
                 onChange={(e) => setPollQuestion(e.target.value)}
                 placeholder="Ask a question..."
-                className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                className="input"
                 required
               />
               {pollOptions.map((opt, idx) => (
@@ -1679,7 +1744,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   value={opt}
                   onChange={(e) => setPollOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))}
                   placeholder={`Option ${idx + 1}`}
-                  className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  className="input"
                 />
               ))}
               <button
@@ -1689,7 +1754,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               >
                 + Add option
               </button>
-              <button type="submit" className="w-full min-h-[44px] bg-blue-600 text-white rounded-xl font-semibold text-sm">
+              <button type="submit" className="btn btn-primary w-full">
                 Post Poll
               </button>
             </form>
@@ -1699,8 +1764,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
       {/* Safety Number & Thread Controls Modal */}
       {showSafetyModal && activeConv && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+        <div role="dialog" aria-modal="true" className="sheet-overlay">
+          <div className="sheet space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">Thread Security & Options</h2>
               <button type="button" onClick={() => setShowSafetyModal(false)} aria-label="Close thread options">
@@ -1708,28 +1773,28 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               </button>
             </div>
             {safetyNumber && (
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="p-4 rounded-2xl surface-2 space-y-2">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Lock className="w-4 h-4 text-emerald-600" />
                   <span>End-to-End Safety Number</span>
                 </div>
-                <p className="font-mono text-sm tracking-wider tabular-nums text-slate-800 dark:text-slate-200">{safetyNumber}</p>
-                <p className="text-xs text-slate-500">Compare this 30-digit fingerprint with {activeConv.title} to verify key integrity.</p>
+                <p className="font-mono text-sm tracking-wider tabular-nums break-all">{safetyNumber}</p>
+                <p className="text-xs text-ink-3">Compare this 30-digit fingerprint with {activeConv.title} to verify key integrity.</p>
               </div>
             )}
             {activeConv.type === 'group' && (
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+              <div className="p-4 rounded-2xl surface-2 space-y-3 text-xs">
                 <div className="font-semibold">Group Members</div>
                 <div className="space-y-1">
                   {groupMembers.map((m) => (
                     <div key={m.id} className="flex items-center justify-between gap-2">
                       <span>{m.display_name || m.username || m.id}</span>
-                      <span className="font-mono text-slate-500">{m.role}</span>
+                      <span className="font-mono text-ink-3">{m.role}</span>
                     </div>
                   ))}
                 </div>
                 {contacts.filter((c) => !groupMembers.some((m) => m.id === c.contact_user_id)).length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <div className="space-y-2 pt-3 border-t border-line">
                     <div className="font-semibold">Add Members from Contacts</div>
                     <div className="max-h-32 overflow-y-auto space-y-1">
                       {contacts
@@ -1753,7 +1818,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                       type="button"
                       disabled={addingMembers || selectedNewMembers.length === 0}
                       onClick={() => void addGroupMembers()}
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-50"
+                      className="btn btn-primary w-full min-h-[42px]"
                     >
                       {addingMembers ? 'Adding...' : `Add ${selectedNewMembers.length || ''} Member${selectedNewMembers.length === 1 ? '' : 's'}`}
                     </button>
@@ -1768,7 +1833,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   setShowSafetyModal(false);
                   setShowMsgSearch(true);
                 }}
-                className="w-full min-h-[42px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm flex items-center justify-between"
+                className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
                 <span>Search in Thread</span>
                 <Search className="w-4 h-4" />
@@ -1779,7 +1844,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   setShowSafetyModal(false);
                   setShowGalleryModal(true);
                 }}
-                className="w-full min-h-[42px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm flex items-center justify-between"
+                className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
                 <span>Shared Media, Files & Pinned</span>
                 <ImageIcon className="w-4 h-4" />
@@ -1791,7 +1856,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   await onRefreshConversations();
                   setShowSafetyModal(false);
                 }}
-                className="w-full min-h-[42px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm flex items-center justify-between"
+                className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
                 <span>{activeConv.pinned ? 'Unpin Conversation' : 'Pin Conversation'}</span>
                 <Pin className="w-4 h-4" />
@@ -1803,7 +1868,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   await onRefreshConversations();
                   setShowSafetyModal(false);
                 }}
-                className="w-full min-h-[42px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm flex items-center justify-between"
+                className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
                 <span>{activeConv.muted ? 'Unmute Notifications' : 'Mute Notifications'}</span>
                 <VolumeX className="w-4 h-4" />
@@ -1815,7 +1880,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   await onRefreshConversations();
                   setShowSafetyModal(false);
                 }}
-                className="w-full min-h-[42px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm flex items-center justify-between"
+                className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
                 <span>{activeConv.archived ? 'Unarchive Thread' : 'Archive Thread'}</span>
                 <Archive className="w-4 h-4" />
@@ -1828,7 +1893,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   await onRefreshConversations();
                   setShowSafetyModal(false);
                 }}
-                className="w-full min-h-[42px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm flex items-center justify-between"
+                className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
                 <span>{activeConv.disappearing_ttl > 0 ? 'Disable Disappearing Messages' : 'Enable 24h Disappearing Messages'}</span>
                 <Clock className="w-4 h-4" />
@@ -1844,7 +1909,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   a.click();
                   URL.revokeObjectURL(url);
                 }}
-                className="w-full min-h-[42px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm flex items-center justify-between"
+                className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
                 <span>Export Conversation JSON</span>
                 <Download className="w-4 h-4" />
