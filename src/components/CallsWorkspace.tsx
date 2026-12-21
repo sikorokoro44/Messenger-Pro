@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useT, useLanguage, formatDateTime } from '../i18n';
 import {
   Activity,
   Hand,
@@ -67,6 +68,8 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
   onLeaveRoom,
   onToggleHand,
 }) => {
+  const t = useT();
+  const lang = useLanguage().lang;
   const [calls, setCalls] = useState<CallRecord[]>([]);
   const [callLinks, setCallLinks] = useState<CallLinkRecord[]>([]);
   const [search, setSearch] = useState('');
@@ -87,7 +90,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
   const [netStats, setNetStats] = useState<{ rttMs: number; lossPct: number; grade: string; bars: number }>({
     rttMs: 24,
     lossPct: 0,
-    grade: 'Excellent',
+    grade: t("Excellent"),
     bars: 4,
   });
 
@@ -417,7 +420,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="font-display text-2xl font-bold">Voice & Video Calls</h1>
+              <h1 className="font-display text-2xl font-bold">{t("Voice & Video Calls")}</h1>
               <span className="text-xs font-mono px-2.5 py-1 rounded-lg border border-line surface-2 text-ink-2">
                 {iceMode === 'stun+turn' ? 'STUN + TURN Relay' : 'STUN Direct (TURN Optional)'}
               </span>
@@ -430,7 +433,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
             <input
               value={roomTitle}
               onChange={(e) => setRoomTitle(e.target.value)}
-              placeholder="Room title (optional)"
+              placeholder={t("Room title (optional)")}
               className="input text-sm"
             />
             <button
@@ -439,7 +442,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
               className="btn btn-secondary text-xs w-full sm:w-auto"
             >
               <Link2 className="w-4 h-4 accent-text" />
-              <span>Create Call Link</span>
+              <span>{t("Create Call Link")}</span>
             </button>
           </div>
         </div>
@@ -474,10 +477,10 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
           <div className="rounded-2xl border border-line bg-slate-950 text-white p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-xs font-mono accent-text">GROUP CALL LOBBY · {activeRoomId}</div>
+                <div className="text-xs font-mono accent-text">{t('GROUP CALL LOBBY')} · {activeRoomId}</div>
                 <h2 className="font-display text-lg font-bold flex items-center gap-2 mt-0.5">
                   <Users className="w-4 h-4 accent-text" />
-                  <span>Active Participants ({roomParticipants.length})</span>
+                  <span>{t('Active Participants ({count})', { count: roomParticipants.length })}</span>
                 </h2>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -511,7 +514,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                       <Hand className="w-3.5 h-3.5" /> Hand Up
                     </span>
                   ) : (
-                    <span className="text-emerald-400 font-mono">Connected</span>
+                    <span className="text-emerald-400 font-mono">{t("Connected")}</span>
                   )}
                 </div>
               ))}
@@ -555,7 +558,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                   {(cameraOff || mediaNotice) && (
                     <div className="text-center p-4 text-xs text-ink-3">{mediaNotice || 'Local camera muted'}</div>
                   )}
-                  <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/60 text-[10px] font-mono">You</span>
+                  <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/60 text-[10px] font-mono">{t("You")}</span>
                 </div>
                 <div className="relative aspect-video w-full rounded-xl bg-slate-900 border border-white/10 overflow-hidden flex items-center justify-center">
                   <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-full object-cover" />
@@ -570,13 +573,13 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={toggleMute}
-                aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
+                aria-label={muted ? t('Unmute microphone') : t('Mute microphone')}
                 className={`min-h-[44px] px-4 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 ${
                   muted ? 'bg-amber-500 text-slate-950 border-amber-500' : 'bg-white/10 hover:bg-white/15 border border-white/10 text-white'
                 }`}
               >
                 {muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                <span>{muted ? 'Unmute' : 'Mute'}</span>
+                <span>{muted ? t("Unmute") : t("Mute")}</span>
               </button>
               <button
                 type="button"
@@ -584,7 +587,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                 className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-semibold inline-flex items-center gap-2"
               >
                 <Volume2 className="w-4 h-4" />
-                <span>{speakerMode ? 'Speaker' : 'Earpiece'}</span>
+                <span>{speakerMode ? t("Speaker") : t("Earpiece")}</span>
               </button>
               <button
                 type="button"
@@ -594,7 +597,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                 }`}
               >
                 {onHold ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-                <span>{onHold ? 'Resume' : 'Hold'}</span>
+                <span>{onHold ? t("Resume") : t("Hold")}</span>
               </button>
               {activeCall.callType === 'video' && (
                 <>
@@ -612,7 +615,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                     className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-semibold inline-flex items-center gap-2"
                   >
                     <RefreshCw className="w-4 h-4" />
-                    <span>Flip Camera</span>
+                    <span>{t("Flip Camera")}</span>
                   </button>
                   <button
                     type="button"
@@ -620,7 +623,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                     className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-semibold inline-flex items-center gap-2"
                   >
                     <PictureInPicture2 className="w-4 h-4" />
-                    <span>PiP</span>
+                    <span>{t("PiP")}</span>
                   </button>
                 </>
               )}
@@ -645,7 +648,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                 className="btn btn-danger-solid text-xs min-h-[44px]"
               >
                 <PhoneOff className="w-4 h-4" />
-                <span>End Call</span>
+                <span>{t("End Call")}</span>
               </button>
             </div>
           </div>
@@ -653,7 +656,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
 
         {/* Quick Dial Contacts */}
         <div className="space-y-3">
-          <h2 className="font-display text-sm font-semibold text-ink-2">Quick Dial</h2>
+          <h2 className="font-display text-sm font-semibold text-ink-2">{t("Quick Dial")}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {contacts.slice(0, 6).map((c) => (
               <div
@@ -668,7 +671,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => onStartCall(c.contact_user_id, c.display_name, 'voice')}
-                    aria-label={`Voice call ${c.display_name}`}
+                    aria-label={t('Voice call {name}', { name: c.display_name })}
                     className="icon-btn icon-btn-bordered"
                   >
                     <Phone className="w-4 h-4" />
@@ -676,7 +679,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => onStartCall(c.contact_user_id, c.display_name, 'video')}
-                    aria-label={`Video call ${c.display_name}`}
+                    aria-label={t('Video call {name}', { name: c.display_name })}
                     className="icon-btn icon-btn-bordered"
                   >
                     <Video className="w-4 h-4" />
@@ -690,7 +693,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
         {/* Saved Call Links */}
         {callLinks.length > 0 && (
           <div className="space-y-3">
-            <h2 className="font-display text-sm font-semibold text-ink-2">Active Call Links</h2>
+            <h2 className="font-display text-sm font-semibold text-ink-2">{t("Active Call Links")}</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {callLinks.map((lnk) => (
                 <div key={lnk.id} className="card p-4 flex items-center justify-between gap-3 text-xs">
@@ -716,18 +719,18 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
         {/* Call History */}
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="font-display text-sm font-semibold text-ink-2">Recent Call History</h2>
+            <h2 className="font-display text-sm font-semibold text-ink-2">{t("Recent Call History")}</h2>
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search call history..."
+              placeholder={t("Search call history...")}
               className="input text-sm sm:w-64"
             />
           </div>
           <div className="card overflow-hidden divide-y divide-line">
             {filteredCalls.length === 0 ? (
-              <div className="p-8 text-center text-sm text-ink-3">No call records yet.</div>
+              <div className="p-8 text-center text-sm text-ink-3">{t("No call records yet.")}</div>
             ) : (
               filteredCalls.map((call) => (
                 <div key={call.id} className="p-4 flex items-start gap-3 text-sm">
@@ -742,7 +745,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                         {call.caller_name} → {call.peer_name}
                       </div>
                       <div className="text-xs text-ink-3 font-mono tabular-nums break-words">
-                        {call.call_type} · {call.status} · {call.duration_sec}s · {new Date(call.started_at).toLocaleString()}
+                        {call.call_type} · {call.status} · {call.duration_sec}s · {formatDateTime(new Date(call.started_at), lang)}
                       </div>
                     </div>
                   </div>
