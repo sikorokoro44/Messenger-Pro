@@ -129,7 +129,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
   const validateIdentity = (): string | null => {
     const phoneCheck = validatePhoneNumber(dialCode, nationalNumber);
     if (!phoneCheck.valid) {
-      setError(phoneCheck.error || 'Enter a valid international phone number.');
+      setError(phoneCheck.error || t('Enter a valid international phone number.'));
       return null;
     }
     setActivePhoneE164(phoneCheck.e164);
@@ -277,7 +277,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
         const result = String(reader.result || '');
         resolve(result.includes(',') ? result.split(',')[1] : result);
       };
-      reader.onerror = () => reject(reader.error || new Error('Could not read photo'));
+      reader.onerror = () => reject(reader.error || new Error(t('Could not read photo')));
       reader.readAsDataURL(file);
     });
 
@@ -340,7 +340,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
       if (!res.found) {
         setLoginMethods(null);
         setPasskeyLoginOptions(null);
-        setError(res.error || 'No account was found for that phone number.');
+        setError(res.error || t('No account was found for that phone number.'));
         return null;
       }
       setLoginMethods(res.methods);
@@ -743,7 +743,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 className="btn btn-primary w-full min-h-[50px] text-[15px]"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Phone className="w-4 h-4" />}
-                <span>{loading ? 'Sending code…' : 'Send SMS Code'}</span>
+                <span>{loading ? t('Sending code…') : t('Send SMS Code')}</span>
               </button>
             </form>
           </div>
@@ -802,7 +802,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 className="btn btn-primary w-full min-h-[50px] text-[15px]"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-                <span>{loading ? t("Verifying\u2026") : 'Verify & Create Account'}</span>
+                <span>{loading ? t("Verifying\u2026") : t('Verify & Create Account')}</span>
               </button>
             </form>
 
@@ -892,7 +892,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 className="btn btn-primary w-full min-h-[50px] text-[15px]"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                <span>{loading ? t("Saving\u2026") : 'Save & Continue'}</span>
+                <span>{loading ? t("Saving\u2026") : t('Save & Continue')}</span>
               </button>
               <button
                 type="button"
@@ -936,7 +936,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 className="btn btn-primary w-full min-h-[50px] text-[15px]"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Fingerprint className="w-4 h-4" />}
-                <span>{loading ? 'Creating passkey…' : 'Enroll Passkey on This Device'}</span>
+                <span>{loading ? t('Creating passkey…') : t('Enroll Passkey on This Device')}</span>
               </button>
               <button
                 type="button"
@@ -1174,8 +1174,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
       </main>
 
       <footer className="px-5 py-5 text-center text-[11px] text-ink-3 leading-relaxed max-w-md mx-auto">
-        Optional App Lock is off by default. New accounts are verified by SMS; sign-in still requires a passkey or an approved trusted
-        device, never a password, carrier lookup, or SMS fallback.
+        {t('Optional App Lock is off by default. New accounts are verified by SMS; sign-in still requires a passkey or an approved trusted device, never a password, carrier lookup, or SMS fallback.')}
       </footer>
     </div>
   );
