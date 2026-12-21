@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useT } from '../i18n';
 import { Crop, EyeOff, RotateCw, SlidersHorizontal, Upload, X } from 'lucide-react';
 
 interface ImageEditorModalProps {
@@ -17,6 +18,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   onCancel,
   onConfirm,
 }) => {
+  const t = useT();
   const [rotation, setRotation] = useState(0);
   const [aspect, setAspect] = useState<CropAspect>('original');
   const [quality, setQuality] = useState<QualityPreset>(defaultLowData ? 'low' : 'standard');
@@ -120,16 +122,16 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Image Compression and Crop Studio" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+    <div role="dialog" aria-modal="true" aria-label={t("Image Compression and Crop Studio")} className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
       <div className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4 shadow-2xl">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-display text-lg font-bold">Image Prep Studio</h2>
+            <h2 className="font-display text-lg font-bold">{t("Image Prep Studio")}</h2>
             <p className="text-xs text-slate-500 font-mono">
               {file.name} · {previewDimensions.w}×{previewDimensions.h}px
             </p>
           </div>
-          <button type="button" onClick={onCancel} aria-label="Cancel image upload">
+          <button type="button" onClick={onCancel} aria-label={t("Cancel image upload")}>
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -172,9 +174,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             </span>
             <div className="flex flex-wrap gap-1.5">
               {([
-                { id: 'low', label: 'Low-Data (58%)' },
-                { id: 'standard', label: 'Balanced (82%)' },
-                { id: 'original', label: 'Original' },
+                { id: 'low', label: t("Low-Data (58%)") },
+                { id: 'standard', label: t("Balanced (82%)") },
+                { id: 'original', label: t("Original") },
               ] as const).map((q) => (
                 <button
                   key={q.id}
@@ -195,8 +197,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           <div className="flex items-center gap-2">
             <EyeOff className="w-4 h-4 text-amber-600" />
             <div>
-              <div className="font-semibold">Send as View-Once Media</div>
-              <div className="text-slate-500">Attachment expires automatically after the recipient opens it once.</div>
+              <div className="font-semibold">{t("Send as View-Once Media")}</div>
+              <div className="text-slate-500">{t("Attachment expires automatically after the recipient opens it once.")}</div>
             </div>
           </div>
           <input type="checkbox" checked={viewOnce} onChange={(e) => setViewOnce(e.target.checked)} />
