@@ -1,0 +1,82 @@
+diff --git a/src/components/SettingsView.tsx b/src/components/SettingsView.tsx
+index b605ce3..2928461 100644
+--- a/src/components/SettingsView.tsx
++++ b/src/components/SettingsView.tsx
+@@ -20,6 +20,7 @@ import {
+   User,
+ } from 'lucide-react';
+ import { apiFetch } from '../lib/api';
++import { setDeviceLanguage, setStoredUserLanguage, normalizeLang, useT } from '../i18n';
+ import { calculateSecurityScore } from '../lib/crypto';
+ import { createBrowserPasskey, isWebAuthnSupported } from '../lib/webauthnClient';
+ import { copyToClipboard, prepareProfilePhoto } from '../lib/profilePhoto';
+@@ -98,6 +99,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
+     readSessionSavedBytes(`mp_data_saved_${currentUser.id}`),
+   );
+   const connectionType = detectConnectionType();
++  const t = useT();
+ 
+   useEffect(() => {
+     const refreshSaved = () => setSessionSavedBytes(readSessionSavedBytes(`mp_data_saved_${currentUser.id}`));
+@@ -225,18 +227,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
+   });
+ 
+   const navItems: Array<{ id: SettingsTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+-    { id: 'account', label: 'Account & Profile', icon: User },
+-    { id: 'privacy', label: 'Privacy Controls', icon: Shield },
+-    { id: 'notifications', label: 'Notifications & Push', icon: Bell },
+-    { id: 'security', label: 'Security & 2FA', icon: Lock },
+-    { id: 'encryption', label: 'Encryption', icon: KeyRound },
+-    { id: 'devices', label: 'Devices & Sessions', icon: Laptop },
+-    { id: 'backup', label: 'Backup & Restore', icon: Database },
+-    { id: 'storage', label: 'Data & Storage', icon: HardDrive },
+-    { id: 'appearance', label: 'Appearance', icon: Palette },
+-    { id: 'language', label: 'Language & RTL', icon: Globe },
+-    { id: 'accessibility', label: 'Accessibility', icon: Accessibility },
+-    { id: 'help', label: 'Help & Support', icon: HelpCircle },
++    { id: 'account', label: t('settings.account'), icon: User },
++    { id: 'privacy', label: t('settings.privacy'), icon: Shield },
++    { id: 'notifications', label: t('settings.notifications'), icon: Bell },
++    { id: 'security', label: t('settings.security'), icon: Lock },
++    { id: 'encryption', label: t('settings.encryption'), icon: KeyRound },
++    { id: 'devices', label: t('settings.devices'), icon: Laptop },
++    { id: 'backup', label: t('settings.backup'), icon: Database },
++    { id: 'storage', label: t('settings.storage'), icon: HardDrive },
++    { id: 'appearance', label: t('settings.appearance'), icon: Palette },
++    { id: 'language', label: t('settings.language'), icon: Globe },
++    { id: 'accessibility', label: t('settings.accessibility'), icon: Accessibility },
++    { id: 'help', label: t('settings.help'), icon: HelpCircle },
+   ];
+ 
+   return (
+@@ -1294,20 +1296,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
+ 
+           {tab === 'language' && (
+             <div className="space-y-4">
+-              <h1 className="font-display text-2xl font-bold">Language & Directionality</h1>
++              <h1 className="font-display text-2xl font-bold">{t('lang.title')}</h1>
+               <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
+                 <span className="text-sm font-medium">Interface Language</span>
+                 <select
+                   aria-label="Interface language"
+                   value={settings.language}
+-                  onChange={(e) => patchSettings({ language: e.target.value })}
++                  onChange={(e) => {
++                    const lang = e.target.value;
++                    patchSettings({ language: lang });
++                    const normalized = normalizeLang(lang);
++                    setDeviceLanguage(normalized);
++                    setStoredUserLanguage(currentUser.id, normalized);
++                  }}
+                   className="input w-auto text-xs"
+                 >
+-                  <option value="en">English (US)</option>
+-                  <option value="es">Español</option>
+-                  <option value="fr">Français</option>
+-                  <option value="de">Deutsch</option>
+-                  <option value="ar">العربية</option>
++                  <option value="en">English</option>
++                  <option value="ss">siSwati</option>
+                 </select>
+               </div>
+               <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
