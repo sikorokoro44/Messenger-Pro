@@ -447,7 +447,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         setE2eeSetupError(null);
       } catch (err) {
         if (!cancelled) {
-          setE2eeSetupError((err as Error).message || 'Encryption keys could not be set up on this device.');
+          setE2eeSetupError((err as Error).message || t('Encryption keys could not be set up on this device.'));
         }
       }
     })();
@@ -493,7 +493,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
           }
           setE2eePeerWarning(null);
         } else if (change.warning) {
-          setE2eePeerWarning(describePeerKeyChange(change, activeConv?.title || 'this contact'));
+          setE2eePeerWarning(describePeerKeyChange(change, activeConv?.title || t('this contact')));
         } else {
           setE2eePeerWarning(null);
         }
@@ -509,7 +509,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       } catch (err) {
         if (cancelled) return;
         setPeerE2eeDevices([]);
-        setE2eeSetupError((err as Error).message || 'Could not load encryption keys.');
+        setE2eeSetupError((err as Error).message || t('Could not load encryption keys.'));
       }
     })();
     return () => {
@@ -526,7 +526,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       for (const m of messages) {
         if (isE2eeBody(m.body)) {
           if (!e2eeBundle) {
-            nextErrors[m.id] = 'No local encryption key is loaded on this device.';
+            nextErrors[m.id] = t('No local encryption key is loaded on this device.');
             continue;
           }
           try {
@@ -536,13 +536,13 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               conversationId: m.conversation_id,
             });
           } catch (err) {
-            nextErrors[m.id] = (err as Error).message || 'Could not decrypt this message. The key is missing or wrong.';
+            nextErrors[m.id] = (err as Error).message || t('Could not decrypt this message. The key is missing or wrong.');
           }
         } else if (m.body.startsWith('[E2EE:AES-GCM:v1]') && activeConv?.peer_public_key) {
           try {
             legacy[m.id] = await decryptE2eeMessage(m.body, currentUser.public_key, activeConv.peer_public_key);
           } catch {
-            legacy[m.id] = '[Legacy encrypted envelope — unable to verify key]';
+            legacy[m.id] = t('[Legacy encrypted envelope — unable to verify key]');
           }
         }
       }
@@ -885,7 +885,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       const base64Data = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.onerror = () => reject(new Error(t('Failed to read file')));
         reader.readAsDataURL(uploadFile);
       });
       const res = await apiFetch<{
@@ -931,7 +931,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     setErrorBanner(null);
     try {
       const response = await fetch(m.attachment.download_url);
-      if (!response.ok) throw new Error('Could not download the encrypted attachment.');
+      if (!response.ok) throw new Error(t('Could not download the encrypted attachment.'));
       const cipherBytes = new Uint8Array(await response.arrayBuffer());
       const plainBytes = await decryptAttachmentBytes(
         bytesToBase64(cipherBytes),
@@ -945,7 +945,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         [m.id]: { url, filename: descriptor.filename, mime_type: descriptor.mime_type },
       }));
     } catch (err) {
-      setErrorBanner((err as Error).message || 'Could not decrypt this attachment.');
+      setErrorBanner((err as Error).message || t('Could not decrypt this attachment.'));
     } finally {
       setAttachmentBusyId(null);
     }
@@ -1081,7 +1081,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       setDeleteTarget(null);
       if (activeConversationId) await fetchMessages(activeConversationId, highlightedMessageId);
       await onRefreshConversations();
-      showActionNotice(scope === 'me' ? 'Message deleted for you.' : 'Message deleted for everyone.');
+      showActionNotice(scope === 'me' ? t('Message deleted for you.') : t('Message deleted for everyone.'));
     } catch (err) {
       setErrorBanner((err as Error).message);
       setDeleteTarget(null);
@@ -1091,7 +1091,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const submitReport = async () => {
     if (!reportTarget) return;
     if (reportReason.trim().length < 3) {
-      setReportError('Tell us what happened (at least 3 characters).');
+      setReportError(t('Tell us what happened (at least 3 characters).'));
       return;
     }
     setReportBusy(true);
@@ -1107,7 +1107,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       });
       setReportTarget(null);
       setReportReason('');
-      showActionNotice('Report sent to moderators.');
+      showActionNotice(t('Report sent to moderators.'));
     } catch (err) {
       setReportError((err as Error).message);
     } finally {
@@ -1125,7 +1125,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       await onRefreshConversations();
       setShowSafetyModal(false);
       setThreadConfirm(null);
-      showActionNotice(res.blocked ? 'User blocked. Messages are paused.' : 'User unblocked.');
+      showActionNotice(res.blocked ? t('User blocked. Messages are paused.') : t('User unblocked.'));
     } catch (err) {
       setErrorBanner((err as Error).message);
     }
@@ -1139,7 +1139,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       setThreadConfirm(null);
       await onRefreshConversations();
       await fetchMessages(activeConv.id);
-      showActionNotice('All messages cleared from your view.');
+      showActionNotice(t('All messages cleared from your view.'));
     } catch (err) {
       setErrorBanner((err as Error).message);
     }
@@ -1153,7 +1153,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       setThreadConfirm(null);
       onSelectConversation(null);
       await onRefreshConversations();
-      showActionNotice('Chat deleted from your list.');
+      showActionNotice(t('Chat deleted from your list.'));
     } catch (err) {
       setErrorBanner((err as Error).message);
     }
@@ -1310,10 +1310,10 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               </h3>
               <p className="text-sm text-ink-3 mt-1 max-w-[240px]">
                 {searchTerm.trim()
-                  ? 'Try another name or word from a message.'
+                  ? t('Try another name or word from a message.')
                   : filter !== 'all'
-                    ? 'Pick another filter above to see your chats.'
-                    : 'Start a private chat with someone you know, or create a group for your people.'}
+                    ? t('Pick another filter above to see your chats.')
+                    : t('Start a private chat with someone you know, or create a group for your people.')}
               </p>
               {filter === 'all' && !searchTerm.trim() && (
                 <div className="flex flex-col gap-2 mt-4 w-full max-w-[220px]">
@@ -1367,7 +1367,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                           </span>
                         ) : conv.last_message_encrypted ? (
                           <span className="inline-flex items-center gap-1">
-                            <Lock className="w-3 h-3 shrink-0" /> {conv.last_message_body || 'Encrypted message'}
+                            <Lock className="w-3 h-3 shrink-0" /> {conv.last_message_body || t('Encrypted message')}
                           </span>
                         ) : (
                           conv.last_message_body || (conv.last_message_type ? `[${conv.last_message_type}]` : t('chats.noMessages'))
@@ -1467,7 +1467,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                         }`}
                       >
                         <Lock className="w-3 h-3" />
-                        {e2eeFullyActive ? (e2eeVerified ? 'Encrypted · Verified' : t("Encrypted")) : 'Not encrypted yet'}
+                        {e2eeFullyActive ? (e2eeVerified ? t('Encrypted · Verified') : t("Encrypted")) : t('Not encrypted yet')}
                       </button>
                     ) : (
                       <span
@@ -1639,7 +1639,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     onClick={loadOlderMessages}
                     className="btn btn-secondary min-h-[36px] text-xs rounded-full px-4"
                   >
-                    {loadingOlder ? 'Loading older messages…' : 'Load older messages'}
+                    {loadingOlder ? t('Loading older messages…') : t('Load older messages')}
                   </button>
                 </div>
               )}
@@ -1655,7 +1655,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   </div>
                   <h3 className="font-display text-base font-bold">{t("Say hello")}</h3>
                   <p className="text-sm text-ink-3 mt-1 max-w-[250px]">
-                    {activeConv.type === 'group' ? 'No messages in this group yet. Start the conversation.' : `Send your first message to ${activeConv.title}.`}
+                    {activeConv.type === 'group' ? t('No messages in this group yet. Start the conversation.') : `Send your first message to ${activeConv.title}.`}
                   </p>
                 </div>
               ) : (
@@ -1842,9 +1842,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                       <span className="min-w-0 flex-1">
                                         <span className="block truncate text-xs font-semibold">
                                           {attachmentBusyId === m.id
-                                            ? 'Decrypting attachment…'
+                                            ? t('Decrypting attachment…')
                                             : decryptedPayload.attachment.kind === 'image'
-                                              ? 'Tap to decrypt photo'
+                                              ? t('Tap to decrypt photo')
                                               : `Tap to decrypt file: ${decryptedPayload.attachment.filename}`}
                                         </span>
                                         <span className={`block text-[10px] ${isMine ? 'text-white/70' : 'text-ink-3'}`}>
@@ -1969,7 +1969,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                       body: JSON.stringify({ starred: !m.is_starred }),
                                     });
                                     await fetchMessages(activeConv.id, highlightedMessageId);
-                                    showActionNotice(m.is_starred ? 'Star removed.' : 'Message starred.');
+                                    showActionNotice(m.is_starred ? t('Star removed.') : t('Message starred.'));
                                   } catch (err) {
                                     setErrorBanner((err as Error).message);
                                   }
@@ -1990,7 +1990,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                       body: JSON.stringify({ is_pinned: !m.is_pinned }),
                                     });
                                     await fetchMessages(activeConv.id, highlightedMessageId);
-                                    showActionNotice(m.is_pinned ? 'Message unpinned.' : 'Message pinned.');
+                                    showActionNotice(m.is_pinned ? t('Message unpinned.') : t('Message pinned.'));
                                   } catch (err) {
                                     setErrorBanner((err as Error).message);
                                   }
@@ -2006,7 +2006,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 aria-label={t("Forward message")}
                                 onClick={() => {
                                   if (isEncrypted) {
-                                    showActionNotice('Encrypted messages cannot be forwarded.');
+                                    showActionNotice(t('Encrypted messages cannot be forwarded.'));
                                     return;
                                   }
                                   setForwardMsg(m);
@@ -2021,7 +2021,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 aria-label={t("Copy message text")}
                                 onClick={async () => {
                                   const ok = await copyToClipboard(displayBody);
-                                  showActionNotice(ok ? 'Message copied.' : 'Could not copy this message.');
+                                  showActionNotice(ok ? t('Message copied.') : t('Could not copy this message.'));
                                 }}
                                 className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
@@ -2126,7 +2126,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                         onClick={() => runInChatAi('replies')}
                         className="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-medium"
                       >
-                        {aiLoading ? 'Working...' : 'Smart Replies'}
+                        {aiLoading ? 'Working...' : t('Smart Replies')}
                       </button>
                       <button
                         type="button"
@@ -2170,12 +2170,12 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     )}
                     {pendingAttachment && (
                       <span>
-                        {pendingAttachment.e2ee ? 'Encrypted attachment: ' : 'Attached: '}
+                        {pendingAttachment.e2ee ? t('Encrypted attachment: ') : t('Attached: ')}
                         <strong>{pendingAttachment.filename}</strong> ({Math.round(pendingAttachment.size_bytes / 1024)} KB)
                         {pendingAttachment.original_size_bytes && pendingAttachment.original_size_bytes > pendingAttachment.size_bytes
                           ? ` · saved ${Math.round((pendingAttachment.original_size_bytes - pendingAttachment.size_bytes) / 1024)} KB`
                           : ''}
-                        {viewOnceUpload ? ' · View Once' : ''}
+                        {viewOnceUpload ? t(' · View Once') : ''}
                       </span>
                     )}
                     {showSchedulePicker && (
@@ -2284,7 +2284,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     type="button"
                     onClick={() => setShowSafetyModal(true)}
                     aria-label={t("Encryption status and safety number")}
-                    title={e2eeFullyActive ? 'Encrypted on this device. Open safety number.' : 'Encryption is not active yet. Open safety number.'}
+                    title={e2eeFullyActive ? t('Encrypted on this device. Open safety number.') : t('Encryption is not active yet. Open safety number.')}
                     className={`hidden sm:inline-flex icon-btn shrink-0 ${
                       e2eeFullyActive ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'surface-2'
                     }`}
@@ -2411,7 +2411,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                       <span className="min-w-0 flex-1">
                         <span className="block font-semibold text-sm truncate">{c.local_alias || c.display_name}</span>
                         <span className="block text-xs text-ink-3 truncate">
-                          {startingChat === c.contact_user_id ? 'Opening chat…' : formatPhoneShort(c.phone_e164)}
+                          {startingChat === c.contact_user_id ? t('Opening chat…') : formatPhoneShort(c.phone_e164)}
                         </span>
                       </span>
                       <MessageSquare className="w-4 h-4 text-ink-3" />
@@ -2556,7 +2556,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               <div className="p-4 rounded-2xl surface-2 space-y-2">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Lock className="w-4 h-4 text-emerald-600" />
-                  <span>{e2eeFullyActive ? 'End-to-End Encryption' : 'Encryption Not Active Yet'}</span>
+                  <span>{e2eeFullyActive ? t('End-to-End Encryption') : t('Encryption Not Active Yet')}</span>
                   {e2eeVerified && e2eeFullyActive && (
                     <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                       <ShieldCheck className="w-3.5 h-3.5" /> Verified
@@ -2579,7 +2579,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                         type="button"
                         onClick={async () => {
                           const ok = await copyToClipboard(e2eeFingerprint);
-                          showActionNotice(ok ? 'Safety number copied.' : 'Could not copy the safety number.');
+                          showActionNotice(ok ? t('Safety number copied.') : t('Could not copy the safety number.'));
                         }}
                         className="px-3 py-1.5 rounded-lg surface border border-line text-xs font-semibold"
                       >
@@ -2603,8 +2603,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 )}
                 <p className="text-xs text-ink-3">
                   {e2eeFullyActive
-                    ? 'New text messages, photos and files in this 1:1 chat are encrypted on your device before they are sent. The server stores ciphertext only.'
-                    : 'Encryption starts automatically after both people have opened Messenger Pro on a device and published public keys. Messages sent before that are labelled "Not encrypted".'}
+                    ? t('New text messages, photos and files in this 1:1 chat are encrypted on your device before they are sent. The server stores ciphertext only.')
+                    : t('Encryption starts automatically after both people have opened Messenger Pro on a device and published public keys. Messages sent before that are labelled "Not encrypted".')}
                 </p>
               </div>
             )}
@@ -2684,7 +2684,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 }}
                 className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
-                <span>{activeConv.pinned ? 'Unpin Conversation' : 'Pin Conversation'}</span>
+                <span>{activeConv.pinned ? t('Unpin Conversation') : t('Pin Conversation')}</span>
                 <Pin className="w-4 h-4" />
               </button>
               <button
@@ -2696,7 +2696,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 }}
                 className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
-                <span>{activeConv.muted ? 'Unmute Notifications' : 'Mute Notifications'}</span>
+                <span>{activeConv.muted ? t('Unmute Notifications') : t('Mute Notifications')}</span>
                 <VolumeX className="w-4 h-4" />
               </button>
               <button
@@ -2708,7 +2708,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 }}
                 className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
-                <span>{activeConv.archived ? 'Unarchive Thread' : 'Archive Thread'}</span>
+                <span>{activeConv.archived ? t('Unarchive Thread') : t('Archive Thread')}</span>
                 <Archive className="w-4 h-4" />
               </button>
               <button
@@ -2721,7 +2721,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 }}
                 className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
               >
-                <span>{activeConv.disappearing_ttl > 0 ? 'Disable Disappearing Messages' : 'Enable 24h Disappearing Messages'}</span>
+                <span>{activeConv.disappearing_ttl > 0 ? t('Disable Disappearing Messages') : t('Enable 24h Disappearing Messages')}</span>
                 <Clock className="w-4 h-4" />
               </button>
               {activeConv.type === 'direct' && activeConv.peer_user_id && (
@@ -2730,7 +2730,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   onClick={() => void toggleBlockPeer()}
                   className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
                 >
-                  <span>{activeConv.peer_blocked ? 'Unblock User' : 'Block User'}</span>
+                  <span>{activeConv.peer_blocked ? t('Unblock User') : t('Block User')}</span>
                   {activeConv.peer_blocked ? <UserCheck className="w-4 h-4" /> : <UserX className="w-4 h-4" />}
                 </button>
               )}
@@ -2927,17 +2927,17 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         <div role="dialog" aria-modal="true" aria-label={t("Confirm delete")} className="sheet-overlay" onClick={() => setDeleteTarget(null)}>
           <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <h2 className="font-display text-lg font-bold">
-              {deleteTarget.scope === 'me' ? 'Delete message for you?' : 'Delete message for everyone?'}
+              {deleteTarget.scope === 'me' ? t('Delete message for you?') : t('Delete message for everyone?')}
             </h2>
             <p className="text-sm text-ink-2">
               {deleteTarget.scope === 'me'
-                ? 'This message is hidden only for you. Other people still see it.'
-                : 'This message is replaced with a deleted notice for everyone in this chat.'}
+                ? t('This message is hidden only for you. Other people still see it.')
+                : t('This message is replaced with a deleted notice for everyone in this chat.')}
             </p>
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" onClick={() => setDeleteTarget(null)} className="btn btn-secondary min-h-[42px] text-xs">{t("Cancel")}</button>
               <button type="button" onClick={() => void confirmDeleteMessage()} className="btn btn-danger min-h-[42px] text-xs">
-                {deleteTarget.scope === 'me' ? 'Delete for me' : 'Delete for everyone'}
+                {deleteTarget.scope === 'me' ? t('Delete for me') : t('Delete for everyone')}
               </button>
             </div>
           </div>
@@ -2969,7 +2969,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" onClick={() => setReportTarget(null)} className="btn btn-secondary min-h-[42px] text-xs">{t("Cancel")}</button>
               <button type="button" disabled={reportBusy} onClick={() => void submitReport()} className="btn btn-primary min-h-[42px] text-xs">
-                {reportBusy ? t("Sending\u2026") : 'Send report'}
+                {reportBusy ? t("Sending\u2026") : t('Send report')}
               </button>
             </div>
           </div>
