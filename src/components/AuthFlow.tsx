@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useT } from '../i18n';
 import {
   AlertCircle,
   ArrowLeft,
@@ -165,7 +166,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
       setOtpCode('');
       setActivePhoneE164(phoneE164);
       setStep('verifyOtp');
-      setNotice(`We sent a six-digit code to ${res.maskedPhone} via ${res.deliveredVia}. It expires in five minutes.`);
+      setNotice(t('We sent a six-digit code to {phone} via {via}. It expires in five minutes.', { phone: res.maskedPhone, via: res.deliveredVia }));
       return res;
     } catch (err) {
       setError((err as Error).message);
@@ -179,12 +180,12 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
     e.preventDefault();
     resetErrors();
     if (!otpChallenge) {
-      setError('Request a new SMS code before continuing.');
+      setError(t('Request a new SMS code before continuing.'));
       return;
     }
     const normalizedCode = otpCode.replace(/[\s-]/g, '');
     if (!/^\d{6}$/.test(normalizedCode)) {
-      setError('Enter the six-digit code from your SMS.');
+      setError(t('Enter the six-digit code from your SMS.'));
       return;
     }
     setLoading(true);
@@ -205,7 +206,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
       setPendingAuth(res);
       setDisplayName(res.user.display_name || '');
       setProfilePhotoFile(null);
-      setNotice('Phone number verified. Add your name and an optional photo to finish.');
+      setNotice(t('Phone number verified. Add your name and an optional photo to finish.'));
       setStep('profileSetup');
     } catch (err) {
       setError((err as Error).message);
@@ -216,7 +217,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
 
   const enrollPasskey = async () => {
     if (!pendingAuth) {
-      setError('Finish SMS verification before enrolling a passkey.');
+      setError(t('Finish SMS verification before enrolling a passkey.'));
       return;
     }
     resetErrors();
@@ -374,7 +375,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
       options = await beginLogin(step === 'recovery' ? 'recovery' : 'login');
     }
     if (!options) {
-      setError('No passkey is available for this account on this browser.');
+      setError(t('No passkey is available for this account on this browser.'));
       return;
     }
     resetErrors();
@@ -465,9 +466,9 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
           if (res.status === 'approved') {
             await consumeApproval(approval.approvalId, approval.pollToken);
           } else if (res.status === 'rejected') {
-            setError('The trusted device rejected this sign-in request.');
+            setError(t('The trusted device rejected this sign-in request.'));
           } else if (res.status === 'expired') {
-            setError('This sign-in request expired. Start again.');
+            setError(t('This sign-in request expired. Start again.'));
           }
         }
       } catch {
@@ -496,7 +497,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
       setRecoveryMethods(res.methods);
       setRecoveryLimitation(res.limitation);
       if (!res.accountFound) {
-        setError('No account was found for that phone number.');
+        setError(t('No account was found for that phone number.'));
       }
     } catch (err) {
       setError((err as Error).message);
@@ -565,17 +566,17 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             setStep('welcome');
           }}
           className="flex items-center gap-2.5 text-left min-w-0"
-          aria-label="Messenger Pro home"
+          aria-label={t("Messenger Pro home")}
         >
           <div className="w-9 h-9 rounded-xl accent-bg text-white flex items-center justify-center shadow-sm shrink-0">
             <ShieldCheck className="w-[18px] h-[18px]" />
           </div>
-          <span className="font-display text-[17px] font-bold tracking-tight truncate">Messenger Pro</span>
+          <span className="font-display text-[17px] font-bold tracking-tight truncate">{t("Messenger Pro")}</span>
         </button>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <select
-            aria-label="Language"
+            aria-label={t("Language")}
             value={lang}
             onChange={(e) => {
               const next = e.target.value as 'en' | 'ss';
@@ -584,8 +585,8 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             }}
             className="input w-auto text-xs min-h-[36px]"
           >
-            <option value="en">English</option>
-            <option value="ss">siSwati</option>
+            <option value="en">{t("English")}</option>
+            <option value="ss">{t("siSwati")}</option>
           </select>
           <button
             type="button"
@@ -619,7 +620,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 Private. Simple. Yours.
               </div>
               <h1 className="font-display text-[2.1rem] sm:text-5xl font-bold tracking-tight leading-[1.08] [text-wrap:balance]">
-                Welcome to <span className="accent-text">Messenger Pro</span>
+                Welcome to <span className="accent-text">{t("Messenger Pro")}</span>
               </h1>
               <p className="mt-4 text-[15px] sm:text-lg text-ink-2 leading-relaxed max-w-md mx-auto lg:mx-0">
                 Call, message and share with the people you love. Fast on slow data, and private by design.
@@ -641,7 +642,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                   className="btn btn-primary min-h-[52px] text-[15px] flex-1 rounded-2xl"
                 >
                   <UserPlus className="w-[18px] h-[18px]" />
-                  <span>Create your account</span>
+                  <span>{t("Create your account")}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
@@ -653,15 +654,15 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                   className="btn btn-secondary min-h-[52px] text-[15px] flex-1 rounded-2xl"
                 >
                   <Lock className="w-[18px] h-[18px]" />
-                  <span>I already have an account</span>
+                  <span>{t("I already have an account")}</span>
                 </button>
               </div>
 
               <div className="mt-8 grid grid-cols-3 gap-2 max-w-md mx-auto lg:mx-0 text-left">
                 {[
-                  { icon: Phone, title: 'Phone code', text: 'Quick SMS check' },
-                  { icon: Fingerprint, title: 'Passkey', text: 'Fast sign in' },
-                  { icon: Lock, title: 'Private', text: 'No password' },
+                  { icon: Phone, title: t("Phone code"), text: t("Quick SMS check") },
+                  { icon: Fingerprint, title: t("Passkey"), text: t("Fast sign in") },
+                  { icon: Lock, title: t("Private"), text: t("No password") },
                 ].map((item) => {
                   const Icon = item.icon;
                   return (
@@ -685,7 +686,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             <div className="hidden lg:block relative rounded-[2rem] overflow-hidden border border-line min-h-[440px] bg-slate-900 shadow-lg">
               <img
                 src="/src/assets/images/community_banner_design_1795976812375.jpg"
-                alt="Messenger Pro"
+                alt={t("Messenger Pro")}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
                 loading="lazy"
@@ -731,7 +732,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             </button>
             <div className="flex items-center gap-3 mb-2">
               <Phone className="w-5 h-5 accent-text" />
-              <h1 className="font-display text-2xl font-bold">Create with SMS Code</h1>
+              <h1 className="font-display text-2xl font-bold">{t("Create with SMS Code")}</h1>
             </div>
             <p className="text-xs text-ink-3 mb-5">
               Confirm your international number with a real six-digit SMS code. Then enroll a passkey for fast, phishing-resistant sign-in.
@@ -781,7 +782,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             </button>
             <div className="flex items-center gap-3 mb-2">
               <ShieldCheck className="w-5 h-5 accent-text" />
-              <h1 className="font-display text-2xl font-bold">Verify SMS Code</h1>
+              <h1 className="font-display text-2xl font-bold">{t("Verify SMS Code")}</h1>
             </div>
             <p className="text-xs text-ink-3 mb-5">
               Enter the six-digit code sent to <span className="font-mono font-semibold">{otpChallenge.maskedPhone}</span>. It expires at{' '}
@@ -822,7 +823,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 className="btn btn-primary w-full min-h-[50px] text-[15px]"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-                <span>{loading ? 'Verifying…' : 'Verify & Create Account'}</span>
+                <span>{loading ? t("Verifying\u2026") : 'Verify & Create Account'}</span>
               </button>
             </form>
 
@@ -865,7 +866,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
           <div className="w-full max-w-md card p-6 sm:p-8 animate-rise">
             <div className="flex items-center gap-3 mb-2">
               <UserPlus className="w-5 h-5 accent-text" />
-              <h1 className="font-display text-2xl font-bold">Profile Setup</h1>
+              <h1 className="font-display text-2xl font-bold">{t("Profile Setup")}</h1>
             </div>
             <p className="text-xs text-ink-3 mb-5">
               Add your name and an optional profile photo. You can change these later in Settings.
@@ -892,7 +893,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   maxLength={64}
-                  placeholder="Your name"
+                  placeholder={t("Your name")}
                   className="input"
                   required
                 />
@@ -918,7 +919,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                 className="btn btn-primary w-full min-h-[50px] text-[15px]"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                <span>{loading ? 'Saving…' : 'Save & Continue'}</span>
+                <span>{loading ? t("Saving\u2026") : 'Save & Continue'}</span>
               </button>
               <button
                 type="button"
@@ -941,7 +942,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
           <div className="w-full max-w-md card p-6 sm:p-8 animate-rise">
             <div className="flex items-center gap-3 mb-2">
               <Fingerprint className="w-5 h-5 accent-text" />
-              <h1 className="font-display text-2xl font-bold">Add a Passkey</h1>
+              <h1 className="font-display text-2xl font-bold">{t("Add a Passkey")}</h1>
             </div>
             <p className="text-xs text-ink-3 mb-5">
               Your phone number is verified. Add a device passkey now so you can sign in with Touch ID, Windows Hello, Android
@@ -999,7 +1000,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             </button>
             <div className="flex items-center gap-3 mb-2">
               <Phone className="w-5 h-5 accent-text" />
-              <h1 className="font-display text-2xl font-bold">Sign In</h1>
+              <h1 className="font-display text-2xl font-bold">{t("Sign In")}</h1>
             </div>
             <p className="text-xs text-ink-3 mb-5">
               Enter your phone number, then use your passkey or approve on an already trusted device.
@@ -1026,7 +1027,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
 
             {loginMethods && (
               <div className="mt-5 space-y-3">
-                <div className="text-xs font-semibold text-ink-3 uppercase tracking-wide">Available methods</div>
+                <div className="text-xs font-semibold text-ink-3 uppercase tracking-wide">{t("Available methods")}</div>
                 {loginMethods.passkey && (
                   <button
                     type="button"
@@ -1035,7 +1036,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                     className="btn btn-soft w-full min-h-[48px]"
                   >
                     <Fingerprint className="w-4 h-4" />
-                    <span>Use device passkey</span>
+                    <span>{t("Use device passkey")}</span>
                   </button>
                 )}
                 {loginMethods.deviceApproval && (
@@ -1046,7 +1047,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
                     className="btn btn-secondary w-full min-h-[48px]"
                   >
                     <Smartphone className="w-4 h-4" />
-                    <span>Approve on a trusted device</span>
+                    <span>{t("Approve on a trusted device")}</span>
                   </button>
                 )}
                 {!loginMethods.passkey && !loginMethods.deviceApproval && (
@@ -1105,7 +1106,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
             </button>
             <div className="flex items-center gap-3 mb-2">
               <KeyRound className="w-5 h-5 accent-text" />
-              <h1 className="font-display text-2xl font-bold">Recover Access</h1>
+              <h1 className="font-display text-2xl font-bold">{t("Recover Access")}</h1>
             </div>
             <p className="text-xs text-ink-3 mb-5">
               Recovery uses only a previously registered passkey or an already signed-in trusted device. SMS is used to create new accounts,
@@ -1179,7 +1180,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
               {approval.status === 'approved' ? <CheckCircle2 className="w-7 h-7" /> : <Clock className="w-7 h-7" />}
             </div>
             <h1 className="font-display text-2xl font-bold">
-              {approval.status === 'approved' ? 'Approved' : 'Waiting for a trusted device'}
+              {approval.status === 'approved' ? t("Approved") : 'Waiting for a trusted device'}
             </h1>
             <p className="text-xs text-ink-3 mt-2 leading-relaxed">
               Open Messenger Pro on an already signed-in trusted device. Review the request under Settings → Devices and approve or reject
@@ -1194,13 +1195,13 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthenticated }) => {
 
             <div className="mt-4 p-3.5 rounded-2xl surface-2 text-left text-xs text-ink-2 space-y-1">
               <div>
-                <span className="font-semibold">Request:</span> <span className="font-mono">{approval.approvalId}</span>
+                <span className="font-semibold">{t("Request:")}</span> <span className="font-mono">{approval.approvalId}</span>
               </div>
               <div>
-                <span className="font-semibold">Expires:</span> {new Date(approval.expiresAt).toLocaleTimeString()}
+                <span className="font-semibold">{t("Expires:")}</span> {new Date(approval.expiresAt).toLocaleTimeString()}
               </div>
               <div>
-                <span className="font-semibold">Status:</span> {approval.status}
+                <span className="font-semibold">{t("Status:")}</span> {approval.status}
               </div>
             </div>
 
