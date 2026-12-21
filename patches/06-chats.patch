@@ -1,0 +1,179 @@
+--- a/src/components/ChatsWorkspace.tsx
++++ b/src/components/ChatsWorkspace.tsx
+@@ -66,6 +66,10 @@
+   type PeerKeySnapshot,
+ } from '../lib/e2ee';
+ import { copyToClipboard } from '../lib/profilePhoto';
++import { compressImageFile, formatSavedBytes } from '../lib/imageCompression';
++import { addSessionSavedBytes, imageQualityForDataSaver, readSessionSavedBytes } from '../lib/dataSaver';
++import { messageCacheKey, readCachedJson, writeCachedJson } from '../lib/offlineCache';
++import { isBrowserOnline } from '../lib/offlineQueue';
+ import { ImageEditorModal } from './ImageEditorModal';
+ import type { ContactRecord, ConversationSummary, MessageRecord, UserProfile } from '../lib/types';
+ 
+@@ -240,6 +244,7 @@
+     mime_type: string;
+     size_bytes: number;
+     download_url: string;
++    original_size_bytes?: number;
+     e2ee?: E2eeAttachmentDescriptor;
+   } | null>(null);
+   const [uploading, setUploading] = useState(false);
+@@ -258,6 +263,7 @@
+     }
+   });
+   const [errorBanner, setErrorBanner] = useState<string | null>(null);
++  const [isOffline, setIsOffline] = useState<boolean>(() => !isBrowserOnline());
+   const [groupMembers, setGroupMembers] = useState<Array<{ id: string; display_name: string; username: string | null; role: string }>>([]);
+   const [selectedNewMembers, setSelectedNewMembers] = useState<string[]>([]);
+   const [addingMembers, setAddingMembers] = useState(false);
+@@ -310,6 +316,7 @@
+       const res = await apiFetch<{ messages: MessageRecord[]; hasMore?: boolean }>(`/api/conversations/${convId}/messages?limit=40${focusQuery}`);
+       setMessages(res.messages);
+       setHasMoreMsgs(Boolean(res.hasMore));
++      writeCachedJson(messageCacheKey(currentUser.id, convId), res.messages);
+     } catch (err) {
+       setErrorBanner((err as Error).message);
+     } finally {
+@@ -352,6 +359,8 @@
+     }
+     setAiSmartReplies([]);
+     setAiThreadSummary(null);
++    const cachedMessages = readCachedJson<MessageRecord[]>(messageCacheKey(currentUser.id, activeConversationId));
++    if (cachedMessages && cachedMessages.length > 0) setMessages(cachedMessages);
+     if (focusMessageId && focusNonce && focusNonce !== lastFocusNonceRef.current) {
+       lastFocusNonceRef.current = focusNonce;
+       setHighlightedMessageId(focusMessageId);
+@@ -561,6 +570,17 @@
+     }
+   }, [offlineQueue, offlineQueueKey]);
+ 
++  useEffect(() => {
++    const update = () => setIsOffline(!isBrowserOnline());
++    window.addEventListener('online', update);
++    window.addEventListener('offline', update);
++    update();
++    return () => {
++      window.removeEventListener('online', update);
++      window.removeEventListener('offline', update);
++    };
++  }, []);
++
+   const flushOfflineQueue = async () => {
+     if (typeof navigator === 'undefined' || !navigator.onLine || offlineQueue.length === 0) return;
+     const items = [...offlineQueue];
+@@ -775,7 +795,7 @@
+     }
+   };
+ 
+-  const handleFileUpload = async (file: File, forceViewOnce?: boolean) => {
++  const handleFileUpload = async (file: File, forceViewOnce?: boolean, sendAsFile = false) => {
+     if (file.size > 10 * 1024 * 1024) {
+       setErrorBanner('File is too large. Maximum size is 10 MB.');
+       return;
+@@ -783,6 +803,21 @@
+     setUploading(true);
+     setErrorBanner(null);
+     const useViewOnce = forceViewOnce ?? viewOnceUpload;
++    let uploadFile = file;
++    let originalSize = file.size;
++    if (!sendAsFile && file.type.startsWith('image/') && file.type !== 'image/gif') {
++      const dataSaverEnabled =
++        typeof window !== 'undefined' && window.localStorage.getItem(`mp_data_saver_${currentUser.id}`) === '1';
++      const compressed = await compressImageFile(file, {
++        maxLongEdge: dataSaverEnabled ? 1280 : 1600,
++        quality: imageQualityForDataSaver(dataSaverEnabled, 0.8),
++      });
++      if (compressed) {
++        uploadFile = new File([compressed.blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' });
++        originalSize = compressed.originalSize;
++        addSessionSavedBytes(`mp_data_saved_${currentUser.id}`, compressed.savedBytes);
++      }
++    }
+     try {
+       let encryptNow = false;
+       if (activeConv?.type === 'direct' && activeConv.peer_user_id && e2eeBundle) {
+@@ -801,7 +836,7 @@
+       }
+ 
+       if (encryptNow && e2eeBundle) {
+-        const plainBytes = new Uint8Array(await file.arrayBuffer());
++        const plainBytes = new Uint8Array(await uploadFile.arrayBuffer());
+         const encryptedFile = await encryptAttachmentBytes(plainBytes);
+         const res = await apiFetch<{
+           attachment: { id: string; filename: string; mime_type: string; size_bytes: number; download_url: string };
+@@ -827,7 +862,7 @@
+           nonce: encryptedFile.nonceBase64,
+           filename: file.name,
+           mime_type: file.type || 'application/octet-stream',
+-          size_bytes: file.size,
++          size_bytes: uploadFile.size,
+           kind,
+         };
+         setViewOnceUpload(false);
+@@ -835,7 +870,8 @@
+           ...res.attachment,
+           filename: file.name,
+           mime_type: file.type || 'application/octet-stream',
+-          size_bytes: file.size,
++          size_bytes: uploadFile.size,
++          original_size_bytes: originalSize !== uploadFile.size ? originalSize : undefined,
+           e2ee: descriptor,
+         });
+         return;
+@@ -845,21 +881,21 @@
+         const reader = new FileReader();
+         reader.onload = () => resolve(String(reader.result));
+         reader.onerror = () => reject(new Error('Failed to read file'));
+-        reader.readAsDataURL(file);
++        reader.readAsDataURL(uploadFile);
+       });
+       const res = await apiFetch<{
+         attachment: { id: string; filename: string; mime_type: string; size_bytes: number; download_url: string };
+       }>('/api/attachments/upload', {
+         method: 'POST',
+         body: JSON.stringify({
+-          filename: file.name,
+-          mimeType: file.type || 'application/octet-stream',
++          filename: uploadFile.name,
++          mimeType: uploadFile.type || 'application/octet-stream',
+           base64Data,
+           viewOnce: useViewOnce,
+         }),
+       });
+       setViewOnceUpload(useViewOnce);
+-      setPendingAttachment(res.attachment);
++      setPendingAttachment({ ...res.attachment, original_size_bytes: originalSize !== uploadFile.size ? originalSize : undefined });
+     } catch (err) {
+       setErrorBanner((err as Error).message);
+     } finally {
+@@ -1521,6 +1557,7 @@
+               </div>
+             )}
+ 
++
+             {showMsgSearch && (
+               <div className="border-b border-line shrink-0">
+                 <div className="px-3 py-2 surface-2 flex items-center gap-2">
+@@ -1567,6 +1604,11 @@
+               </div>
+             )}
+ 
++            {isOffline && (
++              <div role="status" className="px-3 py-2 surface-2 border-b border-line text-xs text-amber-800 dark:text-amber-200 shrink-0">
++                No internet, showing saved messages.
++              </div>
++            )}
+             {errorBanner && (
+               <div role="alert" className="px-3 py-2 surface-2 border-b border-line text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3 shrink-0">
+                 <span className="min-w-0 break-words">{errorBanner}</span>
+@@ -2124,6 +2166,9 @@
+                       <span>
+                         {pendingAttachment.e2ee ? 'Encrypted attachment: ' : 'Attached: '}
+                         <strong>{pendingAttachment.filename}</strong> ({Math.round(pendingAttachment.size_bytes / 1024)} KB)
++                        {pendingAttachment.original_size_bytes && pendingAttachment.original_size_bytes > pendingAttachment.size_bytes
++                          ? ` · saved ${Math.round((pendingAttachment.original_size_bytes - pendingAttachment.size_bytes) / 1024)} KB`
++                          : ''}
+                         {viewOnceUpload ? ' · View Once' : ''}
+                       </span>
+                     )}
