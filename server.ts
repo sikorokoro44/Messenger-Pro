@@ -2459,29 +2459,52 @@ app.get('/api/users/discover', requireAuth, (req: AuthedRequest, res) => {
 });
 
 app.post('/api/contacts', requireAuth, (req: AuthedRequest, res) => {
-  const { query, contactUserId } = req.body as { query?: string; contactUserId?: string };
+  const { query, contactUserId, phone } = req.body as { query?: string; contactUserId?: string; phone?: string };
   let target: { id: string; phone_e164: string; username: string | null } | undefined;
-  let matchedByPhone = false;
   if (contactUserId) {
     target = db
       .prepare(`SELECT id, phone_e164, username FROM users WHERE id = ? AND id != ? AND suspended = 0 AND account_status = 'active'`)
       .get(contactUserId, req.auth!.userId) as { id: string; phone_e164: string; username: string | null } | undefined;
-  } else if (query) {
-    const clean = query.trim().replace(/^@/, '');
-    const cleanPhone = clean.replace(/[\s()-]/g, '');
-    target = db
-      .prepare(`SELECT id, phone_e164, username FROM users WHERE (phone_e164 = ? OR username = ?) AND id != ? AND suspended = 0 AND account_status = 'active'`)
-      .get(cleanPhone, clean.toLowerCase(), req.auth!.userId) as { id: string; phone_e164: string; username: string | null } | undefined;
-    if (target && target.phone_e164 === cleanPhone) {
-      matchedByPhone = true;
+  } else {
+    const raw = String(query ?? phone ?? '').trim();
+    const clean = raw.replace(/^@/, '');
+    const looksLikePhone = /^[+]?[\d][\d\s().-]*$/.test(raw);
+    if (raw && !looksLikePhone) {
+      target = db
+        .prepare(`SELECT id, phone_e164, username FROM users WHERE username = ? AND id != ? AND suspended = 0 AND account_status = 'active'`)
+        .get(clean.toLowerCase(), req.auth!.userId) as { id: string; phone_e164: string; username: string | null } | undefined;
+    }
+    // Add by phone number: the caller must supply the complete number, and the
+    // response never returns a phone number. This lets two real accounts find
+    // each other by number without exposing a public user directory.
+    if (!target && raw && looksLikePhone) {
+      let phoneE164: string | null = null;
+      if (raw.startsWith('+')) {
+        phoneE164 = parseLoginIdentifier(raw).phoneE164 || null;
+      } else {
+        const digits = raw.replace(/\D/g, '').replace(/^0+/, '');
+        if (digits.length >= 7) {
+          const viewer = db.prepare('SELECT phone_e164 FROM users WHERE id = ?').get(req.auth!.userId) as
+            | { phone_e164?: string }
+            | undefined;
+          const dial = dialCodeForPhone(viewer?.phone_e164 || '');
+          const localCheck = validatePhoneNumber(dial, digits);
+          phoneE164 = localCheck.valid && localCheck.e164
+            ? localCheck.e164
+            : digits.length >= 10
+              ? parseLoginIdentifier(`+${digits}`).phoneE164 || null
+              : null;
+        }
+      }
+      if (phoneE164) {
+        target = db
+          .prepare(`SELECT id, phone_e164, username FROM users WHERE phone_e164 = ? AND id != ? AND suspended = 0 AND account_status = 'active'`)
+          .get(phoneE164, req.auth!.userId) as { id: string; phone_e164: string; username: string | null } | undefined;
+      }
     }
   }
   if (!target) {
     res.status(404).json({ error: 'No active Messenger Pro user matched that phone number or username.' });
-    return;
-  }
-  if (matchedByPhone && !canViewerDiscoverTargetByPhone(target.id, req.auth!.userId)) {
-    res.status(404).json({ error: 'This user has disabled discovery by phone number.' });
     return;
   }
   db.prepare(`
@@ -2624,6 +2647,13 @@ app.post('/api/conversations/direct', requireAuth, (req: AuthedRequest, res) => 
     res.status(400).json({ error: 'Valid peer user required.' });
     return;
   }
+  const peer = db
+    .prepare(`SELECT id FROM users WHERE id = ? AND id != ? AND suspended = 0 AND account_status = 'active'`)
+    .get(peerUserId, req.auth!.userId);
+  if (!peer) {
+    res.status(404).json({ error: 'This user account is not available for chat.' });
+    return;
+  }
   const existing = db
     .prepare(`
       SELECT c.id FROM conversations c
@@ -2664,6 +2694,66 @@ app.post('/api/conversations/group', requireAuth, (req: AuthedRequest, res) => {
     }
   }
   res.json({ conversationId: convId });
+});
+
+app.get('/api/conversations/:id/members', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const membership = db
+    .prepare('SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+    .get(req.params.id, userId);
+  if (!membership) {
+    res.status(403).json({ error: 'Not a member of this conversation' });
+    return;
+  }
+  const members = db
+    .prepare(`
+      SELECT u.id, u.display_name, u.username, u.avatar_url, cm.role
+      FROM conversation_members cm
+      JOIN users u ON u.id = cm.user_id
+      WHERE cm.conversation_id = ?
+      ORDER BY CASE cm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, u.display_name ASC
+    `)
+    .all(req.params.id) as Array<Record<string, unknown>>;
+  res.json({ members });
+});
+
+app.post('/api/conversations/:id/members', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const member = db
+    .prepare('SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+    .get(req.params.id, userId) as { role: string } | undefined;
+  if (!member) {
+    res.status(403).json({ error: 'Not a member of this conversation' });
+    return;
+  }
+  const conv = db.prepare('SELECT type FROM conversations WHERE id = ?').get(req.params.id) as { type: string } | undefined;
+  if (!conv || conv.type !== 'group') {
+    res.status(400).json({ error: 'Members can only be added to group chats.' });
+    return;
+  }
+  const { memberIds = [] } = req.body as { memberIds?: unknown };
+  if (!Array.isArray(memberIds)) {
+    res.status(400).json({ error: 'Provide a list of member user IDs.' });
+    return;
+  }
+  const now = new Date().toISOString();
+  let added = 0;
+  for (const rawId of memberIds.slice(0, 50)) {
+    const uid = String(rawId || '');
+    if (!uid || uid === userId) continue;
+    const user = db
+      .prepare(`SELECT id FROM users WHERE id = ? AND suspended = 0 AND account_status = 'active'`)
+      .get(uid) as { id: string } | undefined;
+    if (!user) continue;
+    const result = db
+      .prepare(`INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, folder, last_read_at, joined_at) VALUES (?, ?, 'member', 'Groups', ?, ?)`)
+      .run(req.params.id, uid, now, now);
+    if (result.changes > 0) added += 1;
+  }
+  if (added > 0) {
+    broadcastToConversation(req.params.id, 'conversation:updated', { conversationId: req.params.id });
+  }
+  res.json({ ok: true, added });
 });
 
 app.patch('/api/conversations/:id', requireAuth, (req: AuthedRequest, res) => {
@@ -3151,7 +3241,7 @@ app.delete('/api/messages/scheduled/:id', requireAuth, (req: AuthedRequest, res)
 
 // ---------- ATTACHMENTS & SIGNED DOWNLOADS ----------
 
-const ALLOWED_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.pdf', '.txt', '.md', '.csv', '.json', '.docx', '.xlsx', '.mp3', '.wav', '.webm', '.mp4', '.zip']);
+const ALLOWED_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.heic', '.heif', '.avif', '.pdf', '.txt', '.md', '.csv', '.json', '.docx', '.xlsx', '.mp3', '.wav', '.m4a', '.ogg', '.webm', '.mp4', '.mov', '.3gp', '.zip']);
 
 app.post('/api/attachments/upload', requireAuth, async (req: AuthedRequest, res) => {
   const { filename, mimeType = 'application/octet-stream', base64Data, viewOnce = false } = req.body as {
