@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Hash, Lock, Plus, Shield, Users, X } from 'lucide-react';
+import { useT, useLanguage } from '../i18n';
 import { apiFetch } from '../lib/api';
 import type { CommunityMemberRecord, CommunityRecord } from '../lib/types';
 
@@ -8,6 +9,7 @@ interface CommunitiesViewProps {
 }
 
 export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel }) => {
+  const t = useT();
   const [communities, setCommunities] = useState<CommunityRecord[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
@@ -71,9 +73,9 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="font-display text-2xl font-bold">Communities & Channels</h1>
+            <h1 className="font-display text-2xl font-bold">{t('Communities & Channels')}</h1>
             <p className="text-sm text-ink-3">
-              Multi-channel guilds with announcement feeds, discussion rooms, member directories, and role-based moderation.
+              {t('Multi-channel guilds with announcement feeds, discussion rooms, member directories, and role-based moderation.')}
             </p>
           </div>
           <button
@@ -82,7 +84,7 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
             className="btn btn-primary text-xs w-full sm:w-auto"
           >
             <Plus className="w-4 h-4" />
-            <span>Create Community</span>
+            <span>{t('Create Community')}</span>
           </button>
         </div>
 
@@ -90,43 +92,43 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Discover public communities..."
+          placeholder={t('Discover public communities...')}
           className="input text-sm"
         />
 
         {showCreate && (
           <form onSubmit={createCommunity} className="p-4 sm:p-5 rounded-2xl border border-line surface-2 space-y-3">
-            <h2 className="font-display text-base font-semibold">New Community</h2>
+            <h2 className="font-display text-base font-semibold">{t('New Community')}</h2>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Community name"
+              placeholder={t('Community name')}
               className="input text-sm"
               required
             />
             <input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Community mission or topic"
+              placeholder={t('Community mission or topic')}
               className="input text-sm"
             />
             <textarea
               value={rules}
               onChange={(e) => setRules(e.target.value)}
-              placeholder="Community rules..."
+              placeholder={t('Community rules...')}
               rows={2}
               className="input text-sm"
             />
             <label className="flex items-center gap-2 text-xs">
               <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
-              <span>Public community (discoverable by all users)</span>
+              <span>{t('Public community (discoverable by all users)')}</span>
             </label>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowCreate(false)} className="btn btn-secondary text-xs">
-                Cancel
+                {t('Cancel')}
               </button>
               <button type="submit" className="btn btn-primary text-xs">
-                Create Community
+                {t('Create Community')}
               </button>
             </div>
           </form>
@@ -150,10 +152,10 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
                     <p className="text-sm text-ink-2 mt-1">{comm.description}</p>
                     <div className="text-xs text-ink-3 font-mono mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <button type="button" onClick={() => openMembers(comm)} className="inline-flex items-center gap-1 hover:underline">
-                        <Users className="w-3.5 h-3.5" /> {comm.member_count} members
+                        <Users className="w-3.5 h-3.5" /> {comm.member_count} {t('members')}
                       </button>
-                      <span>{comm.is_public ? 'Public' : 'Private'}</span>
-                      <span>{comm.channels.length} channels</span>
+                      <span>{comm.is_public ? t('Public') : t('Private')}</span>
+                      <span>{comm.channels.length} {t('channels')}</span>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -164,7 +166,7 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
                         className="btn btn-secondary text-xs"
                       >
                         <Plus className="w-3.5 h-3.5 accent-text" />
-                        <span>Add Channel</span>
+                        <span>{t('Add Channel')}</span>
                       </button>
                     )}
                     {!comm.is_member && (
@@ -176,7 +178,7 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
                         }}
                         className="btn btn-primary text-xs"
                       >
-                        Join Community
+                        {t('Join Community')}
                       </button>
                     )}
                   </div>
@@ -187,18 +189,18 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
                     <input
                       value={channelTitle}
                       onChange={(e) => setChannelTitle(e.target.value)}
-                      placeholder="Channel title (e.g. Releases)"
+                      placeholder={t('Channel title (e.g. Releases)')}
                       className="input min-w-0 flex-1 text-xs"
                       required
                     />
                     <input
                       value={channelDesc}
                       onChange={(e) => setChannelDesc(e.target.value)}
-                      placeholder="Topic description"
+                      placeholder={t('Topic description')}
                       className="input min-w-0 flex-1 text-xs"
                     />
                     <button type="submit" className="btn btn-primary text-xs">
-                      Create Channel
+                      {t('Create Channel')}
                     </button>
                   </form>
                 )}
@@ -206,14 +208,14 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
                 {comm.rules && (
                   <div className="p-3 rounded-xl surface-2 border border-line text-xs text-ink-2 whitespace-pre-line">
                     <div className="font-semibold text-ink mb-1 flex items-center gap-1.5">
-                      <Shield className="w-3.5 h-3.5 accent-text" /> Community Rules
+                      <Shield className="w-3.5 h-3.5 accent-text" /> {t('Community Rules')}
                     </div>
                     {comm.rules}
                   </div>
                 )}
 
                 <div className="space-y-2">
-                  <div className="text-xs font-semibold text-ink-3">Channels</div>
+                  <div className="text-xs font-semibold text-ink-3">{t('Channels')}</div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {comm.channels.map((ch) => (
                       <button
@@ -242,8 +244,8 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
           <div className="sheet sheet-lg space-y-4">
             <div className="sheet-handle" />
             <div className="flex items-center justify-between gap-3">
-              <h2 className="font-display text-lg font-bold break-words">{membersModal.communityName} · Members</h2>
-              <button type="button" onClick={() => setMembersModal(null)} aria-label="Close members list" className="icon-btn icon-btn-bordered">
+              <h2 className="font-display text-lg font-bold break-words">{membersModal.communityName} · {t('Members')}</h2>
+              <button type="button" onClick={() => setMembersModal(null)}                 aria-label={t('Close members list')} className="icon-btn icon-btn-bordered">
                 <X className="w-5 h-5" />
               </button>
             </div>
