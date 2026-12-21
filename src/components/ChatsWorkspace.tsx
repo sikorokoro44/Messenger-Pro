@@ -861,33 +861,52 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center wallpaper">
             <div className="w-20 h-20 rounded-[1.75rem] surface border border-line accent-text flex items-center justify-center mb-5 shadow-sm">
               <MessageSquare className="w-9 h-9" />
+            </div>
+            <h2 className="font-display text-xl font-bold">Your messages, in one place</h2>
+            <p className="text-sm text-ink-2 max-w-xs mt-2 leading-relaxed">
+              Pick a chat on the left to read it here. Or start a new chat with a contact.
             </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
+              <button type="button" onClick={() => setShowNewChat(true)} className="btn btn-primary">
+                <Plus className="w-4 h-4" /> New chat
+              </button>
+              {onOpenContacts && (
+                <button type="button" onClick={onOpenContacts} className="btn btn-secondary">
+                  <Users className="w-4 h-4" /> Contacts
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <>
             {/* Conversation Header */}
-            <header className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 bg-white dark:bg-slate-900 shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
+            <header className="px-2 sm:px-4 py-2 border-b border-line surface flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
                 <button
                   type="button"
                   onClick={() => onSelectConversation(null)}
                   aria-label="Back to conversations"
-                  className="md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="md:hidden icon-btn"
                 >
                   <CornerUpLeft className="w-5 h-5" />
                 </button>
-                <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden shrink-0 flex items-center justify-center font-semibold text-sm">
+                <div className={`avatar avatar-md relative ${activeConv.type === 'group' && !activeConv.avatar_url ? 'avatar-group' : ''}`}>
                   {activeConv.avatar_url ? (
-                    <img src={activeConv.avatar_url} alt={activeConv.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                    <img src={activeConv.avatar_url} alt={activeConv.title} referrerPolicy="no-referrer" />
+                  ) : activeConv.type === 'group' ? (
+                    <Users className="w-5 h-5" />
                   ) : (
-                    activeConv.title.slice(0, 2).toUpperCase()
+                    initialsOf(activeConv.title)
+                  )}
+                  {activeConv.type === 'direct' && (
+                    <span className={`absolute -bottom-0.5 -right-0.5 status-dot ${peerOnline ? 'status-dot-online' : ''}`} />
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h2 className="font-display font-semibold text-sm sm:text-base truncate">{activeConv.title}</h2>
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="font-display font-bold text-[15px] sm:text-base truncate leading-tight">{activeConv.title}</h2>
                     {activeConv.disappearing_ttl > 0 && (
-                      <span className="text-[11px] font-mono text-amber-600 dark:text-amber-400 shrink-0">24h auto-expire</span>
+                      <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 shrink-0 bg-amber-500/10 px-1.5 py-0.5 rounded-full">24h</span>
                     )}
                   </div>
                   <p className="text-[12px] text-ink-3 truncate leading-tight mt-0.5">
@@ -895,149 +914,154 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                       <span className="accent-text font-medium inline-flex items-center gap-1.5">
                         <span className="typing-dots"><span /><span /><span /></span>
                         typing…
+                      </span>
+                    ) : activeConv.type === 'direct' ? (
+                      peerOnline ? 'Online' : 'Offline'
+                    ) : (
+                      `${activeConv.member_count || 1} members`
+                    )}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-0.5 shrink-0">
                 {activeConv.peer_user_id && (
                   <>
                     <button
                       type="button"
                       onClick={() => onStartCall(activeConv.peer_user_id!, activeConv.title, 'voice', activeConv.id)}
-                      aria-label="Start Voice Call"
-                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                      aria-label="Start voice call"
+                      className="icon-btn"
                     >
-                      <Phone className="w-4 h-4" />
+                      <Phone className="w-[18px] h-[18px]" />
                     </button>
                     <button
                       type="button"
                       onClick={() => onStartCall(activeConv.peer_user_id!, activeConv.title, 'video', activeConv.id)}
-                      aria-label="Start Video Call"
-                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                      aria-label="Start video call"
+                      className="icon-btn"
                     >
-                      <Video className="w-4 h-4" />
+                      <Video className="w-[18px] h-[18px]" />
                     </button>
                   </>
                 )}
                 <button
                   type="button"
                   onClick={() => setShowMsgSearch((s) => !s)}
-                  aria-label="Search within conversation"
-                  className="hidden sm:flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                  aria-label="Search in conversation"
+                  className="hidden sm:inline-flex icon-btn"
                 >
-                  <Search className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowGalleryModal(true)}
-                  aria-label="Shared Media and Pinned Messages"
-                  className="hidden sm:flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                >
-                  <ImageIcon className="w-4 h-4" />
+                  <Search className="w-[18px] h-[18px]" />
                 </button>
                 <button
                   type="button"
                   onClick={() => void openThreadOptions()}
-                  aria-label="Thread Settings"
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                  aria-label="Chat options"
+                  className="icon-btn"
                 >
-                  <MoreVertical className="w-4 h-4" />
+                  <MoreVertical className="w-[18px] h-[18px]" />
                 </button>
               </div>
             </header>
 
             {showMsgSearch && (
-              <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center gap-2">
-                <Search className="w-4 h-4 text-slate-400" />
+              <div className="px-3 py-2 border-b border-line surface-2 flex items-center gap-2 shrink-0">
+                <Search className="w-4 h-4 text-ink-3" />
                 <input
                   type="search"
                   value={msgSearch}
                   onChange={(e) => setMsgSearch(e.target.value)}
-                  placeholder="Search messages in this thread..."
-                  className="flex-1 bg-transparent text-sm focus:outline-none"
+                  placeholder="Search in this chat…"
+                  aria-label="Search messages in this conversation"
+                  className="flex-1 bg-transparent text-sm focus:outline-none min-h-[36px]"
                 />
-                <button type="button" onClick={() => { setMsgSearch(''); setShowMsgSearch(false); }} aria-label="Close message search">
-                  <X className="w-4 h-4 text-slate-500" />
+                <button type="button" onClick={() => { setMsgSearch(''); setShowMsgSearch(false); }} aria-label="Close message search" className="icon-btn min-h-[34px] min-w-[34px]">
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             )}
 
             {errorBanner && (
-              <div role="alert" className="px-4 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between">
-                <span>{errorBanner}</span>
-                <button type="button" onClick={() => setErrorBanner(null)} aria-label="Dismiss alert">
+              <div role="alert" className="px-3 py-2 surface-2 border-b border-line text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3 shrink-0">
+                <span className="min-w-0 break-words">{errorBanner}</span>
+                <button type="button" onClick={() => setErrorBanner(null)} aria-label="Dismiss alert" className="p-1.5 shrink-0">
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
 
             {/* Message Feed */}
-            <div className={`flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 ${WALLPAPER_CLASSES[chatWallpaper] || WALLPAPER_CLASSES.default}`}>
+            <div className={`flex-1 min-h-0 overflow-y-auto thin-scroll px-3 py-4 sm:px-6 sm:py-6 space-y-1.5 overscroll-contain ${WALLPAPER_CLASSES[chatWallpaper] || WALLPAPER_CLASSES.default}`}>
               {hasMoreMsgs && (
-                <div className="flex justify-center">
+                <div className="flex justify-center pb-2">
                   <button
                     type="button"
                     disabled={loadingOlder}
                     onClick={loadOlderMessages}
-                    className="px-4 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className="btn btn-secondary min-h-[36px] text-xs rounded-full px-4"
                   >
-                    {loadingOlder ? 'Loading older messages...' : 'Load older messages'}
+                    {loadingOlder ? 'Loading older messages…' : 'Load older messages'}
                   </button>
                 </div>
               )}
               {loadingMsgs && messages.length === 0 ? (
-                <div className="text-center text-sm text-slate-500 py-8">Loading messages...</div>
+                <div className="flex flex-col items-center justify-center h-full text-sm text-ink-3 gap-2 py-10">
+                  <span className="w-5 h-5 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden="true" />
+                  Loading messages…
+                </div>
               ) : displayedMessages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-center py-10 px-4">
                   <div className="w-16 h-16 rounded-2xl surface border border-line accent-text flex items-center justify-center mb-4 shadow-sm">
                     <MessageSquare className="w-7 h-7" />
                   </div>
+                  <h3 className="font-display text-base font-bold">Say hello</h3>
+                  <p className="text-sm text-ink-3 mt-1 max-w-[250px]">
+                    {activeConv.type === 'group' ? 'No messages in this group yet. Start the conversation.' : `Send your first message to ${activeConv.title}.`}
+                  </p>
+                </div>
               ) : (
-                displayedMessages.map((m) => {
+                displayedMessages.map((m, idx) => {
                   const isMine = m.sender_id === currentUser.id;
                   const poll = m.metadata?.poll as
                     | { question: string; closed: boolean; options: Array<{ id: string; label: string; votes: string[] }> }
                     | undefined;
                   const displayBody = decryptedMap[m.id] ?? m.body;
+                  const showDay = idx === 0 || !sameDay(new Date(displayedMessages[idx - 1].created_at), new Date(m.created_at));
 
                   return (
                     <React.Fragment key={m.id}>
                       {showDay && <div className="day-sep select-none">{dayLabel(m.created_at)}</div>}
                     <div className={`bubble-row flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+                      <div className={`max-w-[86%] sm:max-w-[72%] min-w-0`}>
+                        <div className={`flex items-center gap-1.5 mb-0.5 px-1 text-[11px] text-ink-3 ${isMine ? 'justify-end' : 'justify-start'}`}>
+                          {!isMine && <span className="font-semibold text-ink-2 truncate max-w-[140px]">{m.sender_name}</span>}
                           {m.forwarded_from_id && <span className="italic">Forwarded</span>}
-                          <span className="font-mono tabular-nums">
+                          <span className="tabular-nums">
                             {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
                           {m.edited_at && (
                             <button
                               type="button"
                               onClick={() => setHistoryMsg(m)}
-                              className="underline hover:text-blue-600 inline-flex items-center gap-0.5"
+                              className="underline hover:text-[var(--accent-color)] inline-flex items-center gap-0.5"
                             >
                               <History className="w-3 h-3" /> edited
                             </button>
                           )}
                           {m.body.startsWith('[E2EE:AES-GCM:v1]') && (
-                            <span title="Client-side AES-GCM encrypted" className="inline-flex items-center gap-0.5 text-emerald-600">
+                            <span title="Client-side AES-GCM encrypted" className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
                               <Lock className="w-3 h-3" /> E2EE
                             </span>
                           )}
-                          {m.is_pinned && <Pin className="w-3 h-3 text-blue-600" />}
+                          {m.is_pinned && <Pin className="w-3 h-3 accent-text" />}
                           {m.is_starred && <Star className="w-3 h-3 text-amber-500" />}
                         </div>
 
-                        <div
-                          className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed border ${
-                            isMine
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-slate-200 dark:border-slate-800'
-                          }`}
-                        >
+                        <div className={`${isMine ? 'bubble-out' : 'bubble-in'} px-3.5 py-2.5 text-[15px] leading-relaxed break-words`}>
                           {m.reply_preview && (
                             <div
-                              className={`mb-2 px-2.5 py-1.5 rounded-lg text-xs ${
-                                isMine ? 'bg-blue-700/70 text-blue-100' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                              className={`mb-2 px-2.5 py-1.5 rounded-xl text-xs border-l-2 ${
+                                isMine ? 'bg-white/15 text-white/85 border-white/60' : 'surface-2 text-ink-2 border-[var(--accent-color)]'
                               }`}
                             >
                               <div className="font-semibold">{m.reply_preview.sender_name}</div>
