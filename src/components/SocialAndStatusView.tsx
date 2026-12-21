@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useT, useLanguage, formatDateTime } from '../i18n';
 import { Eye, Heart, MessageCircle, Plus, Send, Sparkles, Trash2 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import type { SocialPostRecord, StatusUpdateRecord, UserProfile } from '../lib/types';
@@ -10,6 +11,8 @@ interface SocialAndStatusViewProps {
 const BG_SWATCHES = ['#1e3a8a', '#0f172a', '#065f46', '#7c2d12', '#4c1d95'];
 
 export const SocialAndStatusView: React.FC<SocialAndStatusViewProps> = ({ currentUser }) => {
+  const t = useT();
+  const lang = useLanguage().lang;
   const [tab, setTab] = useState<'feed' | 'status'>('feed');
   const [statuses, setStatuses] = useState<StatusUpdateRecord[]>([]);
   const [posts, setPosts] = useState<SocialPostRecord[]>([]);
@@ -71,7 +74,7 @@ export const SocialAndStatusView: React.FC<SocialAndStatusViewProps> = ({ curren
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="font-display text-2xl font-bold">Status & Social Feed</h1>
+            <h1 className="font-display text-2xl font-bold">{t("Status & Social Feed")}</h1>
             <p className="text-sm text-ink-3">
               24-hour status stories, community updates, hashtags, reactions, and threaded comments.
             </p>
@@ -120,12 +123,12 @@ export const SocialAndStatusView: React.FC<SocialAndStatusViewProps> = ({ curren
         {tab === 'status' ? (
           <div className="space-y-6">
             <form onSubmit={createStatus} className="p-4 sm:p-5 rounded-2xl border border-line surface-2 space-y-4">
-              <h2 className="font-display text-base font-bold">Publish 24-Hour Status</h2>
+              <h2 className="font-display text-base font-bold">{t("Publish 24-Hour Status")}</h2>
               <textarea
                 rows={3}
                 value={newStatusText}
                 onChange={(e) => setNewStatusText(e.target.value)}
-                placeholder="Share a quick 24-hour update with contacts..."
+                placeholder={t("Share a quick 24-hour update with contacts...")}
                 className="input text-sm"
                 required
               />
@@ -136,7 +139,7 @@ export const SocialAndStatusView: React.FC<SocialAndStatusViewProps> = ({ curren
                       key={c}
                       type="button"
                       onClick={() => setNewStatusColor(c)}
-                      aria-label={`Status background ${c}`}
+                      aria-label={t('Status background {color}', { color: c })}
                       style={{ backgroundColor: c }}
                       className={`w-7 h-7 rounded-full border-2 ${newStatusColor === c ? 'border-[var(--accent-color)] scale-110' : 'border-white'}`}
                     />
@@ -144,7 +147,7 @@ export const SocialAndStatusView: React.FC<SocialAndStatusViewProps> = ({ curren
                   <input
                     value={newStatusLocation}
                     onChange={(e) => setNewStatusLocation(e.target.value)}
-                    placeholder="Location tag (optional)"
+                    placeholder={t("Location tag (optional)")}
                     className="input text-xs flex-1 min-w-[140px] sm:ml-2"
                   />
                 </div>
@@ -168,7 +171,7 @@ export const SocialAndStatusView: React.FC<SocialAndStatusViewProps> = ({ curren
                           setActiveStatus(null);
                           loadAll();
                         }}
-                        aria-label="Delete status"
+                        aria-label={t("Delete status")}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -178,7 +181,7 @@ export const SocialAndStatusView: React.FC<SocialAndStatusViewProps> = ({ curren
                 <p className="text-lg font-display font-semibold break-words">{activeStatus.content}</p>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs opacity-90 font-mono">
                   <span>
-                    {activeStatus.view_count} views · Expires {new Date(activeStatus.expires_at).toLocaleString()}
+                    {activeStatus.view_count} views · Expires {formatDateTime(new Date(activeStatus.expires_at), lang)}
                   </span>
                   <div className="flex items-center gap-1.5">
                     {['🔥', '❤️', '👏', '🎉'].map((em) => (
@@ -209,22 +212,22 @@ export const SocialAndStatusView: React.FC<SocialAndStatusViewProps> = ({ curren
                 rows={3}
                 value={newPostBody}
                 onChange={(e) => setNewPostBody(e.target.value)}
-                placeholder="Share an update to your social feed (supports #hashtags)..."
+                placeholder={t("Share an update to your social feed (supports #hashtags)...")}
                 className="input text-sm"
                 required
               />
               <div className="flex flex-wrap justify-between items-center gap-2">
                 <div className="flex items-center gap-2 text-xs">
                   <select
-                    aria-label="Post audience privacy"
+                    aria-label={t("Post audience privacy")}
                     value={newPostPrivacy}
                     onChange={(e) => setNewPostPrivacy(e.target.value as 'public' | 'contacts')}
                     className="input w-auto text-xs"
                   >
-                    <option value="public">Public Feed</option>
-                    <option value="contacts">Contacts Only</option>
+                    <option value="public">{t("Public Feed")}</option>
+                    <option value="contacts">{t("Contacts Only")}</option>
                   </select>
-                  <span className="hidden sm:inline text-ink-3">Hashtags auto-indexed</span>
+                  <span className="hidden sm:inline text-ink-3">{t("Hashtags auto-indexed")}</span>
                 </div>
                 <button type="submit" className="btn btn-primary text-xs inline-flex items-center gap-1.5">
                   <Send className="w-3.5 h-3.5" /> Post Update
@@ -263,7 +266,7 @@ export const SocialAndStatusView: React.FC<SocialAndStatusViewProps> = ({ curren
                         <div className="text-xs text-ink-3 font-mono break-words">
                           {post.author_username ? `@${post.author_username} · ` : ''}
                           {post.privacy === 'contacts' ? 'Contacts · ' : ''}
-                          {new Date(post.created_at).toLocaleString()}
+                          {formatDateTime(new Date(post.created_at), lang)}
                         </div>
                       </div>
                     </div>
@@ -276,7 +279,7 @@ export const SocialAndStatusView: React.FC<SocialAndStatusViewProps> = ({ curren
                         }}
                         className={`btn text-xs shrink-0 ${post.is_following_author ? 'btn-secondary' : 'btn-primary'}`}
                       >
-                        {post.is_following_author ? 'Following' : 'Follow'}
+                        {post.is_following_author ? t("Following") : t("Follow")}
                         {typeof post.author_followers_count === 'number' ? ` (${post.author_followers_count})` : ''}
                       </button>
                     )}
@@ -287,7 +290,7 @@ export const SocialAndStatusView: React.FC<SocialAndStatusViewProps> = ({ curren
                   {post.media_url && (
                     <img
                       src={post.media_url}
-                      alt="Post attachment"
+                      alt={t("Post attachment")}
                       referrerPolicy="no-referrer"
                       className="w-full max-w-full max-h-72 object-cover rounded-xl border border-line"
                     />
@@ -349,7 +352,7 @@ export const SocialAndStatusView: React.FC<SocialAndStatusViewProps> = ({ curren
                     <input
                       value={commentInputs[post.id] || ''}
                       onChange={(e) => setCommentInputs((p) => ({ ...p, [post.id]: e.target.value }))}
-                      placeholder="Write a comment..."
+                      placeholder={t("Write a comment...")}
                       className="input min-w-0 flex-1 text-sm"
                     />
                     <button type="submit" className="btn btn-soft text-xs shrink-0">
