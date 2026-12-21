@@ -41,7 +41,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { useT } from '../i18n';
+import { useT, useLanguage, t, getDeviceLanguage, formatDate, formatTime, formatDateTime, formatTemplate } from '../i18n';
 import { decryptE2eeMessage, isSuspiciousUrl, parseMessageFormatting } from '../lib/crypto';
 import {
   E2EE_ALGORITHM,
@@ -118,9 +118,9 @@ function dayLabel(iso: string): string {
   const now = new Date();
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (sameDay(d, now)) return 'Today';
-  if (sameDay(d, yesterday)) return 'Yesterday';
-  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  if (sameDay(d, now)) return t('Today');
+  if (sameDay(d, yesterday)) return t('Yesterday');
+  return formatDate(d, getDeviceLanguage(), { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 function formatPhoneShort(raw?: string | null): string {
@@ -133,34 +133,36 @@ function formatPhoneShort(raw?: string | null): string {
   return s;
 }
 
-function lastSeenLabel(iso?: string | null): string {
-  if (!iso) return 'Offline';
+function lastSeenLabel(iso?: string | null, lang: string = getDeviceLanguage()): string {
+  const L = lang as any;
+  if (!iso) return t('Offline', L);
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'Offline';
+  if (Number.isNaN(d.getTime())) return t('Offline', L);
   const now = new Date();
   const diffMs = Math.max(0, now.getTime() - d.getTime());
   const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  if (sameDay(d, now)) return `today ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  if (mins < 1) return t('just now', L);
+  if (mins < 60) return formatTemplate(t('{mins}m ago', L), { mins });
+  if (sameDay(d, now)) return `${t('today', L)} ${formatTime(d)}`;
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (sameDay(d, yesterday)) return 'yesterday';
-  return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  if (sameDay(d, yesterday)) return t('yesterday', L);
+  return formatDate(d, L, { day: 'numeric', month: 'short' });
 }
 
-function listTime(iso?: string | null): string {
+function listTime(iso?: string | null, lang: string = getDeviceLanguage()): string {
+  const L = lang as any;
   if (!iso) return '';
   const d = new Date(iso);
   const now = new Date();
-  if (sameDay(d, now)) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (sameDay(d, now)) return formatTime(d);
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (sameDay(d, yesterday)) return 'Yesterday';
+  if (sameDay(d, yesterday)) return t('Yesterday', L);
   if (now.getTime() - d.getTime() < 6 * 24 * 60 * 60 * 1000) {
-    return d.toLocaleDateString([], { weekday: 'short' });
+    return formatDate(d, L, { weekday: 'short' });
   }
-  return d.toLocaleDateString([], { day: '2-digit', month: '2-digit', year: d.getFullYear() === now.getFullYear() ? undefined : '2-digit' });
+  return formatDate(d, L, { day: '2-digit', month: '2-digit', year: d.getFullYear() === now.getFullYear() ? undefined : '2-digit' });
 }
 
 export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
@@ -181,6 +183,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   focusNonce = 0,
 }) => {
   const t = useT();
+  const lang = useLanguage().lang;
   const [filter, setFilter] = useState<'all' | 'unread' | 'groups' | 'today' | 'muted' | 'archived'>('all');
   const [showNewChat, setShowNewChat] = useState(false);
   const [newChatSearch, setNewChatSearch] = useState('');
@@ -602,7 +605,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     if (failedCount === 0) {
       setErrorBanner(null);
     } else {
-      setErrorBanner(`${failedCount} queued message(s) could not be sent yet. Tap "Send queued" to try again.`);
+      setErrorBanner(t('{count} queued message(s) could not be sent yet. Tap "Send queued" to try again.', { count: failedCount }));
     }
     if (activeConversationId) fetchMessages(activeConversationId);
     await onRefreshConversations();
@@ -679,7 +682,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     if (editingMsg) {
       if (!draftText.trim()) return;
       if (isE2eeBody(editingMsg.body) || decryptedPayloads[editingMsg.id]) {
-        setErrorBanner('Encrypted messages cannot be edited. Send a new encrypted message instead.');
+        setErrorBanner(t('Encrypted messages cannot be edited. Send a new encrypted message instead.'));
         return;
       }
       try {
@@ -701,7 +704,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
     if (!navigator.onLine) {
       if (activeConv?.type === 'direct' && e2eeBundle && (peerE2eeDevices.length > 0 || pendingAttachment?.e2ee)) {
-        setErrorBanner('Offline: encrypted messages cannot be queued because their one-time keys would be lost. Try again when you are online.');
+        setErrorBanner(t('Offline: encrypted messages cannot be queued because their one-time keys would be lost. Try again when you are online.'));
         return;
       }
       setOfflineQueue((q) => [
@@ -712,7 +715,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       setReplyTo(null);
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
       onSendTyping(activeConversationId, false);
-      setErrorBanner('Offline: message queued. It will send automatically when you are back online.');
+      setErrorBanner(t('Offline: message queued. It will send automatically when you are back online.'));
       return;
     }
 
@@ -749,7 +752,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       }
 
       if (pendingAttachment?.e2ee && !canEncryptNow) {
-        setErrorBanner('This attachment is encrypted, but the other side has no encryption key right now. Ask them to open the app, then send it again.');
+        setErrorBanner(t('This attachment is encrypted, but the other side has no encryption key right now. Ask them to open the app, then send it again.'));
         return;
       }
 
@@ -799,7 +802,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
   const handleFileUpload = async (file: File, forceViewOnce?: boolean, sendAsFile = false) => {
     if (file.size > 10 * 1024 * 1024) {
-      setErrorBanner('File is too large. Maximum size is 10 MB.');
+      setErrorBanner(t('File is too large. Maximum size is 10 MB.'));
       return;
     }
     setUploading(true);
@@ -958,7 +961,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
   const runInChatAi = async (action: 'replies' | 'summary') => {
     if (e2eeFullyActive) {
-      setErrorBanner('AI tools are not available in encrypted 1:1 chats because they would send plaintext to a third-party AI service.');
+      setErrorBanner(t('AI tools are not available in encrypted 1:1 chats because they would send plaintext to a third-party AI service.'));
       return;
     }
     const contextLines = messages.slice(-12).map((m) => `${m.sender_name}: ${messageText(m)}`);
@@ -1013,7 +1016,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       setRecordingSec(0);
       setRecording(true);
     } catch {
-      setErrorBanner('Microphone unavailable in this browser environment.');
+      setErrorBanner(t('Microphone unavailable in this browser environment.'));
     }
   };
 
@@ -1160,13 +1163,13 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     e.preventDefault();
     if (!activeConversationId || !pollQuestion.trim()) return;
     if (e2eeFullyActive) {
-      setErrorBanner('Polls are not encrypted yet. They are not available in a fully encrypted 1:1 chat.');
+      setErrorBanner(t('Polls are not encrypted yet. They are not available in a fully encrypted 1:1 chat.'));
       setShowPollModal(false);
       return;
     }
     const opts = pollOptions.filter((o) => o.trim()).map((label, idx) => ({ id: `opt_${idx}`, label: label.trim(), votes: [] }));
     if (opts.length < 2) {
-      setErrorBanner('Provide at least two poll options.');
+      setErrorBanner(t('Provide at least two poll options.'));
       return;
     }
     try {
@@ -1233,7 +1236,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     <div className="flex-1 flex h-full min-h-0 overflow-hidden bg-[var(--bg)]">
       {/* Conversations List Pane */}
       <section
-        aria-label="Conversation List"
+        aria-label={t("Conversation List")}
         className={`${
           activeConversationId ? 'hidden md:flex' : 'flex'
         } w-full md:w-[340px] lg:w-[384px] flex-col border-r border-line surface min-h-0`}
@@ -1241,21 +1244,22 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         <div className="px-4 pt-4 pb-2 space-y-3 shrink-0">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="font-display text-[26px] leading-tight font-bold tracking-tight">Messages</h1>
+              <h1 className="font-display text-[26px] leading-tight font-bold tracking-tight">{t("Messages")}</h1>
               <p className="text-xs text-ink-3 mt-0.5">
                 {conversations.reduce((s, c) => s + c.unread_count, 0) > 0
-                  ? `${conversations.reduce((s, c) => s + c.unread_count, 0)} unread message(s)`
-                  : 'Stay close to your people'}
+                  ? t('{count} unread message(s)', { count: conversations.reduce((s, c) => s + c.unread_count, 0) })
+                  : t('Stay close to your people')
+                }
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowNewChat(true)}
-              aria-label="Start a new chat"
+              aria-label={t("Start a new chat")}
               className="btn btn-primary min-h-[42px] px-4 rounded-full text-[13px] shrink-0"
             >
               <Plus className="w-4 h-4" />
-              <span>New chat</span>
+              <span>{t("New chat")}</span>
             </button>
           </div>
 
@@ -1263,7 +1267,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             <Search className="w-4 h-4 text-ink-3 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
-              aria-label="Search conversations"
+              aria-label={t("Search conversations")}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={t('chats.search')}
@@ -1273,7 +1277,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                aria-label="Clear search"
+                aria-label={t("Clear search")}
                 className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-ink-3"
               >
                 <X className="w-4 h-4" />
@@ -1327,7 +1331,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
           ) : (
             filteredConversations.map((conv) => {
               const isSelected = conv.id === activeConversationId;
-              const timeStr = listTime(conv.last_message_at);
+              const timeStr = listTime(conv.last_message_at, lang);
               const typingName = typingMap[conv.id];
               return (
                 <button
@@ -1389,7 +1393,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
       {/* Active Conversation Workspace */}
       <section
-        aria-label="Active Conversation"
+        aria-label={t("Active Conversation")}
         className={`${activeConversationId ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-w-0 min-h-0`}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -1403,7 +1407,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             <div className="w-20 h-20 rounded-[1.75rem] surface border border-line accent-text flex items-center justify-center mb-5 shadow-sm">
               <MessageSquare className="w-9 h-9" />
             </div>
-            <h2 className="font-display text-xl font-bold">Your messages, in one place</h2>
+            <h2 className="font-display text-xl font-bold">{t("Your messages, in one place")}</h2>
             <p className="text-sm text-ink-2 max-w-xs mt-2 leading-relaxed">
               Pick a chat on the left to read it here. Or start a new chat with a contact.
             </p>
@@ -1426,7 +1430,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectConversation(null)}
-                  aria-label="Back to conversations"
+                  aria-label={t("Back to conversations")}
                   className="md:hidden icon-btn"
                 >
                   <CornerUpLeft className="w-5 h-5" />
