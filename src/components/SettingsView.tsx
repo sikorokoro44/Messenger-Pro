@@ -1253,43 +1253,43 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
               <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
-                <span className="text-sm font-medium">Chat Wallpaper</span>
+                <span className="text-sm font-medium">{t("Chat Wallpaper")}</span>
                 <select
-                  aria-label="Chat wallpaper"
+                  aria-label={t("Chat wallpaper")}
                   value={settings.chat_wallpaper || 'default'}
                   onChange={(e) => patchSettings({ chat_wallpaper: e.target.value })}
                   className="input w-auto text-xs"
                 >
-                  <option value="default">Clean Neutral</option>
-                  <option value="ocean">Ocean Mist</option>
-                  <option value="sage">Emerald Sage</option>
-                  <option value="warm">Warm Paper</option>
-                  <option value="midnight">Deep Midnight</option>
+                  <option value="default">{t("Clean Neutral")}</option>
+                  <option value="ocean">{t("Ocean Mist")}</option>
+                  <option value="sage">{t("Emerald Sage")}</option>
+                  <option value="warm">{t("Warm Paper")}</option>
+                  <option value="midnight">{t("Deep Midnight")}</option>
                 </select>
               </div>
               <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
-                <span className="text-sm font-medium">Font Size</span>
+                <span className="text-sm font-medium">{t("Font Size")}</span>
                 <select
-                  aria-label="Font size"
+                  aria-label={t("Font size")}
                   value={settings.font_size}
                   onChange={(e) => patchSettings({ font_size: e.target.value })}
                   className="input w-auto text-xs"
                 >
-                  <option value="sm">Small</option>
-                  <option value="md">Default</option>
-                  <option value="lg">Large</option>
+                  <option value="sm">{t("Small")}</option>
+                  <option value="md">{t("Default")}</option>
+                  <option value="lg">{t("Large")}</option>
                 </select>
               </div>
               <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
-                <span className="text-sm font-medium">Display Density</span>
+                <span className="text-sm font-medium">{t("Display Density")}</span>
                 <select
-                  aria-label="Display density"
+                  aria-label={t("Display density")}
                   value={settings.density}
                   onChange={(e) => patchSettings({ density: e.target.value })}
                   className="input w-auto text-xs"
                 >
-                  <option value="comfortable">Comfortable</option>
-                  <option value="compact">Compact</option>
+                  <option value="comfortable">{t("Comfortable")}</option>
+                  <option value="compact">{t("Compact")}</option>
                 </select>
               </div>
             </div>
@@ -1299,9 +1299,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="space-y-4">
               <h1 className="font-display text-2xl font-bold">{t('lang.title')}</h1>
               <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
-                <span className="text-sm font-medium">Interface Language</span>
+                <span className="text-sm font-medium">{t("Interface Language")}</span>
                 <select
-                  aria-label="Interface language"
+                  aria-label={t("Interface language")}
                   value={settings.language}
                   onChange={(e) => {
                     const lang = e.target.value;
@@ -1312,12 +1312,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }}
                   className="input w-auto text-xs"
                 >
-                  <option value="en">English</option>
-                  <option value="ss">siSwati</option>
+                  <option value="en">{t("English")}</option>
+                  <option value="ss">{t("siSwati")}</option>
                 </select>
               </div>
               <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
-                <span className="text-sm font-medium">Right-to-Left (RTL) Layout</span>
+                <span className="text-sm font-medium">{t("Right-to-Left (RTL) Layout")}</span>
                 <input
                   type="checkbox"
                   checked={settings.rtl_enabled}
@@ -1329,9 +1329,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'accessibility' && (
             <div className="space-y-4">
-              <h1 className="font-display text-2xl font-bold">Accessibility</h1>
+              <h1 className="font-display text-2xl font-bold">{t("Accessibility")}</h1>
               <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
-                <span className="text-sm font-medium">High Contrast Mode</span>
+                <span className="text-sm font-medium">{t("High Contrast Mode")}</span>
                 <input
                   type="checkbox"
                   checked={settings.high_contrast}
@@ -1339,7 +1339,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </label>
               <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line cursor-pointer">
-                <span className="text-sm font-medium">Reduced Motion</span>
+                <span className="text-sm font-medium">{t("Reduced Motion")}</span>
                 <input
                   type="checkbox"
                   checked={settings.reduced_motion}
@@ -1352,7 +1352,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {tab === 'encryption' && (
             <div className="space-y-4">
               <div>
-                <h1 className="font-display text-2xl font-bold">Encryption</h1>
+                <h1 className="font-display text-2xl font-bold">{t("Encryption")}</h1>
                 <p className="text-sm text-ink-2 mt-1">
                   Plain-language explanation of what Messenger Pro protects and what it does not.
                 </p>
@@ -1371,11 +1371,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <ShieldCheck className="w-4 h-4" /> What is protected
                   </div>
                   <ul className="list-disc pl-4 space-y-1 text-ink-2 text-xs">
-                    <li>Text of new 1:1 messages after both people have keys.</li>
-                    <li>Photos, voice notes and files in those chats: bytes are encrypted before upload, and the key travels inside the encrypted message.</li>
-                    <li>The message content and media are not readable by the server, database, storage bucket, or notification previews. Previews show "Encrypted message".</li>
-                    <li>Private keys are generated on your device and are never sent to the server. Only public keys are published.</li>
-                    <li>A safety number lets both people compare and confirm the same keys. A key-change warning appears in the chat when the other side's key changes.</li>
+                    <li>{t("Text of new 1:1 messages after both people have keys.")}</li>
+                    <li>{t("Photos, voice notes and files in those chats: bytes are encrypted before upload, and the key travels inside the encrypted message.")}</li>
+                    <li>{t("The message content and media are not readable by the server, database, storage bucket, or notification previews. Previews show \"Encrypted message\".")}</li>
+                    <li>{t("Private keys are generated on your device and are never sent to the server. Only public keys are published.")}</li>
+                    <li>{t("A safety number lets both people compare and confirm the same keys. A key-change warning appears in the chat when the other side's key changes.")}</li>
                   </ul>
                 </div>
                 <div className="card p-4 sm:p-5 space-y-2 text-sm">
@@ -1383,19 +1383,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <Shield className="w-4 h-4" /> What is not protected
                   </div>
                   <ul className="list-disc pl-4 space-y-1 text-ink-2 text-xs">
-                    <li>Metadata: who talks to whom, message times, message sizes, device and account identifiers, and online status.</li>
-                    <li>Contacts, profile details, phone numbers, groups, channels, polls, calls and older messages.</li>
-                    <li>Messages sent before both people had keys, and old legacy envelopes, stay readable and are labelled "Not encrypted".</li>
-                    <li>Your own device: private keys are kept in this browser/WebView storage, not a hardware keystore. Anyone who can use or copy this device profile may read your chats.</li>
-                    <li>Server-side search, AI tools, forwarding, editing and polls do not work on encrypted messages. The app blocks these actions instead of sending plaintext.</li>
-                    <li>No forward secrecy, no cross-device key backup, and no encrypted backup. A new device gets new keys and cannot decrypt old encrypted messages.</li>
+                    <li>{t("Metadata: who talks to whom, message times, message sizes, device and account identifiers, and online status.")}</li>
+                    <li>{t("Contacts, profile details, phone numbers, groups, channels, polls, calls and older messages.")}</li>
+                    <li>{t("Messages sent before both people had keys, and old legacy envelopes, stay readable and are labelled \"Not encrypted\".")}</li>
+                    <li>{t("Your own device: private keys are kept in this browser/WebView storage, not a hardware keystore. Anyone who can use or copy this device profile may read your chats.")}</li>
+                    <li>{t("Server-side search, AI tools, forwarding, editing and polls do not work on encrypted messages. The app blocks these actions instead of sending plaintext.")}</li>
+                    <li>{t("No forward secrecy, no cross-device key backup, and no encrypted backup. A new device gets new keys and cannot decrypt old encrypted messages.")}</li>
                   </ul>
                 </div>
               </div>
               <div className="card p-4 sm:p-5 space-y-2 text-xs text-ink-2">
-                <div className="font-semibold text-sm">How to check a chat</div>
-                <p>Open a 1:1 chat and tap the lock badge or the lock button next to the message box. Compare the 60-digit safety number with the other person on their device, then tap "Confirm verified". If their key changes later, a warning appears at the top of the chat until you compare the new number.</p>
-                <p>Group chats and channels are not end-to-end encrypted yet and are labelled "Not encrypted".</p>
+                <div className="font-semibold text-sm">{t("How to check a chat")}</div>
+                <p>{t("Open a 1:1 chat and tap the lock badge or the lock button next to the message box. Compare the 60-digit safety number with the other person on their device, then tap \"Confirm verified\". If their key changes later, a warning appears at the top of the chat until you compare the new number.")}</p>
+                <p>{t("Group chats and channels are not end-to-end encrypted yet and are labelled \"Not encrypted\".")}</p>
               </div>
             </div>
           )}
@@ -1403,7 +1403,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {tab === 'help' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="font-display text-2xl font-bold">Help, Support & Release Info</h1>
+                <h1 className="font-display text-2xl font-bold">{t("Help, Support & Release Info")}</h1>
                 <button
                   type="button"
                   onClick={async () => {
@@ -1417,7 +1417,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }}
                   className="btn btn-primary text-xs"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" /> Check for Updates
+                  <RefreshCw className="w-3.5 h-3.5" /> {t('Check for Updates')}
                 </button>
               </div>
               <div className="card p-4 sm:p-5 space-y-2 text-sm">
@@ -1432,7 +1432,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {versionInfo && (
                 <div className="card p-4 sm:p-5 space-y-3 text-xs">
                   <div className="font-semibold text-sm">
-                    Version History (Channel: {versionInfo.channel} · Up to Date: {!versionInfo.updateAvailable ? 'Yes' : 'Update Available'})
+                    Version History (Channel: {versionInfo.channel} · Up to Date: {!versionInfo.updateAvailable ? t("Yes") : t('Update Available')})
                   </div>
                   {versionInfo.changelog.map((rel) => (
                     <div key={rel.version} className="space-y-1 border-t border-line pt-2">
