@@ -266,6 +266,7 @@ export function initSchema(): void {
       caller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       peer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       call_type TEXT NOT NULL CHECK (call_type IN ('voice', 'video')),
+      kind TEXT NOT NULL DEFAULT 'voice',
       status TEXT NOT NULL CHECK (status IN ('ringing', 'connected', 'ended', 'missed', 'rejected')),
       duration_sec INTEGER NOT NULL DEFAULT 0,
       started_at TEXT NOT NULL,
@@ -339,6 +340,12 @@ export function initSchema(): void {
     if (!statusSet.has(column)) {
       db.exec(`ALTER TABLE statuses ADD COLUMN ${column} ${definition};`);
     }
+  }
+
+  const callCols = db.prepare(`PRAGMA table_info(calls)`).all() as Array<{ name: string }>;
+  const callSet = new Set(callCols.map((c) => c.name));
+  if (!callSet.has('kind')) {
+    db.exec(`ALTER TABLE calls ADD COLUMN kind TEXT NOT NULL DEFAULT 'voice';`);
   }
 
   db.exec(`

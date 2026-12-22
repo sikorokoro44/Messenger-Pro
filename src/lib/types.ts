@@ -161,6 +161,7 @@ export interface CallRecord {
   peer_id: string;
   peer_name: string;
   call_type: 'voice' | 'video';
+  kind?: 'voice' | 'video';
   status: 'ringing' | 'connected' | 'ended' | 'missed' | 'rejected';
   duration_sec: number;
   started_at: string;

@@ -3884,8 +3884,8 @@ app.post('/api/calls', requireAuth, (req: AuthedRequest, res) => {
   }
   const callId = newId('call');
   const now = new Date().toISOString();
-  db.prepare(`INSERT INTO calls (id, conversation_id, caller_id, peer_id, call_type, status, started_at) VALUES (?, ?, ?, ?, ?, 'ringing', ?)`)
-    .run(callId, conversationId, req.auth!.userId, peerId, callType, now);
+  db.prepare(`INSERT INTO calls (id, conversation_id, caller_id, peer_id, call_type, kind, status, started_at) VALUES (?, ?, ?, ?, ?, ?, 'ringing', ?)`)
+    .run(callId, conversationId, req.auth!.userId, peerId, callType, callType, now);
   const caller = db.prepare('SELECT display_name FROM users WHERE id = ?').get(req.auth!.userId) as { display_name: string };
   broadcastToUser(peerId, 'call:incoming', { callId, callerId: req.auth!.userId, callerName: caller.display_name, callType });
   res.status(201).json({ callId, status: 'ringing' });

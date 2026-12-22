@@ -1175,4 +1175,6 @@ export const siswati: Dictionary = {
   'call.retry': 'Zama futsi',
   'call.incoming': 'Ikholi lengenako',
   'call.outgoing': 'Ikholi lephumako',
+  'call.cameraPermissionDenied': 'Imvume yekhamela inqatshiwe',
+  'call.fallbackToVoice': 'Kubuyela ekholini yelivi',
 };

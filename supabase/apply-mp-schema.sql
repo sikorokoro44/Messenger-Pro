@@ -359,6 +359,7 @@ CREATE TABLE IF NOT EXISTS public.mp_calls (
   caller_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
   peer_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
   call_type TEXT NOT NULL CHECK (call_type IN ('voice', 'video')),
+  kind TEXT NOT NULL DEFAULT 'voice',
   status TEXT NOT NULL CHECK (status IN ('ringing', 'connected', 'ended', 'missed', 'rejected')),
   duration_sec INTEGER NOT NULL DEFAULT 0,
   started_at TEXT NOT NULL,

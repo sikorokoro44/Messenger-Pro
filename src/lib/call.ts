@@ -302,7 +302,7 @@ export function mapCallToHistory(call: any, currentUserId?: string): Record<stri
     id: call?.id ?? call?.call_id ?? call?.callId,
     caller_id: call?.caller_id ?? call?.callerId,
     callee_id: call?.callee_id ?? call?.peer_id ?? call?.peerId ?? call?.calleeId,
-    kind: 'voice',
+    kind: (call?.kind ?? call?.call_type ?? call?.callType ?? 'voice') === 'video' ? 'video' : 'voice',
     status: historyStatus,
     original_status: status,
     direction,

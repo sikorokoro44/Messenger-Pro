@@ -1164,4 +1164,6 @@ export const en: Dictionary = {
   'call.retry': 'Retry',
   'call.incoming': 'Incoming call',
   'call.outgoing': 'Outgoing call',
+  'call.cameraPermissionDenied': 'Camera permission denied',
+  'call.fallbackToVoice': 'Falling back to a voice call',
 };
