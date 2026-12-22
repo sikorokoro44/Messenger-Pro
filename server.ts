@@ -95,6 +95,45 @@ import {
   runAiWebSearch,
 } from './server/ai';
 import {
+  COMPRESSION_LEVELS,
+  DATA_MODES,
+  DATA_TIPS,
+  DAY_BUDGET_CHOICES_MB,
+  MAX_DEVICES,
+  SAFETY_CHECK_MINUTES,
+  SISWATI_QUICK_REPLIES,
+  STATUS_TEMPLATES,
+  appShareText,
+  budgetState,
+  callBackReply,
+  canAddDevice,
+  chooseCallMode,
+  cleanupPlan,
+  collectionTally,
+  compressionQuality,
+  emergencyTargets,
+  formatMb,
+  formatMoney,
+  listingError,
+  missedCallNudge,
+  nextMeeting,
+  nightSaverActive,
+  normalizeBudgetMb,
+  normalizeCurrency,
+  normalizeDataMode,
+  normalizeSafetyMinutes,
+  parseMoneyToCents,
+  priceListTotal,
+  queueSummary,
+  safetyCheckDue,
+  scamReportSummary,
+  shouldLoadImage,
+  shouldUseSmsFallback,
+  simChanged,
+  validateRecoveryContact,
+  panicPlanSteps,
+} from './src/lib/extras';
+import {
   AUDIENCES,
   CONSENT_KINDS,
   DEFAULT_PRIVACY_MATRIX,
@@ -5142,6 +5181,335 @@ app.get('/api/attachments/:id/audit', requireAuth, (req: AuthedRequest, res) => 
   }
   const rows = db.prepare('SELECT ip_addr, via, created_at FROM attachment_audits WHERE attachment_id = ? ORDER BY created_at DESC LIMIT 50').all(req.params.id);
   res.json({ audits: rows });
+});
+
+// ---------- EXTRA FEATURES 1001-1027 ----------
+
+function extrasSettings(userId: string): { data_mode: string; budget_mb: number; night_start: number; night_end: number } {
+  const row = db.prepare('SELECT data_mode, budget_mb, night_start, night_end FROM extras_settings WHERE user_id = ?').get(userId) as
+    | { data_mode: string; budget_mb: number; night_start: number; night_end: number }
+    | undefined;
+  return {
+    data_mode: row?.data_mode ?? 'auto',
+    budget_mb: Number(row?.budget_mb ?? 0),
+    night_start: Number(row?.night_start ?? 22),
+    night_end: Number(row?.night_end ?? 6),
+  };
+}
+
+app.get('/api/extras/settings', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ settings: extrasSettings(req.auth!.userId), modes: DATA_MODES, budgets: DAY_BUDGET_CHOICES_MB });
+});
+
+app.put('/api/extras/settings', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const current = extrasSettings(req.auth!.userId);
+  const next = {
+    data_mode: body.data_mode !== undefined ? normalizeDataMode(body.data_mode) : current.data_mode,
+    budget_mb: body.budget_mb !== undefined ? normalizeBudgetMb(body.budget_mb) : current.budget_mb,
+    night_start: body.night_start !== undefined ? Math.min(23, Math.max(0, Math.round(Number(body.night_start) || 22))) : current.night_start,
+    night_end: body.night_end !== undefined ? Math.min(23, Math.max(0, Math.round(Number(body.night_end) || 6))) : current.night_end,
+  };
+  db.prepare(
+    'INSERT INTO extras_settings (user_id, data_mode, budget_mb, night_start, night_end, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data_mode = excluded.data_mode, budget_mb = excluded.budget_mb, night_start = excluded.night_start, night_end = excluded.night_end, updated_at = excluded.updated_at'
+  ).run(req.auth!.userId, next.data_mode, next.budget_mb, next.night_start, next.night_end, new Date().toISOString());
+  res.json({ ok: true, settings: next });
+});
+
+app.get('/api/extras/data-usage', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const settings = extrasSettings(userId);
+  const since = new Date(Date.now() - 86400000).toISOString();
+  const row = db
+    .prepare("SELECT COALESCE(SUM(size_bytes), 0) AS bytes FROM attachments WHERE uploader_id = ? AND created_at >= ?")
+    .get(userId, since) as { bytes: number };
+  const usedMb = Math.round(Number(row.bytes) / (1024 * 1024));
+  res.json({ used_mb: usedMb, usage: budgetState(usedMb, settings.budget_mb), text: formatMb(usedMb), load_images: shouldLoadImage(settings.data_mode, String(req.query.wifi ?? '') === '1') });
+});
+
+app.post('/api/extras/call-mode', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const settings = extrasSettings(req.auth!.userId);
+  const mode = chooseCallMode({ network: cleanText(body.network, 10), kbps: Number(body.kbps) || 0, dataMode: settings.data_mode });
+  res.json({ mode, audio_only: mode !== 'video' });
+});
+
+app.post('/api/extras/queue', requireAuth, (req: AuthedRequest, res) => {
+  const items = Array.isArray((req.body ?? {}).items) ? ((req.body ?? {}).items as Array<Record<string, unknown>>) : [];
+  res.json({ summary: queueSummary(items.map((item) => ({ status: cleanText(item.status, 20) }))) });
+});
+
+app.get('/api/extras/cleanup', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const media = db.prepare('SELECT COALESCE(SUM(size_bytes), 0) AS bytes FROM attachments WHERE uploader_id = ?').get(userId) as { bytes: number };
+  const mediaMb = Math.round(Number(media.bytes) / (1024 * 1024));
+  res.json({ plan: cleanupPlan(0, mediaMb), media_mb: mediaMb });
+});
+
+app.post('/api/extras/compress', requireAuth, (req: AuthedRequest, res) => {
+  const level = (req.body ?? {}).level;
+  res.json({ level: String(level ?? 'balanced'), quality: compressionQuality(level) });
+});
+
+app.get('/api/extras/share-link', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ text: appShareText((req.query.base_url as string) ?? ''), max_devices: MAX_DEVICES });
+});
+
+app.get('/api/extras/devices', requireAuth, (req: AuthedRequest, res) => {
+  const row = db.prepare('SELECT COUNT(*) AS cnt FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?').get(req.auth!.userId, new Date().toISOString()) as { cnt: number };
+  res.json({ count: Number(row.cnt), allow: canAddDevice(row.cnt) });
+});
+
+app.post('/api/extras/sim-check', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const stored = db.prepare('SELECT sim_id FROM extras_settings WHERE user_id = ?').get(userId) as { sim_id?: string | null } | undefined;
+  const current = cleanText((req.body ?? {}).sim_id, 60);
+  const changed = simChanged(stored?.sim_id, current);
+  if (changed) logSecurityEvent(userId, 'new_device', 'SIM change detected', 'warning');
+  if (current) {
+    db.prepare('INSERT INTO extras_settings (user_id, sim_id, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET sim_id = excluded.sim_id, updated_at = excluded.updated_at').run(
+      userId,
+      current,
+      new Date().toISOString()
+    );
+  }
+  res.json({ changed, alert: changed ? 'The SIM in this phone is new. If this is not you, secure the account now.' : null });
+});
+
+app.get('/api/extras/recovery-contact', requireAuth, (req: AuthedRequest, res) => {
+  const row = db
+    .prepare('SELECT r.contact_id, u.display_name FROM recovery_contacts r JOIN users u ON u.id = r.contact_id WHERE r.user_id = ?')
+    .get(req.auth!.userId);
+  res.json({ contact: row ?? null });
+});
+
+app.put('/api/extras/recovery-contact', requireAuth, (req: AuthedRequest, res) => {
+  const contactId = (req.body ?? {}).contact_id;
+  const error = validateRecoveryContact(contactId, req.auth!.userId);
+  if (error) {
+    res.status(400).json({ error });
+    return;
+  }
+  db.prepare('INSERT INTO recovery_contacts (user_id, contact_id, created_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET contact_id = excluded.contact_id').run(
+    req.auth!.userId,
+    String(contactId),
+    new Date().toISOString()
+  );
+  res.json({ ok: true });
+});
+
+app.post('/api/extras/emergency-broadcast', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const check = emergencyTargets(Array.isArray(body.contact_ids) ? (body.contact_ids as unknown[]) : []);
+  if (!check.ok) {
+    res.status(400).json({ error: check.error });
+    return;
+  }
+  const text = cleanText(body.text, 300) || 'I need help. Please call me.';
+  const now = new Date().toISOString();
+  for (const target of check.targets) {
+    db.prepare('INSERT INTO notifications (id, user_id, category, title, body, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)').run(newId('ntf'), target, 'emergency', 'Emergency message', text, now);
+  }
+  res.json({ ok: true, targets: check.targets, text });
+});
+
+app.get('/api/extras/quick-replies', requireAuth, (_req: AuthedRequest, res) => {
+  res.json({ replies: SISWATI_QUICK_REPLIES, status_templates: STATUS_TEMPLATES, data_tips: DATA_TIPS });
+});
+
+app.post('/api/extras/night-saver', requireAuth, (req: AuthedRequest, res) => {
+  const settings = extrasSettings(req.auth!.userId);
+  res.json({
+    active: nightSaverActive(settings.night_start, settings.night_end),
+    window: { start: settings.night_start, end: settings.night_end },
+  });
+});
+
+app.get('/api/extras/call-reply', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ text: callBackReply(req.query.name), nudge: missedCallNudge(req.query.name) });
+});
+
+app.get('/api/extras/marketplace', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare("SELECT * FROM marketplace_listings WHERE status = 'open' ORDER BY created_at DESC LIMIT 100").all() as Array<Record<string, unknown>>;
+  res.json({ listings: rows.map((row) => ({ ...row, price_text: formatMoney(row.price_cents, row.currency) })) });
+});
+
+app.post('/api/extras/marketplace', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const priceCents = parseMoneyToCents(body.price);
+  const error = listingError(body.title, priceCents);
+  if (error) {
+    res.status(400).json({ error });
+    return;
+  }
+  const id = newId('lst');
+  db.prepare('INSERT INTO marketplace_listings (id, seller_id, title, description, price_cents, currency, photo_url, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+    id,
+    req.auth!.userId,
+    cleanText(body.title, 80),
+    cleanText(body.description, 500),
+    priceCents,
+    normalizeCurrency(body.currency),
+    body.photo_url ? cleanText(body.photo_url, 500) : null,
+    'open',
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, price_text: formatMoney(priceCents, body.currency) });
+});
+
+app.delete('/api/extras/marketplace/:id', requireAuth, (req: AuthedRequest, res) => {
+  const result = db.prepare("UPDATE marketplace_listings SET status = 'closed' WHERE id = ? AND seller_id = ?").run(req.params.id, req.auth!.userId);
+  res.json({ ok: true, closed: Number(result.changes) });
+});
+
+app.get('/api/extras/price-lists', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT * FROM price_lists WHERE owner_id = ? ORDER BY created_at DESC').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({
+    lists: rows.map((row) => {
+      let items: Array<Record<string, unknown>> = [];
+      try {
+        items = JSON.parse(String(row.items_json ?? '[]')) as Array<Record<string, unknown>>;
+      } catch {
+        items = [];
+      }
+      return { id: row.id, title: row.title, currency: row.currency, items, total: formatMoney(priceListTotal(items), row.currency) };
+    }),
+  });
+});
+
+app.post('/api/extras/price-lists', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const title = cleanText(body.title, 80);
+  if (title.length < 3) {
+    res.status(400).json({ error: 'Give the price list a name' });
+    return;
+  }
+  const items = Array.isArray(body.items)
+    ? (body.items as Array<Record<string, unknown>>).slice(0, 100).map((item) => ({
+        name: cleanText(item.name, 80),
+        qty: Math.max(1, Math.round(Number(item.qty) || 1)),
+        price_cents: parseMoneyToCents(item.price),
+      }))
+    : [];
+  const id = newId('plist2');
+  const currency = normalizeCurrency(body.currency);
+  db.prepare('INSERT INTO price_lists (id, owner_id, title, currency, items_json, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+    id,
+    req.auth!.userId,
+    title,
+    currency,
+    JSON.stringify(items),
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, total: formatMoney(priceListTotal(items), currency) });
+});
+
+app.get('/api/extras/collections', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT * FROM collections WHERE owner_id = ? ORDER BY created_at DESC').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({
+    collections: rows.map((row) => {
+      const contributions = db.prepare('SELECT amount_cents FROM collection_contributions WHERE collection_id = ?').all(String(row.id)) as Array<{ amount_cents: number }>;
+      return {
+        id: row.id,
+        title: row.title,
+        currency: 'SZL',
+        tally: collectionTally(contributions, row.target_cents),
+        next_meeting: nextMeeting(row.meeting_day),
+      };
+    }),
+  });
+});
+
+app.post('/api/extras/collections', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const title = cleanText(body.title, 80);
+  if (title.length < 3) {
+    res.status(400).json({ error: 'Give the collection a name' });
+    return;
+  }
+  const id = newId('col');
+  db.prepare('INSERT INTO collections (id, owner_id, title, target_cents, meeting_day, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+    id,
+    req.auth!.userId,
+    title,
+    parseMoneyToCents(body.target),
+    Math.min(28, Math.max(1, Math.round(Number(body.meeting_day) || 1))),
+    new Date().toISOString()
+  );
+  res.status(201).json({ id });
+});
+
+app.post('/api/extras/collections/:id/contributions', requireAuth, (req: AuthedRequest, res) => {
+  const collection = db.prepare('SELECT * FROM collections WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!collection) {
+    res.status(404).json({ error: 'Collection not found' });
+    return;
+  }
+  const amount = parseMoneyToCents((req.body ?? {}).amount);
+  if (amount <= 0) {
+    res.status(400).json({ error: 'Add an amount' });
+    return;
+  }
+  db.prepare('INSERT INTO collection_contributions (id, collection_id, member_id, amount_cents, created_at) VALUES (?, ?, ?, ?, ?)').run(
+    newId('contrib'),
+    req.params.id,
+    req.auth!.userId,
+    amount,
+    new Date().toISOString()
+  );
+  const contributions = db.prepare('SELECT amount_cents FROM collection_contributions WHERE collection_id = ?').all(req.params.id) as Array<{ amount_cents: number }>;
+  res.json({ ok: true, tally: collectionTally(contributions, collection.target_cents) });
+});
+
+app.post('/api/extras/safety-check', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const minutes = normalizeSafetyMinutes(body.minutes);
+  const id = newId('safe');
+  const dueAt = new Date(Date.now() + minutes * 60000).toISOString();
+  db.prepare('INSERT INTO safety_checks (id, user_id, minutes, due_at, status, contact_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    id,
+    req.auth!.userId,
+    minutes,
+    dueAt,
+    'waiting',
+    body.contact_id ? String(body.contact_id) : null,
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, due_at: dueAt });
+});
+
+app.get('/api/extras/safety-check', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare("SELECT id, minutes, due_at, status FROM safety_checks WHERE user_id = ? ORDER BY created_at DESC LIMIT 20").all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({ checks: rows.map((row) => ({ ...row, due: safetyCheckDue(row.due_at) })) });
+});
+
+app.post('/api/extras/safety-check/:id/done', requireAuth, (req: AuthedRequest, res) => {
+  const result = db.prepare("UPDATE safety_checks SET status = 'safe' WHERE id = ? AND user_id = ?").run(req.params.id, req.auth!.userId);
+  res.json({ ok: true, updated: Number(result.changes) });
+});
+
+app.post('/api/extras/scam-report', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const summary = scamReportSummary({ link: body.link, note: body.note });
+  db.prepare('INSERT INTO security_incidents (id, user_id, kind, body, status, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+    newId('sinc'),
+    req.auth!.userId,
+    'scam',
+    cleanText(`${body.link ?? ''} ${body.note ?? ''}`, 1000),
+    'open',
+    new Date().toISOString()
+  );
+  res.status(201).json(summary);
+});
+
+app.post('/api/extras/panic', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const id = newId('panic');
+  db.prepare('INSERT INTO panic_requests (id, user_id, status, created_at) VALUES (?, ?, ?, ?)').run(id, userId, 'open', new Date().toISOString());
+  db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(new Date().toISOString(), userId);
+  db.prepare('UPDATE users SET app_lock_enabled = 0, app_lock_mode = NULL, pin_hash = NULL WHERE id = ?').run(userId);
+  logSecurityEvent(userId, 'delete_requested', 'panic wipe asked for', 'warning');
+  res.json({ ok: true, id, steps: panicPlanSteps() });
 });
 
 // ---------- SECURITY AND PRIVACY SUITE ----------

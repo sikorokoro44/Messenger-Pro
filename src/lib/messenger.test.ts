@@ -145,6 +145,41 @@ import {
   searchMembers,
 } from './community';
 import {
+  DATA_MODES,
+  DATA_TIPS,
+  DAY_BUDGET_CHOICES_MB,
+  SISWATI_QUICK_REPLIES,
+  STATUS_TEMPLATES,
+  appShareText,
+  budgetState,
+  callBackReply,
+  canAddDevice,
+  chooseCallMode,
+  cleanupPlan,
+  collectionTally,
+  compressionQuality,
+  emergencyTargets,
+  formatMb,
+  formatMoney,
+  listingError,
+  missedCallNudge,
+  nextMeeting,
+  nightSaverActive,
+  normalizeBudgetMb,
+  normalizeDataMode,
+  normalizeSafetyMinutes,
+  panicPlanSteps,
+  parseMoneyToCents,
+  priceListTotal,
+  queueSummary,
+  safetyCheckDue,
+  scamReportSummary,
+  shouldLoadImage,
+  shouldUseSmsFallback,
+  simChanged,
+  validateRecoveryContact,
+} from './extras';
+import {
   AUDIENCES,
   CONSENT_KINDS,
   LOCK_TIMEOUT_CHOICES,
@@ -2099,7 +2134,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 91);
+  assert.equal(sqlite.size, 99);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -6120,4 +6155,115 @@ test('Hardening helpers: attachment risk, escaping, login anomaly and audit rout
   assert.match(server, /Strict-Transport-Security/);
   assert.match(server, /attachment_audits/);
   assert.match(repoFile('supabase/migrations/202612220028_mp_hardening.sql'), /mp_attachment_audits/);
+});
+
+test('Extra features 1001-1027: data, calls, money, safety and routes', () => {
+  assert.deepEqual(DATA_MODES, ['auto', 'text_only', 'low']);
+  assert.equal(normalizeDataMode('TEXT'), 'text_only');
+  assert.equal(normalizeDataMode('saver'), 'low');
+  assert.equal(normalizeDataMode('zzz'), 'auto');
+  assert.equal(shouldLoadImage('auto', false), true);
+  assert.equal(shouldLoadImage('text_only', true), false);
+  assert.equal(shouldLoadImage('low', false), false);
+  assert.equal(shouldLoadImage('low', true), true);
+  assert.deepEqual(DAY_BUDGET_CHOICES_MB, [50, 100, 250, 500, 0]);
+  assert.equal(normalizeBudgetMb(100), 100);
+  assert.equal(normalizeBudgetMb(77), 0);
+  const over = budgetState(100, 100);
+  assert.equal(over.over, true);
+  assert.equal(over.warning, 'You have used your data for today');
+  assert.equal(budgetState(10, 0).left, -1);
+  assert.match(String(budgetState(90, 100).warning), /almost finished/);
+  assert.equal(formatMb(1500), '1.5 GB');
+  assert.equal(formatMb(40), '40 MB');
+
+  assert.equal(chooseCallMode({ network: '2g' }), 'audio_low');
+  assert.equal(chooseCallMode({ network: '3g', kbps: 300 }), 'audio');
+  assert.equal(chooseCallMode({ network: '4g', kbps: 2000 }), 'video');
+  assert.equal(chooseCallMode({ network: '4g', dataMode: 'low' }), 'audio_low');
+  assert.equal(shouldUseSmsFallback(true, null), false);
+  assert.equal(shouldUseSmsFallback(false, null), true);
+  assert.equal(shouldUseSmsFallback(false, '2026-12-22T11:59:30Z', new Date('2026-12-22T12:00:00Z')), false);
+
+  assert.deepEqual(queueSummary([{ status: 'queued' }, { status: 'sending' }, { status: 'failed' }]), { waiting: 1, sending: 1, failed: 1, text: '1 waiting, 1 sending, 1 failed' });
+  assert.equal(queueSummary([]).text, 'Nothing is waiting');
+
+  assert.equal(cleanupPlan(80, 600).steps.length, 3);
+  assert.equal(cleanupPlan(0, 10).totalMb, 10);
+  assert.equal(compressionQuality('small'), 50);
+  assert.equal(compressionQuality('sharp'), 90);
+  assert.equal(compressionQuality('zzz'), 70);
+  assert.match(appShareText('https://x.test'), /https:\/\/x\.test$/);
+  assert.equal(canAddDevice(2).allowed, true);
+  assert.equal(canAddDevice(3).allowed, false);
+  assert.equal(simChanged('a', 'b'), true);
+  assert.equal(simChanged('', 'b'), false);
+
+  assert.equal(validateRecoveryContact('u1', 'u2'), null);
+  assert.equal(validateRecoveryContact('u1', 'u1'), 'Choose another person');
+  assert.equal(validateRecoveryContact('', 'u1'), 'Choose a person you trust');
+  assert.equal(emergencyTargets(['a', 'a', 'b']).targets.length, 2);
+  assert.equal(emergencyTargets(['1', '2', '3', '4', '5', '6']).ok, false);
+  assert.equal(emergencyTargets([]).ok, false);
+  assert.equal(normalizeSafetyMinutes(45), 30);
+  assert.equal(safetyCheckDue('2026-12-22T11:00:00Z', new Date('2026-12-22T12:00:00Z')), true);
+
+  assert.equal(formatMoney(12345, 'SZL'), 'SZL 123.45');
+  assert.equal(parseMoneyToCents('R 12.50'), 1250);
+  assert.equal(parseMoneyToCents('abc'), 0);
+  assert.equal(listingError('ab', 100), 'Give the item a name');
+  assert.equal(listingError('Tomatoes', 0), 'Add a price');
+  assert.equal(listingError('Tomatoes', 100), null);
+  assert.equal(priceListTotal([{ qty: 2, price_cents: 500 }, { qty: 1, price_cents: 250 }]), 1250);
+  const tally = collectionTally([{ amount_cents: 5000 }, { amount_cents: 5500 }], 10000);
+  assert.equal(tally.done, true);
+  assert.equal(tally.text, 'SZL 105.00 of SZL 100.00');
+  assert.equal(nextMeeting(1, new Date('2026-12-22T12:00:00Z')), '2027-01-01');
+
+  assert.match(SISWATI_QUICK_REPLIES[0], /Sawubona/);
+  assert.equal(STATUS_TEMPLATES.length, 6);
+  assert.equal(DATA_TIPS.length, 5);
+  assert.equal(nightSaverActive(22, 6, new Date('2026-12-22T23:00:00')), true);
+  assert.equal(nightSaverActive(22, 6, new Date('2026-12-22T12:00:00')), false);
+  assert.match(callBackReply('Sipho'), /Sipho/);
+  assert.match(missedCallNudge('Sipho'), /tried to call you/);
+  assert.equal(scamReportSummary({ link: 'https://bit.ly/x', note: '' }).flagged, true);
+  assert.equal(scamReportSummary({ link: 'https://example.com', note: 'hello' }).flagged, false);
+  assert.equal(panicPlanSteps().length, 3);
+
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/extras/settings'",
+    "app.put('/api/extras/settings'",
+    "app.get('/api/extras/data-usage'",
+    "app.post('/api/extras/call-mode'",
+    "app.post('/api/extras/queue'",
+    "app.get('/api/extras/cleanup'",
+    "app.post('/api/extras/compress'",
+    "app.get('/api/extras/share-link'",
+    "app.get('/api/extras/devices'",
+    "app.post('/api/extras/sim-check'",
+    "app.get('/api/extras/recovery-contact'",
+    "app.put('/api/extras/recovery-contact'",
+    "app.post('/api/extras/emergency-broadcast'",
+    "app.get('/api/extras/quick-replies'",
+    "app.post('/api/extras/night-saver'",
+    "app.get('/api/extras/call-reply'",
+    "app.get('/api/extras/marketplace'",
+    "app.post('/api/extras/marketplace'",
+    "app.delete('/api/extras/marketplace/:id'",
+    "app.get('/api/extras/price-lists'",
+    "app.post('/api/extras/price-lists'",
+    "app.get('/api/extras/collections'",
+    "app.post('/api/extras/collections'",
+    "app.post('/api/extras/collections/:id/contributions'",
+    "app.post('/api/extras/safety-check'",
+    "app.get('/api/extras/safety-check'",
+    "app.post('/api/extras/safety-check/:id/done'",
+    "app.post('/api/extras/scam-report'",
+    "app.post('/api/extras/panic'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(repoFile('supabase/migrations/202612220029_mp_extras.sql'), /mp_marketplace_listings/);
 });
