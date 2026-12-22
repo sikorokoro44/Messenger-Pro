@@ -8,6 +8,7 @@ import {
   Globe,
   HardDrive,
   HelpCircle,
+  Image,
   KeyRound,
   Laptop,
   Lock,
@@ -37,6 +38,7 @@ import { WhatsAppImportView } from './WhatsAppImportView';
 import { ChatBackupView } from './ChatBackupView';
 import { ToolsView } from './ToolsView';
 import { SecurityCenterView } from './SecurityCenterView';
+import { MediaToolsView } from './MediaToolsView';
 import type { BackupRecord, DeviceApprovalRequest, PresenceStatus, PrivacyScope, SessionInfo, UserProfile, UserSettings } from '../lib/types';
 
 interface SettingsViewProps {
@@ -48,7 +50,7 @@ interface SettingsViewProps {
   onLogoutAll: () => void;
 }
 
-type SettingsTab = 'account' | 'privacy' | 'tools' | 'securitycenter' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
+type SettingsTab = 'account' | 'privacy' | 'tools' | 'securitycenter' | 'mediatools' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUser,
@@ -237,6 +239,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { id: 'privacy', label: t('settings.privacy'), icon: Shield },
     { id: 'securitycenter', label: t('settings.securityCenter'), icon: ShieldCheck },
     { id: 'tools', label: t('settings.tools'), icon: Wrench },
+    { id: 'mediatools', label: t('settings.mediaTools'), icon: Image },
     { id: 'notifications', label: t('settings.notifications'), icon: Bell },
     { id: 'security', label: t('settings.security'), icon: Lock },
     { id: 'encryption', label: t('settings.encryption'), icon: KeyRound },
@@ -1511,6 +1514,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'tools' && (
             <ToolsView currentUserId={currentUser.id} />
+          )}
+
+          {tab === 'mediatools' && (
+            <MediaToolsView />
           )}
 
           {tab === 'whatsapp' && (
