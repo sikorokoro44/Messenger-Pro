@@ -69,6 +69,7 @@ import {
 } from '../lib/e2ee';
 import { copyToClipboard } from '../lib/profilePhoto';
 import { cleanTextForSpeech, pickVoiceForLanguage, getAvailableVoices } from '../lib/readAloud';
+import { analyzeScamRisk } from '../lib/scamShield';
 import { compressImageFile, formatSavedBytes } from '../lib/imageCompression';
 import { addSessionSavedBytes, imageQualityForDataSaver, readSessionSavedBytes } from '../lib/dataSaver';
 import { messageCacheKey, readCachedJson, writeCachedJson } from '../lib/offlineCache';
@@ -192,6 +193,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [startingChat, setStartingChat] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [messages, setMessages] = useState<MessageRecord[]>([]);
+  const [dismissedScamBannerId, setDismissedScamBannerId] = useState<string | null>(null);
   const [hasMoreMsgs, setHasMoreMsgs] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [msgSearch, setMsgSearch] = useState('');
@@ -732,6 +734,24 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   }, [conversations, filter, searchTerm]);
 
   const displayedMessages = messages;
+
+  // Scam shield: soft warning for the newest incoming message only.
+  const newestIncomingMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+  const newestIncomingIsMine = newestIncomingMsg ? newestIncomingMsg.sender_id === currentUser.id : true;
+  const newestIncomingText = newestIncomingMsg
+    ? isE2eeBody(newestIncomingMsg.body)
+      ? (decryptedPayloads[newestIncomingMsg.id]?.text || '')
+      : (decryptedMap[newestIncomingMsg.id] ?? newestIncomingMsg.body)
+    : '';
+  const scamResult =
+    newestIncomingMsg && !newestIncomingIsMine && newestIncomingText
+      ? analyzeScamRisk(newestIncomingText)
+      : { risk: 'none' as const, riskLevel: 'none' as const, level: 'none' as const, signals: [] as string[], signalKeys: [] as string[], keys: [] as string[], hasRisk: false };
+  const showScamBanner =
+    !!newestIncomingMsg &&
+    !newestIncomingIsMine &&
+    scamResult.hasRisk &&
+    dismissedScamBannerId !== newestIncomingMsg.id;
 
   const startDirectChat = async (peerId: string) => {
     if (!onOpenDirectChat || startingChat) return;
@@ -1707,6 +1727,30 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             {actionNotice && (
               <div role="status" className="px-3 py-2 border-b border-line text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 shrink-0">
                 {actionNotice}
+              </div>
+            )}
+
+            {showScamBanner && (
+              <div
+                role="alert"
+                className="mx-3 sm:mx-6 mt-2 mb-1 px-3 py-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-100 text-xs shrink-0 flex items-start justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold">{t('scam.title')}</div>
+                  <ul className="mt-1 space-y-0.5 list-disc list-inside">
+                    <li>{t('scam.tip1')}</li>
+                    <li>{t('scam.tip2')}</li>
+                    <li>{t('scam.tip3')}</li>
+                  </ul>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDismissedScamBannerId(newestIncomingMsg ? newestIncomingMsg.id : null)}
+                  aria-label={t('Dismiss alert')}
+                  className="p-1 shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
             )}
 

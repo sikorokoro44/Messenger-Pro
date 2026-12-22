@@ -96,6 +96,12 @@ export const en: Dictionary = {
   'chats.noInternet': 'No internet, showing saved messages',
   'chats.refreshing': 'Refreshing…',
 
+  // scam shield
+  'scam.title': 'This looks like a scam',
+  'scam.tip1': 'Never share a code',
+  'scam.tip2': 'Check the person by call',
+  'scam.tip3': 'Do not send money urgently',
+
   // settings
   'settings.title': 'Settings',
   'settings.account': 'Account & Profile',

@@ -408,6 +408,8 @@ const VERIFIED_CORE: Record<number, string> = {
   657: 'Report user opens a reason dialog and stores an abuse_reports row with target_type user.',
   658: 'Report message opens a reason dialog and stores an abuse_reports row with target_type message.',
   688: 'Thread options delete a chat with a confirmation step, storing deleted_at and cleared_at per user; new messages restore the chat.',
+  661: 'On-device scam shield: analyzes message text only on the phone (no server call, no blocking); shows a soft yellow banner above the chat when the newest incoming message matches scam signals (code/PIN ask, urgent money, prize/lottery, shortened or suspicious link, impersonation). Unit-tested in src/lib/scamShield.ts; not verified on a physical phone.',
+  663: 'Shortened or suspicious links in incoming messages are flagged by the on-device scam shield; normal https links are not flagged. Unit-tested.',
   841: 'Global search covers all chats server-side, filters hidden/cleared items, and opens the selected message in its chat.',
   1: 'SMS OTP registration creates a real account; verified live on Render with SMSGate.',
   2: 'Country selector and +268 E.164 formatting are covered by unit tests.',

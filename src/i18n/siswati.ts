@@ -96,6 +96,12 @@ export const siswati: Dictionary = {
   'chats.noInternet': 'Akuna inthanethi, kuboniswa imilayeto legcinwe',
   'chats.refreshing': 'Kuyavuselela…',
 
+  // scam shield
+  'scam.title': 'Loku kubukeka njengenkholiso',
+  'scam.tip1': 'Ungaze wabelane ngekhodi',
+  'scam.tip2': 'Buka umuntfu ngekutsi umcwashise',
+  'scam.tip3': 'Ungatumeli imali ngemphutfumalo',
+
   // settings
   'settings.title': 'Tilungiselelo',
   'settings.account': 'I-akhawunti neprofayili',

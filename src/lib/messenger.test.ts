@@ -63,6 +63,7 @@ import {
 } from './e2ee';
 import { isEncryptedMessageBody, safeMessagePreview, validateE2eeKeyPublishInput } from '../../server/e2ee';
 import { cleanTextForSpeech, pickVoiceForLanguage, pickReadAloudLanguage } from './readAloud';
+import { analyzeScamRisk } from './scamShield';
 import { en } from '../i18n/en';
 import { siswati } from '../i18n/siswati';
 import { t } from '../i18n/core';
@@ -2213,4 +2214,51 @@ test('Read aloud language pick chooses siSwati voice when available else English
   assert.equal(pickReadAloudLanguage('ss', ['en-US']), 'en');
   assert.equal(pickReadAloudLanguage('ss', ['ss-SZ']), 'ss');
   assert.equal(pickReadAloudLanguage('en', []), null);
+});
+
+test('Scam shield: safe message returns no risk', () => {
+  const r = analyzeScamRisk('Hey, are we still meeting for lunch tomorrow?');
+  assert.equal(r.risk, 'none');
+  assert.deepEqual(r.signals, []);
+  assert.equal(r.hasRisk, false);
+});
+
+test('Scam shield: asks for one-time code or PIN', () => {
+  const r = analyzeScamRisk('Please send me the 6-digit code you just received');
+  assert.ok(r.signals.includes('otp_request'));
+  assert.notEqual(r.risk, 'none');
+});
+
+test('Scam shield: asks for money urgently', () => {
+  const r = analyzeScamRisk('I need money urgently, please transfer now');
+  assert.ok(r.signals.includes('money_urgency'));
+});
+
+test('Scam shield: prize or lottery win', () => {
+  const r = analyzeScamRisk('Congratulations! You won a lottery prize, claim your winnings');
+  assert.ok(r.signals.includes('prize_lottery'));
+});
+
+test('Scam shield: shortened or suspicious link', () => {
+  const r = analyzeScamRisk('Click here http://192.168.1.5/login to verify');
+  assert.ok(r.signals.includes('shortened_or_suspicious_link'));
+  const r2 = analyzeScamRisk('See https://bit.ly/abc123 for details');
+  assert.ok(r2.signals.includes('shortened_or_suspicious_link'));
+});
+
+test('Scam shield: impersonation words', () => {
+  const r = analyzeScamRisk('This is your bank, I lost my phone, send money');
+  assert.ok(r.signals.includes('impersonation'));
+});
+
+test('Scam shield: text with normal links is not falsely flagged', () => {
+  const r = analyzeScamRisk('Check this out https://example.com/article today');
+  assert.equal(r.risk, 'none');
+  assert.deepEqual(r.signals, []);
+});
+
+test('Scam shield: empty input returns no risk', () => {
+  const r = analyzeScamRisk('');
+  assert.equal(r.risk, 'none');
+  assert.deepEqual(r.signals, []);
 });
