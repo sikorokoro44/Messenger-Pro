@@ -86,6 +86,7 @@ DECLARE
     'mp_backups',
     'mp_export_schedules',
     'mp_media_cache',
+    'mp_blocked_users',
     'mp_automation_rules',
     'mp_abuse_reports',
     'mp_platform_announcements'

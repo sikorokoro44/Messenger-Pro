@@ -405,6 +405,11 @@ export function initSchema(): void {
     if (!settingSet.has('large_targets')) db.exec(`ALTER TABLE user_settings ADD COLUMN large_targets INTEGER NOT NULL DEFAULT 0;`);
     if (!settingSet.has('background_data')) db.exec(`ALTER TABLE user_settings ADD COLUMN background_data INTEGER NOT NULL DEFAULT 1;`);
     if (!settingSet.has('photo_compression')) db.exec(`ALTER TABLE user_settings ADD COLUMN photo_compression INTEGER NOT NULL DEFAULT 1;`);
+    if (!settingSet.has('last_seen_visibility')) db.exec(`ALTER TABLE user_settings ADD COLUMN last_seen_visibility TEXT NOT NULL DEFAULT 'contacts';`);
+    if (!settingSet.has('profile_photo_visibility')) db.exec(`ALTER TABLE user_settings ADD COLUMN profile_photo_visibility TEXT NOT NULL DEFAULT 'contacts';`);
+    if (!settingSet.has('about_visibility')) db.exec(`ALTER TABLE user_settings ADD COLUMN about_visibility TEXT NOT NULL DEFAULT 'contacts';`);
+    if (!settingSet.has('screenshot_warning')) db.exec(`ALTER TABLE user_settings ADD COLUMN screenshot_warning INTEGER NOT NULL DEFAULT 1;`);
+    if (!settingSet.has('default_disappearing_ttl')) db.exec(`ALTER TABLE user_settings ADD COLUMN default_disappearing_ttl INTEGER NOT NULL DEFAULT 0;`);
   }
 
   db.exec(`
@@ -789,6 +794,11 @@ export function initSchema(): void {
       large_targets INTEGER NOT NULL DEFAULT 0,
       background_data INTEGER NOT NULL DEFAULT 1,
       photo_compression INTEGER NOT NULL DEFAULT 1,
+      last_seen_visibility TEXT NOT NULL DEFAULT 'contacts',
+      profile_photo_visibility TEXT NOT NULL DEFAULT 'contacts',
+      about_visibility TEXT NOT NULL DEFAULT 'contacts',
+      screenshot_warning INTEGER NOT NULL DEFAULT 1,
+      default_disappearing_ttl INTEGER NOT NULL DEFAULT 0,
       privacy_json TEXT NOT NULL,
       notifications_json TEXT NOT NULL,
       search_history_json TEXT NOT NULL DEFAULT '[]'
@@ -803,6 +813,15 @@ export function initSchema(): void {
       size_bytes INTEGER NOT NULL DEFAULT 0,
       payload_json TEXT NOT NULL,
       created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS blocked_users (
+      id TEXT PRIMARY KEY,
+      blocker_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      blocked_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reason TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      UNIQUE (blocker_id, blocked_id)
     );
 
     CREATE TABLE IF NOT EXISTS media_cache (

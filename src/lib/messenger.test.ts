@@ -113,6 +113,34 @@ import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage,
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import {
+  ATTACHMENT_MAX_BYTES,
+  BLOCKED_EXTENSIONS,
+  attachmentError,
+  captionText,
+  exportManifest,
+  extensionOf,
+  forwardedTargets,
+  groupByMonth,
+  isBlockedFile,
+  mediaItems,
+  mediaKindOf,
+  monthKey,
+  monthLabel,
+  normalizeMediaFilter,
+  shouldWarnLargeMedia,
+} from './mediaLibrary';
+import {
+  DISAPPEARING_CHOICES,
+  blockError,
+  canSee,
+  disappearingLabel,
+  mergePrivacy,
+  normalizeBlockList,
+  normalizeDisappearingTtl,
+  normalizeVisibility,
+  privacyScore,
+} from './privacyCenter';
+import {
   KEYBOARD_SHORTCUTS,
   MIN_TOUCH_TARGET,
   accessibilitySummary,
@@ -1867,7 +1895,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 69);
+  assert.equal(sqlite.size, 70);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -5018,4 +5046,118 @@ test('Accessibility and storage: direction, screen readers, contrast, motion, ke
   }
   assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS media_cache/);
   assert.match(repoFile('supabase/migrations/202612220020_mp_accessibility_storage.sql'), /ADD COLUMN IF NOT EXISTS screen_reader/);
+});
+
+test('Media library and privacy: filters, forwarding, limits, visibility, blocks and checkup', () => {
+  // File checks.
+  assert.equal(extensionOf('photo.JPG'), 'jpg');
+  assert.equal(extensionOf('noext'), '');
+  assert.equal(isBlockedFile('setup.exe'), true);
+  assert.equal(isBlockedFile('note.txt'), false);
+  assert.equal(BLOCKED_EXTENSIONS.includes('apk'), true);
+  assert.equal(ATTACHMENT_MAX_BYTES, 25 * 1024 * 1024);
+  assert.equal(attachmentError({ name: 'a.jpg', size: 100, mime: 'image/jpeg' }), null);
+  assert.equal(attachmentError(null), 'No file');
+  assert.equal(attachmentError({ name: 'a.jpg', size: 0 }), 'Empty file');
+  assert.equal(attachmentError({ name: 'big.mp4', size: 30 * 1024 * 1024 }), 'File is larger than 25 MB');
+  assert.equal(attachmentError({ name: 'run.exe', size: 10 }), 'This file type is not allowed');
+  assert.equal(attachmentError({ name: 'page.html', size: 10, mime: 'text/html' }), 'This file type is not allowed');
+
+  // Kinds and filters.
+  assert.equal(mediaKindOf('image/png', 'x'), 'photo');
+  assert.equal(mediaKindOf('video/mp4', 'x'), 'video');
+  assert.equal(mediaKindOf('audio/mpeg', 'x'), 'audio');
+  assert.equal(mediaKindOf('application/pdf', 'report.pdf'), 'document');
+  assert.equal(normalizeMediaFilter('Photos'), 'photo');
+  assert.equal(normalizeMediaFilter('videos'), 'video');
+  assert.equal(normalizeMediaFilter('files'), 'document');
+  assert.equal(normalizeMediaFilter(''), 'all');
+  const rows = [
+    { mime_type: 'image/png', size_bytes: 10, created_at: '2026-12-01T10:00:00Z' },
+    { mime_type: 'video/mp4', size_bytes: 20, created_at: '2026-11-02T10:00:00Z' },
+    { mime_type: 'application/pdf', size_bytes: 30, created_at: '2026-11-05T10:00:00Z' },
+  ];
+  assert.equal(mediaItems(rows, 'photo').length, 1);
+  assert.equal(mediaItems(rows, 'all').length, 3);
+  const groups = groupByMonth(rows);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].key, '2026-12');
+  assert.equal(groups[0].label, 'December 2026');
+  assert.equal(groups[1].items.length, 2);
+  assert.equal(monthKey('nonsense'), 'unknown');
+  assert.equal(monthLabel('2026-11'), 'November 2026');
+  assert.equal(monthLabel('bad'), 'Unknown date');
+
+  // Forwarding and sending.
+  assert.deepEqual(forwardedTargets('a, b ,a'), ['a', 'b']);
+  assert.deepEqual(forwardedTargets(['x', 'y']), ['x', 'y']);
+  assert.equal(forwardedTargets('').length, 0);
+  assert.equal(captionText('  hello   world '), 'hello world');
+  assert.match(String(shouldWarnLargeMedia(7 * 1024 * 1024, 'mobile')), /7\.0 MB/);
+  assert.equal(shouldWarnLargeMedia(1024, 'wifi'), null);
+  const manifest = exportManifest(rows);
+  assert.equal(manifest.count, 3);
+  assert.equal(manifest.total_bytes, 60);
+  assert.equal(manifest.by_kind.photo, 10);
+
+  // Privacy settings.
+  assert.equal(normalizeVisibility('All'), 'everyone');
+  assert.equal(normalizeVisibility('none'), 'nobody');
+  assert.equal(normalizeVisibility('x'), 'contacts');
+  assert.equal(canSee('everyone', false), true);
+  assert.equal(canSee('contacts', false), false);
+  assert.equal(canSee('contacts', true), true);
+  assert.equal(canSee('nobody', true), false);
+  assert.equal(normalizeDisappearingTtl(86400), 86400);
+  assert.equal(normalizeDisappearingTtl(1234), 86400);
+  assert.equal(normalizeDisappearingTtl(0), 0);
+  assert.equal(DISAPPEARING_CHOICES.length, 4);
+  assert.equal(disappearingLabel(0), 'Off');
+  assert.equal(disappearingLabel(604800), '7 days');
+  assert.equal(disappearingLabel(7776000), '90 days');
+  const privacy = mergePrivacy({ last_seen_visibility: 'everyone', profile_photo_visibility: 'nobody', about_visibility: 'contacts', read_receipts: 0, screenshot_warning: 0, default_disappearing_ttl: 86400 });
+  assert.equal(privacy.last_seen, 'everyone');
+  assert.equal(privacy.profile_photo, 'nobody');
+  assert.equal(privacy.about, 'contacts');
+  assert.equal(privacy.read_receipts, false);
+  assert.equal(privacy.screenshot_warning, false);
+  assert.equal(privacy.default_disappearing_ttl, 86400);
+
+  // Blocks.
+  assert.equal(blockError('u1', 'u1'), 'You cannot block yourself');
+  assert.equal(blockError('u1', ''), 'Choose a person to block');
+  assert.equal(blockError('u1', 'u2'), null);
+  assert.deepEqual(normalizeBlockList([{ blocked_user_id: 'u2', display_name: 'Sam', phone_e164: '+1' }]), [{ user_id: 'u2', name: 'Sam', phone: '+1' }]);
+  assert.equal(normalizeBlockList(null).length, 0);
+
+  // Checkup.
+  const open = privacyScore(mergePrivacy({ last_seen_visibility: 'everyone', profile_photo_visibility: 'everyone', about_visibility: 'everyone', screenshot_warning: 0, default_disappearing_ttl: 0 }));
+  assert.equal(open.level, 'low');
+  assert.equal(open.score, 0);
+  assert.equal(open.tips.length >= 4, true);
+  const closed = privacyScore({ last_seen: 'nobody', profile_photo: 'contacts', about: 'contacts', read_receipts: false, screenshot_warning: true, default_disappearing_ttl: 86400 });
+  assert.equal(closed.level, 'high');
+  assert.equal(closed.score, 100);
+
+  // Routes.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/conversations/:id/media'",
+    "app.get('/api/conversations/:id/media/export'",
+    "app.post('/api/media/forward'",
+    "app.patch('/api/attachments/:id/caption'",
+    "app.get('/api/privacy'",
+    "app.put('/api/privacy'",
+    "app.get('/api/privacy/blocks'",
+    "app.post('/api/privacy/blocks'",
+    "app.delete('/api/privacy/blocks/:userId'",
+    "app.get('/api/privacy/sessions'",
+    "app.post('/api/privacy/sessions/sign-out-others'",
+    "app.get('/api/privacy/checkup'",
+    "app.post('/api/account/delete-request'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS blocked_users/);
+  assert.match(repoFile('supabase/migrations/202612220021_mp_media_privacy.sql'), /ADD COLUMN IF NOT EXISTS last_seen_visibility/);
 });

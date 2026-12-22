@@ -90,6 +90,7 @@ export const APP_TABLES: readonly TableSpec[] = [
   { name: 'backups', pk: ['id'] },
   { name: 'export_schedules', pk: ['id'] },
   { name: 'media_cache', pk: ['id'] },
+  { name: 'blocked_users', pk: ['id'] },
   { name: 'automation_rules', pk: ['id'] },
   { name: 'abuse_reports', pk: ['id'] },
   { name: 'platform_announcements', pk: ['id'] },

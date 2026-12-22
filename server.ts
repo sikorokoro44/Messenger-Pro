@@ -123,6 +123,27 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  BLOCKED_EXTENSIONS,
+  ATTACHMENT_MAX_BYTES,
+  MEDIA_KINDS,
+  captionText,
+  exportManifest,
+  forwardedTargets,
+  groupByMonth,
+  mediaItems,
+  normalizeMediaFilter,
+  type MediaRow,
+} from './src/lib/mediaLibrary';
+import {
+  DISAPPEARING_CHOICES,
+  blockError,
+  disappearingLabel,
+  mergePrivacy,
+  normalizeBlockList,
+  privacyScore,
+  type BlockRow,
+} from './src/lib/privacyCenter';
+import {
   KEYBOARD_SHORTCUTS,
   accessibilitySummary,
   mergeAccessibility,
@@ -7794,6 +7815,210 @@ app.delete('/api/drafts/:conversationId', requireAuth, (req: AuthedRequest, res)
 });
 
 // ---------- SETTINGS, BACKUPS & STORAGE ----------
+
+// ---------- MEDIA LIBRARY ----------
+
+function isMemberOf(conversationId: string, userId: string): boolean {
+  return Boolean(db.prepare('SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(conversationId, userId));
+}
+
+app.get('/api/media/limits', requireAuth, (_req: AuthedRequest, res) => {
+  res.json({ max_bytes: ATTACHMENT_MAX_BYTES, blocked_extensions: BLOCKED_EXTENSIONS, kinds: MEDIA_KINDS });
+});
+
+app.get('/api/conversations/:id/media', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  if (!isMemberOf(req.params.id, userId)) {
+    res.status(403).json({ error: 'Not a member of this conversation' });
+    return;
+  }
+  const rows = db
+    .prepare(
+      `SELECT a.id, a.filename AS file_name, a.mime_type, a.size_bytes, a.storage_path, m.id AS message_id, m.body AS caption, m.created_at
+       FROM messages m JOIN attachments a ON a.id = m.attachment_id
+       WHERE m.conversation_id = ? AND m.deleted_for_everyone = 0
+       ORDER BY m.created_at DESC LIMIT 500`
+    )
+    .all(req.params.id) as MediaRow[];
+  const items = mediaItems(rows, req.query.kind);
+  res.json({
+    kind: normalizeMediaFilter(req.query.kind),
+    items,
+    groups: groupByMonth(items),
+    manifest: exportManifest(items),
+  });
+});
+
+app.get('/api/conversations/:id/media/export', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  if (!isMemberOf(req.params.id, userId)) {
+    res.status(403).json({ error: 'Not a member of this conversation' });
+    return;
+  }
+  const rows = db
+    .prepare(
+      `SELECT a.id, a.filename AS file_name, a.mime_type, a.size_bytes, a.storage_path, m.id AS message_id, m.created_at
+       FROM messages m JOIN attachments a ON a.id = m.attachment_id
+       WHERE m.conversation_id = ? AND m.deleted_for_everyone = 0
+       ORDER BY m.created_at ASC LIMIT 500`
+    )
+    .all(req.params.id) as MediaRow[];
+  res.json({ manifest: exportManifest(rows), files: rows.map((r) => ({ id: r.id, name: r.file_name, url: `/api/attachments/${r.id}` })) });
+});
+
+app.post('/api/media/forward', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const messageId = String(body.message_id ?? body.messageId ?? '');
+  const targets = forwardedTargets(body.conversation_ids ?? body.conversationIds);
+  if (!messageId || targets.length === 0) {
+    res.status(400).json({ error: 'Choose a message and at least one chat' });
+    return;
+  }
+  const source = db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId) as Record<string, unknown> | undefined;
+  if (!source || !isMemberOf(String(source.conversation_id), userId)) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+  const insert = db.prepare(
+    `INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, forwarded_from_id, attachment_id, metadata_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  const now = new Date().toISOString();
+  const sent: string[] = [];
+  for (const target of targets) {
+    if (!isMemberOf(target, userId)) continue;
+    const id = newId('msg');
+    insert.run(id, target, userId, String(source.body ?? ''), String(source.msg_type ?? 'text'), String(source.sender_id), source.attachment_id ?? null, JSON.stringify({ forwarded: true, from_message: messageId }), now);
+    sent.push(id);
+  }
+  res.json({ ok: true, forwarded: sent.length, message_ids: sent });
+});
+
+app.patch('/api/attachments/:id/caption', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const caption = captionText((req.body ?? {}).caption ?? (req.body ?? {}).body);
+  const row = db.prepare('SELECT a.id, m.id AS message_id FROM attachments a JOIN messages m ON m.attachment_id = a.id WHERE a.id = ? AND m.sender_id = ?').get(req.params.id, userId) as
+    | { id: string; message_id: string }
+    | undefined;
+  if (!row) {
+    res.status(404).json({ error: 'Attachment not found' });
+    return;
+  }
+  db.prepare('UPDATE messages SET body = ?, edited_at = ? WHERE id = ?').run(caption, new Date().toISOString(), row.message_id);
+  res.json({ ok: true, caption });
+});
+
+// ---------- PRIVACY CENTRE ----------
+
+function privacyRow(userId: string): Record<string, unknown> {
+  const settings = (db.prepare('SELECT * FROM user_settings WHERE user_id = ?').get(userId) as Record<string, unknown>) || {};
+  const user = (db.prepare('SELECT privacy_json FROM users WHERE id = ?').get(userId) as Record<string, unknown>) || {};
+  let extra: Record<string, unknown> = {};
+  try {
+    extra = JSON.parse(String(user.privacy_json ?? '{}'));
+  } catch {
+    extra = {};
+  }
+  return { ...extra, ...settings };
+}
+
+app.get('/api/privacy', requireAuth, (req: AuthedRequest, res) => {
+  const settings = mergePrivacy(privacyRow(req.auth!.userId));
+  res.json({ settings, checkup: privacyScore(settings), disappearing_choices: DISAPPEARING_CHOICES.map((v) => ({ value: v, label: disappearingLabel(v) })) });
+});
+
+app.put('/api/privacy', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const current = privacyRow(userId);
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const merged = mergePrivacy({ ...current, ...body });
+  db.prepare(
+    `UPDATE user_settings SET last_seen_visibility = ?, profile_photo_visibility = ?, about_visibility = ?, read_receipts = ?, screenshot_warning = ?, default_disappearing_ttl = ? WHERE user_id = ?`
+  ).run(
+    merged.last_seen,
+    merged.profile_photo,
+    merged.about,
+    merged.read_receipts ? 1 : 0,
+    merged.screenshot_warning ? 1 : 0,
+    merged.default_disappearing_ttl,
+    userId
+  );
+  res.json({ settings: merged, checkup: privacyScore(merged) });
+});
+
+app.get('/api/privacy/blocks', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare(
+      `SELECT b.blocked_user_id, u.display_name, u.phone_e164 FROM blocked_users b JOIN users u ON u.id = b.blocked_user_id WHERE b.blocker_id = ? ORDER BY b.created_at DESC`
+    )
+    .all(req.auth!.userId) as BlockRow[];
+  res.json({ blocked: normalizeBlockList(rows) });
+});
+
+app.post('/api/privacy/blocks', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const target = String(body.user_id ?? body.userId ?? '').trim();
+  const problem = blockError(userId, target);
+  if (problem) {
+    res.status(400).json({ error: problem });
+    return;
+  }
+  if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(target)) {
+    res.status(404).json({ error: 'User not found' });
+    return;
+  }
+  db.prepare('INSERT OR IGNORE INTO blocked_users (id, blocker_id, blocked_id, reason, created_at) VALUES (?, ?, ?, ?, ?)').run(
+    newId('blk'),
+    userId,
+    target,
+    String(body.reason ?? '').slice(0, 200),
+    new Date().toISOString()
+  );
+  res.status(201).json({ ok: true, blocked_user_id: target });
+});
+
+app.delete('/api/privacy/blocks/:userId', requireAuth, (req: AuthedRequest, res) => {
+  const result = db.prepare('DELETE FROM blocked_users WHERE blocker_id = ? AND blocked_id = ?').run(req.auth!.userId, req.params.userId);
+  res.json({ ok: true, removed: Number(result.changes) });
+});
+
+app.get('/api/privacy/sessions', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare('SELECT id, device_name, device_os, ip_addr, trusted, created_at, expires_at FROM sessions WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at DESC')
+    .all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({ sessions: rows.map((r) => ({ ...r, current: r.id === req.auth!.sessionId })) });
+});
+
+app.post('/api/privacy/sessions/sign-out-others', requireAuth, (req: AuthedRequest, res) => {
+  const result = db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND id != ? AND revoked_at IS NULL').run(new Date().toISOString(), req.auth!.userId, req.auth!.sessionId);
+  res.json({ ok: true, signed_out: Number(result.changes) });
+});
+
+app.delete('/api/privacy/sessions/:id', requireAuth, (req: AuthedRequest, res) => {
+  if (req.params.id === req.auth!.sessionId) {
+    res.status(400).json({ error: 'Use sign out to end this session' });
+    return;
+  }
+  const result = db.prepare('UPDATE sessions SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL').run(new Date().toISOString(), req.params.id, req.auth!.userId);
+  res.json({ ok: true, removed: Number(result.changes) });
+});
+
+app.get('/api/privacy/checkup', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ checkup: privacyScore(mergePrivacy(privacyRow(req.auth!.userId))) });
+});
+
+app.post('/api/account/delete-request', requireAuth, (req: AuthedRequest, res) => {
+  const now = new Date().toISOString();
+  db.prepare('UPDATE users SET deletion_requested_at = ? WHERE id = ?').run(now, req.auth!.userId);
+  res.json({ ok: true, deletion_requested_at: now });
+});
+
+app.delete('/api/account/delete-request', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('UPDATE users SET deletion_requested_at = NULL WHERE id = ?').run(req.auth!.userId);
+  res.json({ ok: true, deletion_requested_at: null });
+});
+
 
 // ---------- ACCESSIBILITY ----------
 
