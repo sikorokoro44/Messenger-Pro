@@ -1,0 +1,63 @@
+diff --git a/src/lib/messenger.test.ts b/src/lib/messenger.test.ts
+index 2c9994e..e9776cf 100644
+--- a/src/lib/messenger.test.ts
++++ b/src/lib/messenger.test.ts
+@@ -66,6 +66,7 @@ import { cleanTextForSpeech, pickVoiceForLanguage, pickReadAloudLanguage } from
+ import { analyzeScamRisk } from './scamShield';
+ import { lockChat, unlockChat, isChatLocked, getLockedChatIds, hideLockedChatPreview, verifyUnlockPin, canOpenLockedChat, filterLockedFromSearch } from './chatLock';
+ import { createBroadcastList, getBroadcastLists, renameBroadcastList, deleteBroadcastList, dedupContacts, getBroadcastContacts, sendBroadcast, retryFailedBroadcast, broadcastSendOrder } from './broadcastList';
++import { buildContactCardBody, parseContactCard, isContactMessage, buildContactMessage, saveContactToPhone } from './contactCard';
+ import { en } from '../i18n/en';
+ import { siswati } from '../i18n/siswati';
+ import { t } from '../i18n/core';
+@@ -2394,3 +2395,50 @@ test('Broadcast: no double send in one broadcast', async () => {
+   await sendBroadcast(['x', 'y'], send, { pauseMs: 0, onProgress: () => { calls++; } });
+   assert.equal(calls, 2);
+ });
++
++test('Contact card: body round trip', () => {
++  const card = { name: 'Alice', phone: '+26876123456', photo: 'https://example.com/a.jpg', userId: 'u9' };
++  const body = buildContactCardBody(card);
++  const parsed = parseContactCard(body);
++  assert.equal(parsed?.name, 'Alice');
++  assert.equal(parsed?.phone, '+26876123456');
++  assert.equal(parsed?.photo, 'https://example.com/a.jpg');
++  assert.equal(parsed?.userId, 'u9');
++  assert.ok(isContactMessage('contact'));
++  assert.ok(!isContactMessage('text'));
++});
++
++test('Contact card: renders from stored body after reload', () => {
++  const msg = { id: 'm1', msg_type: 'contact', body: buildContactCardBody({ name: 'Bob', phone: '123' }) };
++  const c = parseContactCard(msg.body);
++  assert.ok(c);
++  assert.equal(c?.name, 'Bob');
++  assert.equal(c?.phone, '123');
++  // re-parse from a fresh string (reload)
++  const again = parseContactCard(String(msg.body));
++  assert.deepEqual(again, c);
++});
++
++test('Contact card: save to phone not called without permission', async () => {
++  const card = { name: 'Carol', phone: '555' };
++  let called = 0;
++  const ok = await saveContactToPhone(card, { hasPermission: false, saveFn: () => { called++; } });
++  assert.equal(ok, false);
++  assert.equal(called, 0);
++  // with permission it calls
++  const ok2 = await saveContactToPhone(card, { hasPermission: true, saveFn: () => { called++; } });
++  assert.equal(ok2, true);
++  assert.equal(called, 1);
++});
++
++test('Contact card: group and direct both build the right body', () => {
++  const contact = { name: 'Dan', phone: '999' };
++  const direct = buildContactMessage(contact, 'direct');
++  const group = buildContactMessage(contact, 'group');
++  assert.equal(direct.msg_type, 'contact');
++  assert.equal(group.msg_type, 'contact');
++  assert.equal(parseContactCard(direct.body)?.name, 'Dan');
++  assert.equal(parseContactCard(group.body)?.name, 'Dan');
++  assert.equal(parseContactCard(direct.body)?.phone, '999');
++  assert.equal(parseContactCard(group.body)?.phone, '999');
++});
