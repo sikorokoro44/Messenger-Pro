@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Trash2,
   User,
+  Wrench,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { setDeviceLanguage, setStoredUserLanguage, normalizeLang, useT, useLanguage, formatTime, formatDateTime, formatDate } from '../i18n';
@@ -34,6 +35,7 @@ import {
 import { PatternPad } from './PatternPad';
 import { WhatsAppImportView } from './WhatsAppImportView';
 import { ChatBackupView } from './ChatBackupView';
+import { ToolsView } from './ToolsView';
 import type { BackupRecord, DeviceApprovalRequest, PresenceStatus, PrivacyScope, SessionInfo, UserProfile, UserSettings } from '../lib/types';
 
 interface SettingsViewProps {
@@ -45,7 +47,7 @@ interface SettingsViewProps {
   onLogoutAll: () => void;
 }
 
-type SettingsTab = 'account' | 'privacy' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
+type SettingsTab = 'account' | 'privacy' | 'tools' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUser,
@@ -232,6 +234,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const navItems: Array<{ id: SettingsTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'account', label: t('settings.account'), icon: User },
     { id: 'privacy', label: t('settings.privacy'), icon: Shield },
+    { id: 'tools', label: t('settings.tools'), icon: Wrench },
     { id: 'notifications', label: t('settings.notifications'), icon: Bell },
     { id: 'security', label: t('settings.security'), icon: Lock },
     { id: 'encryption', label: t('settings.encryption'), icon: KeyRound },
@@ -1470,6 +1473,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               )}
             </div>
+          )}
+
+          {tab === 'tools' && (
+            <ToolsView currentUserId={currentUser.id} />
           )}
 
           {tab === 'whatsapp' && (
