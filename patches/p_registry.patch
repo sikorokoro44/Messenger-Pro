@@ -1,0 +1,7 @@
+diff --git a/src/lib/featureRegistry.ts b/src/lib/featureRegistry.ts
+index 698c65e..aa017d3 100644
+--- a/src/lib/featureRegistry.ts
++++ b/src/lib/featureRegistry.ts
+@@ -410,0 +411,2 @@ const VERIFIED_CORE: Record<number, string> = {
++  661: 'On-device scam shield: analyzes message text only on the phone (no server call, no blocking); shows a soft yellow banner above the chat when the newest incoming message matches scam signals (code/PIN ask, urgent money, prize/lottery, shortened or suspicious link, impersonation). Unit-tested in src/lib/scamShield.ts; not verified on a physical phone.',
++  663: 'Shortened or suspicious links in incoming messages are flagged by the on-device scam shield; normal https links are not flagged. Unit-tested.',
