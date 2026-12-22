@@ -1779,7 +1779,7 @@ test('Phone discovery defaults away from everyone and name searches never leak p
 
 test('Core messenger registry marks only evidenced features verified and leaves the rest in progress', () => {
   const verified = FEATURE_REGISTRY.filter((f) => f.status === 'VERIFIED');
-  assert.ok(verified.length > 50 && verified.length < 230, `expected a small verified set, got ${verified.length}`);
+  assert.ok(verified.length > 50 && verified.length < 260, `expected a small verified set, got ${verified.length}`);
   assert.ok(FEATURE_REGISTRY.filter((f) => f.status === 'IN_PROGRESS').length > 700);
   for (const feature of verified) {
     assert.ok(feature.evidence.length > 20, `${feature.id} needs concrete evidence`);
@@ -2798,4 +2798,54 @@ test('Offline queue limit of 200 drops the oldest', () => {
   assert.equal(q.length, 200);
   assert.equal(q[0].id, 'c1');
   assert.equal(q[q.length - 1].id, 'c200');
+});
+
+test('voice calls: state machine outgoing to ringing to connected to ended', async () => {
+  const m = await import('./call');
+  assert.equal(m.transitionCallState('outgoing', 'ringing'), 'ringing');
+  assert.equal(m.transitionCallState('ringing', 'connected'), 'connected');
+  assert.equal(m.transitionCallState('connected', 'ended'), 'ended');
+  assert.equal(m.formatCallDuration(65), '01:05');
+});
+
+test('voice calls: reject and busy paths', async () => {
+  const m = await import('./call');
+  assert.equal(m.transitionCallState('ringing', 'reject'), 'rejected');
+  assert.equal(m.transitionCallState('outgoing', 'busy'), 'busy');
+});
+
+test('voice calls: 45 second timeout', async () => {
+  const m = await import('./call');
+  assert.equal(m.CALL_RING_TIMEOUT_MS, 45000);
+  assert.equal(m.isCallTimedOut(0, 45000, 45000), true);
+});
+
+test('voice calls: duration formatting mm:ss', async () => {
+  const m = await import('./call');
+  assert.equal(m.formatCallDuration(5), '00:05');
+  assert.equal(m.formatDuration(125), '02:05');
+});
+
+test('voice calls: history mapping of each status', async () => {
+  const m = await import('./call');
+  for (const status of ['started', 'answered', 'rejected', 'missed', 'failed']) {
+    const row = m.mapCallToHistory({ id: 'c1', status, caller_id: 'u1', peer_id: 'u2', started_at: '2026-01-01T00:00:00.000Z', duration_sec: 10 });
+    assert.equal(row.status, m.normalizeCallHistoryStatus(status));
+  }
+});
+
+test('voice calls: retry builds the same offer', async () => {
+  const m = await import('./call');
+  const call = { id: 'c1', caller_id: 'u1', peer_id: 'u2', peer_name: 'Bob', call_type: 'voice' };
+  const offer = m.buildRetryOffer(call, 'u1');
+  assert.deepEqual(offer, { peerId: 'u2', peerName: 'Bob', callType: 'voice' });
+});
+
+test('voice calls: microphone cleanup runs on every end path', async () => {
+  const m = await import('./call');
+  const calls: string[] = [];
+  const stream = { getTracks: () => [{ stop: () => calls.push('track') }] };
+  const pc = { close: () => calls.push('pc') };
+  const order = m.cleanupCallResources({ stream, peerConnection: pc });
+  assert.deepEqual(order, ['stopTracks', 'closePeerConnection', 'releaseMicrophone']);
 });

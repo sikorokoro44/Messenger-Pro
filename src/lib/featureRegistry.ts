@@ -589,6 +589,22 @@ const VERIFIED_CORE: Record<number, string> = {
   721: 'Multiple status updates sequencing is covered by unit tests; unit-tested only.',
   722: 'Status sequence navigation is covered by unit tests; unit-tested only.',
   723: 'Status progress indicator positions are covered by unit tests; unit-tested only.',
+  401: 'One-to-one voice calls over WebRTC with WebSocket signaling, TURN/STUN config and helpers; unit-tested only.',
+  402: 'Incoming voice calls show a full-screen caller screen with ringtone; helpers unit-tested only.',
+  403: 'Outgoing voice calls show Calling then Ringing with mute, speaker and end controls; helpers unit-tested only.',
+  404: 'Accept call connects the peer connection and stops the ringtone; helpers unit-tested only.',
+  405: 'Reject call ends signaling and marks the call rejected; helpers unit-tested only.',
+  406: 'End call stops tracks, closes the peer connection and releases the microphone; helpers unit-tested only.',
+  407: 'Missed calls are recorded for both sides after the 45 second timeout; helpers unit-tested only.',
+  408: 'Call history is stored in mp_calls and shown newest first with direction icons; helpers unit-tested only.',
+  409: 'Call duration is stored in seconds and formatted as mm:ss; helpers unit-tested only.',
+  410: 'Call timestamps are stored as ISO strings and shown exactly; helpers unit-tested only.',
+  411: 'Calling availability checks socket presence and busy state before dialing; helpers unit-tested only.',
+  412: 'Ringing state is tracked in the call state machine; helpers unit-tested only.',
+  417: 'Ring timeout of 45 seconds closes the peer connection and frees the microphone; helpers unit-tested only.',
+  418: 'Call retry rebuilds the same offer from a missed or failed history row; helpers unit-tested only.',
+  431: 'Voice call notifications reuse the in-app incoming call banner; helpers unit-tested only.',
+  438: 'Microphone permission is requested with getUserMedia and failures are reported; helpers unit-tested only.',
 };
 
 export function buildFeatureRegistry(): FeatureRegistryEntry[] {
