@@ -687,7 +687,8 @@ export function initSchema(): void {
       low_data_mode INTEGER NOT NULL DEFAULT 0,
       auto_download TEXT NOT NULL DEFAULT 'wifi',
       privacy_json TEXT NOT NULL,
-      notifications_json TEXT NOT NULL
+      notifications_json TEXT NOT NULL,
+      search_history_json TEXT NOT NULL DEFAULT '[]'
     );
 
     CREATE TABLE IF NOT EXISTS backups (

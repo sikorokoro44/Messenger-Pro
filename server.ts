@@ -123,6 +123,20 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  addRecentSearch,
+  groupSearchSections,
+  messageMatchesFilters,
+  messageMatchesScope,
+  normalizeQuery,
+  normalizeRecentSearches,
+  normalizeScope,
+  paginate,
+  parseSearchFilters,
+  rankHits,
+  searchCounts,
+  suggestQueries,
+} from './src/lib/search';
+import {
   NOTIFICATION_KINDS,
   groupNotifications,
   groupOfKind,
@@ -6669,19 +6683,109 @@ app.delete('/api/notifications/:id', requireAuth, (req: AuthedRequest, res) => {
   res.json({ ok: true });
 });
 
+function searchHistoryFor(userId: string): string[] {
+  const row = db.prepare('SELECT search_history_json FROM user_settings WHERE user_id = ?').get(userId) as { search_history_json?: string } | undefined;
+  return normalizeRecentSearches(row?.search_history_json ?? '[]');
+}
+
+function saveSearchHistory(userId: string, list: string[]): void {
+  db.prepare('UPDATE user_settings SET search_history_json = ? WHERE user_id = ?').run(JSON.stringify(list), userId);
+}
+
+app.get('/api/search/suggestions', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const q = normalizeQuery(req.query.q, 60);
+  const contactNames = (
+    db
+      .prepare('SELECT u.display_name FROM contacts c JOIN users u ON u.id = c.contact_user_id WHERE c.owner_id = ? ORDER BY u.display_name LIMIT 20')
+      .all(userId) as Array<{ display_name: string }>
+  ).map((row) => row.display_name);
+  const groupNames = (
+    db
+      .prepare(
+        `SELECT c.title FROM conversations c JOIN conversation_members cm ON cm.conversation_id = c.id
+         WHERE cm.user_id = ? AND c.type IN ('group', 'channel') AND c.title != '' ORDER BY c.title LIMIT 20`
+      )
+      .all(userId) as Array<{ title: string }>
+  ).map((row) => row.title);
+  res.json({ suggestions: suggestQueries(q, searchHistoryFor(userId), [...contactNames, ...groupNames]) });
+});
+
+app.get('/api/search/recent', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ recent: searchHistoryFor(req.auth!.userId) });
+});
+
+app.post('/api/search/recent', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const list = addRecentSearch(searchHistoryFor(userId), (req.body as Record<string, unknown>)?.q);
+  saveSearchHistory(userId, list);
+  res.json({ recent: list });
+});
+
+app.delete('/api/search/recent', requireAuth, (req: AuthedRequest, res) => {
+  saveSearchHistory(req.auth!.userId, []);
+  res.json({ recent: [] });
+});
+
 app.get('/api/search', requireAuth, (req: AuthedRequest, res) => {
-  const rawQ = String(req.query.q ?? '').trim().slice(0, 100);
+  const rawQ = normalizeQuery(req.query.q);
+  const scope = normalizeScope(req.query.scope);
+  const filters = parseSearchFilters(req.query as Record<string, unknown>);
+  if ('error' in filters) {
+    res.status(400).json({ error: filters.error });
+    return;
+  }
+  const page = Math.max(1, Number(req.query.page ?? 1) || 1);
+  const pageSize = Math.min(50, Math.max(1, Number(req.query.pageSize ?? 20) || 20));
   if (!rawQ) {
-    res.json({ messages: [], contacts: [], communities: [], tasks: [] });
+    res.json({
+      messages: [],
+      contacts: [],
+      groups: [],
+      communities: [],
+      users: [],
+      statuses: [],
+      files: [],
+      tasks: [],
+      results: [],
+      counts: searchCounts({}),
+      sections: [],
+      page: 1,
+      pageSize,
+      has_more: false,
+      scope,
+      query: '',
+      recent: searchHistoryFor(req.auth!.userId),
+    });
     return;
   }
   const q = `%${rawQ}%`;
   const userId = req.auth!.userId;
   const now = new Date().toISOString();
+  const filterClauses: string[] = [];
+  const filterParams: string[] = [];
+  if (filters.senderId) {
+    filterClauses.push('m.sender_id = ?');
+    filterParams.push(filters.senderId);
+  }
+  if (filters.conversationId) {
+    filterClauses.push('m.conversation_id = ?');
+    filterParams.push(filters.conversationId);
+  }
+  if (filters.from) {
+    filterClauses.push('m.created_at >= ?');
+    filterParams.push(filters.from);
+  }
+  if (filters.to) {
+    filterClauses.push('m.created_at <= ?');
+    filterParams.push(filters.to);
+  }
+  const filterSql = filterClauses.length ? ` AND ${filterClauses.join(' AND ')}` : '';
   const messages = db
     .prepare(`
       SELECT m.id, m.conversation_id, m.body, m.msg_type, m.created_at, m.sender_id,
         u.display_name as sender_name, u.avatar_url as sender_avatar,
+        a.mime_type as mime_type,
         CASE WHEN c.type = 'direct' THEN (
           SELECT pu.display_name FROM conversation_members pcm JOIN users pu ON pu.id = pcm.user_id
           WHERE pcm.conversation_id = c.id AND pcm.user_id != ? LIMIT 1
@@ -6690,14 +6794,15 @@ app.get('/api/search', requireAuth, (req: AuthedRequest, res) => {
       JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = ?
       JOIN conversations c ON c.id = m.conversation_id
       JOIN users u ON u.id = m.sender_id
+      LEFT JOIN attachments a ON a.id = m.attachment_id
       WHERE m.body LIKE ? AND m.deleted_for_everyone = 0
         AND cm.deleted_at IS NULL
         AND (cm.cleared_at IS NULL OR m.created_at > cm.cleared_at)
         AND (m.scheduled_for IS NULL OR m.scheduled_for <= ?)
-        AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = ?)
-      ORDER BY m.created_at DESC LIMIT 30
+        AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = ?)${filterSql}
+      ORDER BY m.created_at DESC LIMIT 40
     `)
-    .all(userId, userId, q, now, userId);
+    .all(userId, userId, q, now, userId, ...filterParams);
   const contacts = db
     .prepare(`
       SELECT u.id, u.display_name, u.username, u.phone_e164, u.avatar_url
@@ -6706,17 +6811,128 @@ app.get('/api/search', requireAuth, (req: AuthedRequest, res) => {
       LIMIT 15
     `)
     .all(userId, q, q, q);
+  const groups = db
+    .prepare(
+      `SELECT c.id, c.title as name, c.description, c.avatar_url, c.created_at
+       FROM conversations c JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = ?
+       WHERE c.type IN ('group', 'channel') AND (c.title LIKE ? OR c.description LIKE ?)
+       ORDER BY c.created_at DESC LIMIT 10`
+    )
+    .all(userId, q, q);
   const communities = db
     .prepare(`SELECT id, name, description FROM communities WHERE name LIKE ? OR description LIKE ? LIMIT 10`)
     .all(q, q);
+  const users = db
+    .prepare(
+      `SELECT id, display_name, username, avatar_url
+       FROM users
+       WHERE id != ? AND suspended = 0 AND account_status = 'active' AND onboarding_completed = 1
+         AND (display_name LIKE ? OR username LIKE ?)
+       LIMIT 10`
+    )
+    .all(userId, q, q);
+  const statuses = db
+    .prepare(
+      `SELECT s.id, s.body, s.content, s.media_type, s.created_at, s.user_id, u.display_name as author_name
+       FROM statuses s JOIN users u ON u.id = s.user_id
+       WHERE s.expires_at > ? AND (COALESCE(s.body, '') LIKE ? OR s.content LIKE ?)
+         AND (s.user_id = ? OR s.user_id IN (SELECT contact_user_id FROM contacts WHERE owner_id = ?))
+       ORDER BY s.created_at DESC LIMIT 10`
+    )
+    .all(now, q, q, userId, userId);
   const tasks = db
     .prepare(`SELECT id, title, completed, due_at FROM tasks WHERE user_id = ? AND (title LIKE ? OR description LIKE ?) LIMIT 15`)
     .all(userId, q, q);
-  const safeMessages = (messages as Array<Record<string, unknown>>).map((m) => ({
-    ...m,
-    body: safeMessagePreview(m.body),
-  }));
-  res.json({ messages: safeMessages, contacts, communities, tasks });
+  const safeMessages = (messages as Array<Record<string, unknown>>)
+    .filter((m) => messageMatchesFilters(m, filters) && messageMatchesScope(m, scope))
+    .map((m) => ({ ...m, body: safeMessagePreview(m.body) }));
+  const files = (messages as Array<Record<string, unknown>>)
+    .filter((m) => messageMatchesFilters(m, filters))
+    .map((m) => ({ ...m, body: safeMessagePreview(m.body) }))
+    .filter((m) => messageMatchesScope(m as Record<string, unknown>, 'files'))
+    .slice(0, 20);
+  const showMessages = scope === 'all' || scope === 'messages' || scope === 'links';
+  const sectionsInput: Record<string, unknown> = {
+    messages: showMessages ? safeMessages : [],
+    contacts: scope === 'all' || scope === 'contacts' ? contacts : [],
+    groups: scope === 'all' || scope === 'groups' ? groups : [],
+    communities: scope === 'all' || scope === 'communities' ? communities : [],
+    users: scope === 'all' || scope === 'users' ? users : [],
+    statuses: scope === 'all' || scope === 'statuses' ? statuses : [],
+    files: scope === 'all' || scope === 'files' || scope === 'media' ? files : [],
+    tasks: scope === 'all' || scope === 'tasks' ? tasks : [],
+  };
+  const hits = rankHits(rawQ, [
+    ...(sectionsInput.messages as Array<Record<string, unknown>>).map((row) => ({
+      type: 'message',
+      id: String(row.id),
+      title: String(row.conversation_title ?? ''),
+      body: String(row.body ?? ''),
+      created_at: String(row.created_at ?? ''),
+      sender_name: row.sender_name,
+      conversation_id: row.conversation_id,
+    })),
+    ...(contacts as Array<Record<string, unknown>>).map((row) => ({
+      type: 'contact',
+      id: String(row.id),
+      title: String(row.display_name ?? ''),
+      subtitle: String(row.username ?? ''),
+      created_at: null,
+    })),
+    ...(groups as Array<Record<string, unknown>>).map((row) => ({
+      type: 'group',
+      id: String(row.id),
+      title: String(row.name ?? ''),
+      subtitle: String(row.description ?? ''),
+      created_at: String(row.created_at ?? ''),
+    })),
+    ...(communities as Array<Record<string, unknown>>).map((row) => ({
+      type: 'community',
+      id: String(row.id),
+      title: String(row.name ?? ''),
+      subtitle: String(row.description ?? ''),
+      created_at: null,
+    })),
+    ...(users as Array<Record<string, unknown>>).map((row) => ({
+      type: 'user',
+      id: String(row.id),
+      title: String(row.display_name ?? ''),
+      subtitle: String(row.username ?? ''),
+      created_at: null,
+    })),
+    ...(statuses as Array<Record<string, unknown>>).map((row) => ({
+      type: 'status',
+      id: String(row.id),
+      title: String(row.author_name ?? ''),
+      body: String(row.body ?? row.content ?? ''),
+      created_at: String(row.created_at ?? ''),
+    })),
+    ...(tasks as Array<Record<string, unknown>>).map((row) => ({
+      type: 'task',
+      id: String(row.id),
+      title: String(row.title ?? ''),
+      subtitle: row.completed ? 'Done' : 'Open',
+      created_at: String(row.due_at ?? ''),
+    })),
+  ]);
+  const pageResult = paginate(hits, page, pageSize);
+  const counted = { ...sectionsInput };
+  if (rawQ.length > 1) saveSearchHistory(userId, addRecentSearch(searchHistoryFor(userId), rawQ));
+  res.json({
+    ...counted,
+    results: pageResult.items,
+    total: pageResult.total,
+    page: pageResult.page,
+    pageSize: pageResult.pageSize,
+    pages: pageResult.pages,
+    has_more: pageResult.has_more,
+    counts: searchCounts(counted),
+    sections: groupSearchSections(counted),
+    scope,
+    query: rawQ,
+    filters,
+    recent: searchHistoryFor(userId),
+  });
 });
 
 app.get('/api/tasks', requireAuth, (req: AuthedRequest, res) => {

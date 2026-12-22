@@ -718,7 +718,8 @@ CREATE TABLE IF NOT EXISTS public.mp_user_settings (
   chat_wallpaper TEXT NOT NULL DEFAULT 'default',
   contacts_permission_granted INTEGER NOT NULL DEFAULT 0,
   privacy_json TEXT NOT NULL,
-  notifications_json TEXT NOT NULL
+  notifications_json TEXT NOT NULL,
+  search_history_json TEXT NOT NULL DEFAULT '[]'
 );
 ALTER TABLE public.mp_user_settings ADD COLUMN IF NOT EXISTS chat_wallpaper TEXT NOT NULL DEFAULT 'default';
 ALTER TABLE public.mp_user_settings ADD COLUMN IF NOT EXISTS contacts_permission_granted INTEGER NOT NULL DEFAULT 0;

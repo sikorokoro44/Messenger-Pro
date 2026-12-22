@@ -113,6 +113,24 @@ import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage,
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import {
+  SEARCH_SCOPES,
+  addRecentSearch,
+  fileKindOf,
+  groupSearchSections,
+  messageMatchesFilters,
+  messageMatchesScope,
+  normalizeFileType,
+  normalizeQuery,
+  normalizeRecentSearches,
+  normalizeScope,
+  paginate,
+  parseSearchFilters,
+  rankHits,
+  scoreHit,
+  searchCounts,
+  suggestQueries,
+} from './search';
+import {
   NOTIFICATION_KINDS,
   defaultNotificationPrefs,
   groupNotifications,
@@ -4156,4 +4174,131 @@ test('Notification extras: kinds, per target settings, quiet hours, priority and
   const schema = repoFile('server/db.ts');
   assert.match(schema, /priority_json TEXT NOT NULL DEFAULT '\{\}'/);
   assert.match(repoFile('supabase/migrations/202612220013_mp_notification_priority.sql'), /ADD COLUMN IF NOT EXISTS priority_json/);
+});
+
+test('Search: scopes, filters, ranking, paging, suggestions and saved searches', () => {
+  // Scopes.
+  assert.equal(SEARCH_SCOPES.length, 11);
+  assert.equal(normalizeScope('Messages'), 'messages');
+  assert.equal(normalizeScope('photos'), 'media');
+  assert.equal(normalizeScope('file'), 'files');
+  assert.equal(normalizeScope('people'), 'contacts');
+  assert.equal(normalizeScope('to_do'), 'tasks');
+  assert.equal(normalizeScope('nonsense'), 'all');
+  assert.equal(normalizeQuery('  hello   world  '), 'hello world');
+  assert.equal(normalizeQuery(null), '');
+  assert.equal(normalizeFileType('photos'), 'image');
+  assert.equal(normalizeFileType('pdf'), 'document');
+  assert.equal(normalizeFileType('url'), 'link');
+  assert.equal(normalizeFileType('other'), 'all');
+
+  // Filters.
+  const plain = parseSearchFilters({});
+  assert.deepEqual(plain, { from: null, to: null, senderId: null, conversationId: null, fileType: 'all' });
+  const dated = parseSearchFilters({ from: '2026-12-01', to: '2026-12-22', sender: 'usr_1', conversation: 'conv_1', fileType: 'image' });
+  assert.ok(!('error' in dated));
+  if (!('error' in dated)) {
+    assert.equal(dated.from, '2026-12-01T00:00:00.000Z');
+    assert.equal(dated.to, '2026-12-22T23:59:59.999Z');
+    assert.equal(dated.senderId, 'usr_1');
+    assert.equal(dated.conversationId, 'conv_1');
+    assert.equal(dated.fileType, 'image');
+  }
+  assert.deepEqual(parseSearchFilters({ from: 'bad-date' }), { error: 'Choose a valid date' });
+  assert.deepEqual(parseSearchFilters({ from: '2026-12-22', to: '2026-12-01' }), { error: 'The start date must be before the end date' });
+
+  // File kinds.
+  assert.equal(fileKindOf({ mime_type: 'image/jpeg' }), 'image');
+  assert.equal(fileKindOf({ msg_type: 'video' }), 'video');
+  assert.equal(fileKindOf({ msg_type: 'voice' }), 'audio');
+  assert.equal(fileKindOf({ msg_type: 'file', mime_type: 'application/pdf' }), 'document');
+  assert.equal(fileKindOf({ msg_type: 'text', body: 'look at https://a.test' }), 'link');
+  assert.equal(fileKindOf({ msg_type: 'text', body: 'plain words' }), 'text');
+  assert.equal(fileKindOf(null), 'text');
+
+  // Message filters.
+  const filters = { from: '2026-12-22T00:00:00.000Z', to: '2026-12-22T23:59:59.999Z', senderId: 'u2', conversationId: 'c1', fileType: 'image' as const };
+  const imageHit = { id: '1', conversation_id: 'c1', sender_id: 'u2', msg_type: 'image', created_at: '2026-12-22T10:00:00.000Z' };
+  assert.equal(messageMatchesFilters(imageHit, filters), true);
+  assert.equal(messageMatchesFilters({ ...imageHit, sender_id: 'u3' }, filters), false);
+  assert.equal(messageMatchesFilters({ ...imageHit, conversation_id: 'c2' }, filters), false);
+  assert.equal(messageMatchesFilters({ ...imageHit, created_at: '2026-12-21T23:59:59.000Z' }, filters), false);
+  assert.equal(messageMatchesFilters({ ...imageHit, msg_type: 'text', body: 'hi' }, filters), false);
+
+  // Scope checks.
+  const doc = { msg_type: 'file', mime_type: 'application/pdf', body: 'report' };
+  const link = { msg_type: 'text', body: 'see https://example.test/page' };
+  assert.equal(messageMatchesScope(imageHit, 'messages'), true);
+  assert.equal(messageMatchesScope(imageHit, 'media'), true);
+  assert.equal(messageMatchesScope(doc, 'media'), false);
+  assert.equal(messageMatchesScope(doc, 'files'), true);
+  assert.equal(messageMatchesScope(doc, 'links'), false);
+  assert.equal(messageMatchesScope(link, 'links'), true);
+  assert.equal(messageMatchesScope(link, 'files'), true);
+
+  // Ranking.
+  assert.ok(scoreHit('sipho', { type: 'contact', id: '1', title: 'Sipho' }, Date.parse('2026-12-22T12:00:00.000Z')) > scoreHit('sipho', { type: 'contact', id: '2', title: 'Sipho Ndlovu' }, Date.parse('2026-12-22T12:00:00.000Z')));
+  const ranked = rankHits('meeting', [
+    { type: 'message', id: 'm1', title: 'Chat', body: 'the meeting is late', created_at: '2026-12-22T10:00:00.000Z' },
+    { type: 'group', id: 'g1', title: 'meeting', body: '', created_at: '2026-12-20T10:00:00.000Z' },
+    { type: 'message', id: 'm2', title: 'Chat', body: 'nothing here', created_at: '2026-12-22T11:00:00.000Z' },
+  ]);
+  assert.equal(ranked[0].id, 'g1');
+  assert.ok(ranked.every((row) => typeof (row as any).score === 'number'));
+
+  // Paging.
+  const items = Array.from({ length: 45 }, (_, index) => index + 1);
+  const first = paginate(items, 1, 20);
+  assert.equal(first.items.length, 20);
+  assert.equal(first.items[0], 1);
+  assert.equal(first.total, 45);
+  assert.equal(first.pages, 3);
+  assert.equal(first.has_more, true);
+  const last = paginate(items, 3, 20);
+  assert.equal(last.items.length, 5);
+  assert.equal(last.has_more, false);
+  assert.equal(paginate(items, 99, 20).page, 3);
+  assert.equal(paginate(items, 'bad', 'bad').pageSize, 20);
+  assert.deepEqual(paginate(null).items, []);
+
+  // Sections and counts.
+  const payload = { messages: [{ id: '1' }, { id: '2' }], contacts: [{ id: 'u1' }], tasks: [{ id: 't1' }, { id: 't2' }, { id: 't3' }] };
+  const counts = searchCounts(payload);
+  assert.equal(counts.messages, 2);
+  assert.equal(counts.contacts, 1);
+  assert.equal(counts.tasks, 3);
+  assert.equal(counts.total, 6);
+  const sections = groupSearchSections(payload);
+  assert.deepEqual(sections.map((s) => s.key), ['contacts', 'messages', 'tasks']);
+  assert.equal(sections[0].label, 'Contacts');
+
+  // Recent searches and suggestions.
+  assert.deepEqual(normalizeRecentSearches('["Sipho","sipho","", "  hello  "]'), ['Sipho', 'hello']);
+  assert.deepEqual(normalizeRecentSearches('not json'), []);
+  let recent = addRecentSearch([], 'Sipho');
+  recent = addRecentSearch(recent, 'hello');
+  recent = addRecentSearch(recent, 'SIPHO');
+  assert.deepEqual(recent, ['SIPHO', 'hello']);
+  assert.deepEqual(addRecentSearch(recent, '   '), ['SIPHO', 'hello']);
+  assert.deepEqual(suggestQueries('si', ['Sipho', 'hello'], ['Sizwe', 'Sipho']), ['Sipho', 'Sizwe']);
+  assert.deepEqual(suggestQueries('', ['Sipho', 'hello']), ['Sipho', 'hello']);
+  assert.deepEqual(suggestQueries('zz', ['Sipho']), []);
+
+  // Routes and table column.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/search'",
+    "app.get('/api/search/suggestions'",
+    "app.get('/api/search/recent'",
+    "app.post('/api/search/recent'",
+    "app.delete('/api/search/recent'",
+    "app.get('/api/users/discover'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(server, /messageMatchesFilters\(m, filters\)/);
+  assert.match(server, /rankHits\(rawQ/);
+  assert.match(server, /paginate\(hits, page, pageSize\)/);
+  assert.match(repoFile('server/db.ts'), /search_history_json TEXT NOT NULL DEFAULT '\[\]'/);
+  assert.match(repoFile('supabase/migrations/202612220014_mp_search_history.sql'), /ADD COLUMN IF NOT EXISTS search_history_json/);
 });
