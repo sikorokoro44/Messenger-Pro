@@ -269,6 +269,8 @@ export function initSchema(): void {
       kind TEXT NOT NULL DEFAULT 'voice',
       status TEXT NOT NULL CHECK (status IN ('ringing', 'connected', 'ended', 'missed', 'rejected')),
       duration_sec INTEGER NOT NULL DEFAULT 0,
+      failure_reason TEXT,
+      held INTEGER NOT NULL DEFAULT 0,
       started_at TEXT NOT NULL,
       ended_at TEXT
     );
@@ -346,6 +348,12 @@ export function initSchema(): void {
   const callSet = new Set(callCols.map((c) => c.name));
   if (!callSet.has('kind')) {
     db.exec(`ALTER TABLE calls ADD COLUMN kind TEXT NOT NULL DEFAULT 'voice';`);
+  }
+  if (!callSet.has('failure_reason')) {
+    db.exec(`ALTER TABLE calls ADD COLUMN failure_reason TEXT;`);
+  }
+  if (!callSet.has('held')) {
+    db.exec(`ALTER TABLE calls ADD COLUMN held INTEGER NOT NULL DEFAULT 0;`);
   }
 
   db.exec(`

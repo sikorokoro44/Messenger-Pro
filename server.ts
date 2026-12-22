@@ -3882,6 +3882,19 @@ app.post('/api/calls', requireAuth, (req: AuthedRequest, res) => {
     res.status(400).json({ error: 'Peer user required' });
     return;
   }
+  // Blocked caller protection: neither side may reach the other's call screen.
+  const blocked = db
+    .prepare(
+      `SELECT 1 FROM contacts
+       WHERE is_blocked = 1
+         AND ((owner_id = ? AND contact_user_id = ?) OR (owner_id = ? AND contact_user_id = ?))
+       LIMIT 1`
+    )
+    .get(req.auth!.userId, peerId, peerId, req.auth!.userId);
+  if (blocked) {
+    res.status(403).json({ error: 'This call is not available.', reason: 'blocked' });
+    return;
+  }
   const callId = newId('call');
   const now = new Date().toISOString();
   db.prepare(`INSERT INTO calls (id, conversation_id, caller_id, peer_id, call_type, kind, status, started_at) VALUES (?, ?, ?, ?, ?, ?, 'ringing', ?)`)
@@ -3892,15 +3905,34 @@ app.post('/api/calls', requireAuth, (req: AuthedRequest, res) => {
 });
 
 app.patch('/api/calls/:id', requireAuth, (req: AuthedRequest, res) => {
-  const { status, duration_sec = 0 } = req.body as { status: string; duration_sec?: number };
+  const { status, duration_sec = 0, failure_reason = null, held = null } = req.body as {
+    status: string;
+    duration_sec?: number;
+    failure_reason?: string | null;
+    held?: boolean | null;
+  };
   const call = db.prepare('SELECT caller_id, peer_id FROM calls WHERE id = ?').get(req.params.id) as
     | { caller_id: string; peer_id: string }
     | undefined;
-  db.prepare('UPDATE calls SET status = ?, duration_sec = ?, ended_at = ? WHERE id = ?')
-    .run(status, Number(duration_sec), status === 'ended' || status === 'missed' || status === 'rejected' ? new Date().toISOString() : null, req.params.id);
+  const failureReason = failure_reason ? String(failure_reason).slice(0, 60) : null;
+  db.prepare('UPDATE calls SET status = ?, duration_sec = ?, failure_reason = ?, held = ?, ended_at = ? WHERE id = ?')
+    .run(
+      status,
+      Number(duration_sec),
+      failureReason,
+      held === null ? 0 : held ? 1 : 0,
+      status === 'ended' || status === 'missed' || status === 'rejected' ? new Date().toISOString() : null,
+      req.params.id
+    );
   if (call) {
     const otherId = call.caller_id === req.auth!.userId ? call.peer_id : call.caller_id;
-    broadcastToUser(otherId, 'call:status', { callId: req.params.id, status, duration_sec: Number(duration_sec) });
+    broadcastToUser(otherId, 'call:status', {
+      callId: req.params.id,
+      status,
+      duration_sec: Number(duration_sec),
+      held: held === true,
+      failure_reason: failureReason,
+    });
   }
   res.json({ ok: true });
 });

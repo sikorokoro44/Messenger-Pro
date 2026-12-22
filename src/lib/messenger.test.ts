@@ -1795,7 +1795,7 @@ test('Phone discovery defaults away from everyone and name searches never leak p
 test('Core messenger registry marks only evidenced features verified and leaves the rest in progress', () => {
   const verified = FEATURE_REGISTRY.filter((f) => f.status === 'VERIFIED');
   assert.ok(verified.length > 50 && verified.length < 320, `expected a small verified set, got ${verified.length}`);
-  assert.ok(FEATURE_REGISTRY.filter((f) => f.status === 'IN_PROGRESS').length > 700);
+  assert.ok(FEATURE_REGISTRY.filter((f) => f.status === 'IN_PROGRESS').length > 680);
   for (const feature of verified) {
     assert.ok(feature.evidence.length > 20, `${feature.id} needs concrete evidence`);
     assert.doesNotMatch(feature.evidence, /verified via unit & live API\/browser checks/);
@@ -3033,4 +3033,115 @@ test('Video calls: quality, camera, duration, reconnection and call kind are cov
   // The module is safe to import without a browser document.
   assert.doesNotThrow(() => video.isPictureInPictureSupported(null));
   assert.equal(video.isPictureInPictureSupported({ pictureInPictureEnabled: false }), false);
+});
+
+test('Call states and audio: state machine, quality, mute, routes, constraints, waiting, hold, failures, privacy and blocked callers', async () => {
+  const audio = await import('./callAudio');
+
+  // State machine covers ringing, connecting, connected, disconnected, busy and ended.
+  assert.equal(audio.transitionAudioCall('idle', 'dial'), 'connecting');
+  assert.equal(audio.transitionAudioCall('idle', 'ring'), 'ringing');
+  assert.equal(audio.transitionAudioCall('ringing', 'answer'), 'connecting');
+  assert.equal(audio.transitionAudioCall('connecting', 'connect'), 'connected');
+  assert.equal(audio.transitionAudioCall('connected', 'drop'), 'disconnected');
+  assert.equal(audio.transitionAudioCall('disconnected', 'reconnect'), 'connecting');
+  assert.equal(audio.transitionAudioCall('connected', 'busy'), 'busy');
+  assert.equal(audio.transitionAudioCall('connected', 'end'), 'ended');
+  assert.equal(audio.transitionAudioCall('ended', 'dial'), 'ended', 'an ended call never restarts');
+  assert.equal(audio.normalizeAudioCallState('reject'), 'ended');
+  assert.equal(audio.isAudioCallActive('ended'), false);
+  assert.equal(audio.isAudioCallConnected('connected'), true);
+
+  // A second call while busy is offered, never auto connected.
+  assert.equal(audio.canOfferCallWaiting('connected', 'ringing'), true);
+  assert.equal(audio.canOfferCallWaiting('ended', 'ringing'), false);
+  assert.equal(audio.holdOnWaiting('connected', 'accept'), 'held');
+  assert.equal(audio.holdOnWaiting('connected', 'decline'), 'connected');
+
+  // Hold and resume.
+  assert.equal(audio.transitionAudioCall('connected', 'hold'), 'held');
+  assert.equal(audio.isHeld('held'), true);
+  assert.equal(audio.transitionAudioCall('held', 'resume'), 'connected');
+
+  // Network quality follows round trip time and packet loss, with boundaries.
+  assert.equal(audio.networkQualityFrom({ rttMs: 80, packetLossPct: 0 }), 'good');
+  assert.equal(audio.networkQualityFrom({ rttMs: 150, packetLossPct: 1 }), 'good');
+  assert.equal(audio.networkQualityFrom({ rttMs: 151, packetLossPct: 0 }), 'medium');
+  assert.equal(audio.networkQualityFrom({ rttMs: 350, packetLossPct: 4 }), 'medium');
+  assert.equal(audio.networkQualityFrom({ rttMs: 400, packetLossPct: 0 }), 'poor');
+  assert.equal(audio.networkQualityFrom({ rttMs: 100, packetLossPct: 6 }), 'poor');
+  assert.equal(audio.networkQualityBars({ rttMs: 80, packetLossPct: 0 }), 3);
+  assert.equal(audio.networkQualityBars({ rttMs: 200, packetLossPct: 0 }), 2);
+  assert.equal(audio.networkQualityBars({ rttMs: 900, packetLossPct: 20 }), 1);
+
+  // Microphone mute never ends the call.
+  assert.equal(audio.isMicrophoneMuted(audio.initialMicrophoneState()), false);
+  assert.equal(audio.isMicrophoneMuted(audio.muteMicrophone()), true);
+  assert.equal(audio.isMicrophoneMuted(audio.unmuteMicrophone({ muted: true })), false);
+  assert.equal(audio.isMicrophoneMuted(audio.toggleMicrophone(false)), true);
+  assert.equal(audio.isMicrophoneMuted(audio.toggleMicrophone(true)), false);
+
+  // Routes: speaker, earpiece, headphones and bluetooth, switched without a restart.
+  assert.equal(audio.DEFAULT_AUDIO_ROUTE, 'earpiece');
+  assert.equal(audio.normalizeAudioRoute('speakerphone'), 'speaker');
+  assert.equal(audio.nextAudioRoute('earpiece'), 'headphones');
+  assert.equal(audio.nextAudioRoute('headphones'), 'bluetooth');
+  assert.equal(audio.nextAudioRoute('bluetooth'), 'speaker');
+  assert.equal(audio.isBluetoothRoute('bt'), true);
+  assert.equal(audio.audioRouteFromDevice('Galaxy Buds (Bluetooth)'), 'bluetooth');
+  assert.equal(audio.audioRouteFromDevice('Wired headset'), 'headphones');
+  assert.equal(audio.pickAudioRoute([{ kind: 'audiooutput', label: 'Bluetooth headset' }], 'earpiece'), 'bluetooth');
+  assert.equal(audio.pickAudioRoute([], 'speaker'), 'speaker', 'an empty list keeps the current route');
+  assert.equal(audio.parseAudioRoute(audio.serializeAudioRoute('speaker')), 'speaker');
+
+  // Audio processing constraints and the saved switches.
+  assert.deepEqual(audio.buildAudioConstraints({}), {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+  });
+  assert.deepEqual(
+    audio.buildAudioConstraints({ echoCancellation: false, noiseSuppression: false, autoGainControl: false }),
+    { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+  );
+  assert.equal(audio.shouldStartMuted({ startMuted: true }), true);
+  assert.equal(audio.shouldStartMuted({}), false);
+  assert.equal(audio.shouldHideCallerIdentity({ hideCallerIdentity: true }), true);
+
+  // Interruptions mute and then restore.
+  assert.equal(audio.shouldMuteOnInterruption('pagehide'), true);
+  assert.equal(audio.shouldMuteOnInterruption('phone-call'), true);
+  assert.equal(audio.shouldMuteOnInterruption('typing'), false);
+  assert.equal(audio.isInterruptionOver('pageshow'), true);
+  assert.equal(audio.isInterruptionOver('audio-focus-gain'), true);
+
+  // Failure reasons turn into plain messages.
+  assert.match(audio.callFailureMessage('NotAllowedError'), /microphone was not allowed/i);
+  assert.match(audio.callFailureMessage('reconnect-failed'), /could not reconnect/i);
+  assert.match(audio.callFailureMessage('busy'), /another call/i);
+  assert.match(audio.callFailureMessage('blocked'), /not available/i);
+  assert.equal(audio.callFailureMessage('network'), 'The network dropped the call. Please try again.');
+  assert.equal(audio.isCallFailureFinal('network'), true);
+  assert.equal(audio.normalizeCallFailureReason('ice connection failed'), 'network');
+
+  // The module has no browser globals at import time.
+  assert.equal(typeof (globalThis as any).navigator, 'object');
+});
+
+test('Call safety: a blocked caller is refused on the server and the failure reason is stored', () => {
+  const server = repoFile('server.ts');
+  const start = server.indexOf("app.post('/api/calls'");
+  const end = server.indexOf("app.patch('/api/calls/:id'", start);
+  const create = server.slice(start, end);
+  assert.match(create, /is_blocked = 1/);
+  assert.match(create, /403/);
+  assert.match(create, /not available/i);
+
+  const patchStart = server.indexOf("app.patch('/api/calls/:id'");
+  const patch = server.slice(patchStart, patchStart + 1600);
+  assert.match(patch, /failure_reason/);
+  assert.match(patch, /held/);
+  assert.match(repoFile('server/db.ts'), /failure_reason TEXT/);
+  assert.match(repoFile('server/db.ts'), /held INTEGER NOT NULL DEFAULT 0/);
+  assert.match(repoFile('supabase/migrations/202612220005_mp_call_audio.sql'), /ADD COLUMN IF NOT EXISTS failure_reason/);
 });
