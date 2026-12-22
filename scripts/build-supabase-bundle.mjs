@@ -54,6 +54,10 @@ export const BUNDLE_SOURCES = [
     phase: 'PHASE 5/6 - status updates (stories) schema',
   },
   {
+    file: 'supabase/migrations/202612220003_mp_status_updates_part2.sql',
+    phase: 'PHASE 5b/6 - status updates part 2 schema',
+  },
+  {
     file: 'supabase/migrations/202612040011_mp_durable_rls.sql',
     phase: 'PHASE 6/6 - enable RLS and grant only service_role',
   },
