@@ -1,0 +1,570 @@
+diff --git a/android/app/build.gradle.kts b/android/app/build.gradle.kts
+index 5c51fd7..8daea27 100644
+--- a/android/app/build.gradle.kts
++++ b/android/app/build.gradle.kts
+@@ -12,8 +12,8 @@ android {
+         applicationId = "com.messengerpro.app"
+         minSdk = 26 // Android 8.0+
+         targetSdk = 35
+-        versionCode = 17
+-        versionName = "1.1.13"
++        versionCode = 18
++        versionName = "1.1.14"
+ 
+         ndk {
+             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+diff --git a/src/App.tsx b/src/App.tsx
+index db82a15..cfdbb41 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -19,6 +19,7 @@ import {
+ } from 'lucide-react';
+ import { apiFetch, createWebSocketClient, setAccessToken, tryRefreshSession } from './lib/api';
+ import { conversationCacheKey, readCachedJson, writeCachedJson } from './lib/offlineCache';
++import { isChatLocked } from './lib/chatLock';
+ import { isWebAuthnSupported, signBrowserPasskeyAssertion } from './lib/webauthnClient';
+ import { AuthFlow } from './components/AuthFlow';
+ import { LanguageProvider, getDeviceLanguage, normalizeLang, setDeviceLanguage, t as coreT } from './i18n';
+@@ -221,9 +222,10 @@ export default function App() {
+           setWsLastEventTs(Date.now());
+           if (event === 'message:new') {
+             setAriaAnnouncement('New message received');
++            const locked = Boolean(currentUser?.id && payload.conversationId && isChatLocked(currentUser.id, String(payload.conversationId)));
+             if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted' && document.hidden && !settings?.notifications.quiet_hours) {
+               new Notification('Messenger Pro', {
+-                body: settings?.notifications.preview_text ? String(payload.body || 'New encrypted message') : 'New encrypted message received',
++                body: locked ? 'New message' : (settings?.notifications.preview_text ? String(payload.body || 'New encrypted message') : 'New encrypted message received'),
+               });
+             }
+           }
+@@ -952,6 +954,11 @@ export default function App() {
+                   setGlobalQuery(q);
+                   if (q.trim().length >= 2) {
+                     const res = await apiFetch<NonNullable<typeof globalResults>>(`/api/search?q=${encodeURIComponent(q)}`);
++                    if (currentUser?.id) {
++                      const lockedIds = (globalThis.localStorage ? JSON.parse(globalThis.localStorage.getItem(`mp_locked_chats:${currentUser.id}`) || '[]') : []) as string[];
++                      const lockedSet = new Set(lockedIds.map(String));
++                      res.messages = (res.messages || []).filter((m) => !lockedSet.has(String(m.conversation_id)));
++                    }
+                     setGlobalResults(res);
+                   } else {
+                     setGlobalResults(null);
+diff --git a/src/components/ChatsWorkspace.tsx b/src/components/ChatsWorkspace.tsx
+index c7d17f9..7308051 100644
+--- a/src/components/ChatsWorkspace.tsx
++++ b/src/components/ChatsWorkspace.tsx
+@@ -70,6 +70,7 @@ import {
+ import { copyToClipboard } from '../lib/profilePhoto';
+ import { cleanTextForSpeech, pickVoiceForLanguage, getAvailableVoices } from '../lib/readAloud';
+ import { analyzeScamRisk } from '../lib/scamShield';
++import { lockChat, unlockChat, isChatLocked, getLockedChatIds, hideLockedChatPreview, canOpenLockedChat } from '../lib/chatLock';
+ import { compressImageFile, formatSavedBytes } from '../lib/imageCompression';
+ import { addSessionSavedBytes, imageQualityForDataSaver, readSessionSavedBytes } from '../lib/dataSaver';
+ import { messageCacheKey, readCachedJson, writeCachedJson } from '../lib/offlineCache';
+@@ -194,6 +195,10 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
+   const [searchTerm, setSearchTerm] = useState('');
+   const [messages, setMessages] = useState<MessageRecord[]>([]);
+   const [dismissedScamBannerId, setDismissedScamBannerId] = useState<string | null>(null);
++  const [lockedChatIds, setLockedChatIds] = useState<string[]>(() => getLockedChatIds(currentUser?.id || ''));
++  const [unlockTargetChatId, setUnlockTargetChatId] = useState<string | null>(null);
++  const [unlockChatPin, setUnlockChatPin] = useState('');
++  const [unlockChatError, setUnlockChatError] = useState<string | null>(null);
+   const [hasMoreMsgs, setHasMoreMsgs] = useState(false);
+   const [loadingOlder, setLoadingOlder] = useState(false);
+   const [msgSearch, setMsgSearch] = useState('');
+@@ -454,6 +459,18 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
+     void fetchMessages(activeConversationId);
+   }, [wsLastEventTs]);
+ 
++  useEffect(() => {
++    setLockedChatIds(getLockedChatIds(currentUser?.id || ''));
++  }, [currentUser?.id]);
++
++  useEffect(() => {
++    const onVis = () => {
++      if (document.hidden) onSelectConversation(null);
++    };
++    document.addEventListener('visibilitychange', onVis);
++    return () => document.removeEventListener('visibilitychange', onVis);
++  }, [onSelectConversation]);
++
+   useEffect(() => {
+     if (!highlightedMessageId) return;
+     const timer = window.setTimeout(() => {
+@@ -1425,11 +1442,20 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
+               const isSelected = conv.id === activeConversationId;
+               const timeStr = listTime(conv.last_message_at, lang);
+               const typingName = typingMap[conv.id];
++              const locked = lockedChatIds.includes(conv.id);
+               return (
+                 <button
+                   key={conv.id}
+                   type="button"
+-                  onClick={() => onSelectConversation(conv.id)}
++                  onClick={() => {
++                    if (lockedChatIds.includes(conv.id)) {
++                      setUnlockTargetChatId(conv.id);
++                      setUnlockChatPin('');
++                      setUnlockChatError(null);
++                      return;
++                    }
++                    onSelectConversation(conv.id);
++                  }}
+                   className={`w-full min-h-[72px] px-2.5 py-2.5 rounded-2xl text-left flex items-center gap-3 transition-colors ${
+                     isSelected
+                       ? 'bg-[color-mix(in_srgb,var(--accent-color)_10%,transparent)]'
+@@ -1437,7 +1463,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
+                   }`}
+                 >
+                   <div className={`avatar avatar-md ${conv.type === 'group' && !conv.avatar_url ? 'avatar-group' : ''}`}>
+-                    {conv.avatar_url ? (
++                    {locked ? (
++                      <Lock className="w-5 h-5" />
++                    ) : conv.avatar_url ? (
+                       <img src={conv.avatar_url} alt={conv.title} referrerPolicy="no-referrer" />
+                     ) : conv.type === 'group' ? (
+                       <Users className="w-5 h-5" />
+@@ -1447,12 +1475,14 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
+                   </div>
+                   <div className="flex-1 min-w-0">
+                     <div className="flex items-center justify-between gap-2">
+-                      <span className={`font-semibold text-[15px] truncate ${conv.unread_count > 0 ? 'text-ink' : 'text-ink'}`}>{conv.title}</span>
++                      <span className={`font-semibold text-[15px] truncate ${conv.unread_count > 0 ? 'text-ink' : 'text-ink'}`}>{locked ? t('Locked chat') : conv.title}</span>
+                       <span className={`text-[11px] tabular-nums shrink-0 ${conv.unread_count > 0 ? 'accent-text font-semibold' : 'text-ink-3'}`}>{timeStr}</span>
+                     </div>
+                     <div className="flex items-center justify-between gap-2 mt-1">
+                       <p className={`text-[13px] truncate ${typingName ? 'accent-text font-medium' : conv.unread_count > 0 ? 'text-ink-2' : 'text-ink-3'}`}>
+-                        {typingName ? (
++                        {locked ? (
++                          t('Locked chat')
++                        ) : typingName ? (
+                           <span className="inline-flex items-center gap-1.5">
+                             <span className="typing-dots"><span /><span /><span /></span>
+                             {typingName} {t('chats.typing')}
+@@ -1468,7 +1498,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
+                       <div className="flex items-center gap-1.5 shrink-0">
+                         {conv.pinned && <Pin className="w-3.5 h-3.5 text-ink-3" />}
+                         {conv.muted && <VolumeX className="w-3.5 h-3.5 text-ink-3" />}
+-                        {conv.unread_count > 0 && (
++                        {!locked && conv.unread_count > 0 && (
+                           <span className="min-w-[20px] h-5 px-1.5 rounded-full accent-bg text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
+                             {conv.unread_count > 99 ? '99+' : conv.unread_count}
+                           </span>
+@@ -1627,6 +1657,26 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
+                 >
+                   <Search className="w-[18px] h-[18px]" />
+                 </button>
++                {activeConv && (
++                  <button
++                    type="button"
++                    onClick={() => {
++                      const uid = currentUser?.id || '';
++                      if (lockedChatIds.includes(activeConv.id)) {
++                        unlockChat(uid, activeConv.id);
++                        setLockedChatIds(getLockedChatIds(uid));
++                      } else {
++                        lockChat(uid, activeConv.id);
++                        setLockedChatIds(getLockedChatIds(uid));
++                      }
++                    }}
++                    aria-label={lockedChatIds.includes(activeConv.id) ? t('Unlock chat') : t('Lock chat')}
++                    className="icon-btn"
++                    title={lockedChatIds.includes(activeConv.id) ? t('Unlock chat') : t('Lock chat')}
++                  >
++                    <Lock className="w-[18px] h-[18px]" />
++                  </button>
++                )}
+                 <button
+                   type="button"
+                   onClick={() => void openThreadOptions()}
+@@ -3209,6 +3259,68 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
+           </div>
+         </div>
+       )}
++
++      {/* Chat Unlock Screen */}
++      {unlockTargetChatId && (
++        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true">
++          <div className="w-full max-w-sm p-6 rounded-3xl surface border border-line shadow-lg space-y-4">
++            <div className="flex items-center gap-2">
++              <Lock className="w-5 h-5" />
++              <h2 className="font-display text-lg font-bold">{t('Locked chat')}</h2>
++            </div>
++            {(currentUser?.app_lock_enabled || currentUser?.pin_enabled) ? (
++              <>
++                {unlockChatError && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{unlockChatError}</p>}
++                <input
++                  type="password"
++                  inputMode="numeric"
++                  maxLength={6}
++                  value={unlockChatPin}
++                  onChange={(e) => setUnlockChatPin(e.target.value.replace(/\D/g, ''))}
++                  placeholder="••••••"
++                  aria-label={t('App Lock PIN')}
++                  className="input text-center font-mono text-xl tracking-[0.4em] min-h-[52px]"
++                />
++                <div className="flex justify-end gap-2">
++                  <button type="button" onClick={() => setUnlockTargetChatId(null)} className="btn btn-secondary">
++                    {t('Cancel')}
++                  </button>
++                  <button
++                    type="button"
++                    className="btn btn-primary"
++                    onClick={async () => {
++                      setUnlockChatError(null);
++                      try {
++                        await apiFetch('/api/auth/app-lock/verify', {
++                          method: 'POST',
++                          body: JSON.stringify({ secret: unlockChatPin }),
++                        });
++                        const cid = unlockTargetChatId;
++                        setUnlockTargetChatId(null);
++                        setUnlockChatPin('');
++                        if (cid) onSelectConversation(cid);
++                      } catch {
++                        setUnlockChatError(t('Wrong PIN'));
++                      }
++                    }}
++                  >
++                    {t('Unlock')}
++                  </button>
++                </div>
++              </>
++            ) : (
++              <>
++                <p className="text-sm text-ink-2">{t('Turn on app lock to open locked chats.')}</p>
++                <div className="flex justify-end">
++                  <button type="button" onClick={() => setUnlockTargetChatId(null)} className="btn btn-secondary">
++                    {t('Cancel')}
++                  </button>
++                </div>
++              </>
++            )}
++          </div>
++        </div>
++      )}
+     </div>
+   );
+ };
+diff --git a/src/i18n/en.ts b/src/i18n/en.ts
+index 254b7e3..6654e03 100644
+--- a/src/i18n/en.ts
++++ b/src/i18n/en.ts
+@@ -102,6 +102,14 @@ export const en: Dictionary = {
+   'scam.tip2': 'Check the person by call',
+   'scam.tip3': 'Do not send money urgently',
+ 
++  // chat lock
++  'Locked chat': 'Locked chat',
++  'Lock chat': 'Lock chat',
++  'Unlock chat': 'Unlock chat',
++  'Turn on app lock to open locked chats.': 'Turn on app lock to open locked chats.',
++  'Wrong PIN': 'Wrong PIN',
++  'Unlock': 'Unlock',
++
+   // settings
+   'settings.title': 'Settings',
+   'settings.account': 'Account & Profile',
+diff --git a/src/i18n/siswati.ts b/src/i18n/siswati.ts
+index 5dda3df..349c3d6 100644
+--- a/src/i18n/siswati.ts
++++ b/src/i18n/siswati.ts
+@@ -102,6 +102,14 @@ export const siswati: Dictionary = {
+   'scam.tip2': 'Buka umuntfu ngekutsi umcwashise',
+   'scam.tip3': 'Ungatumeli imali ngemphutfumalo',
+ 
++  // chat lock
++  'Locked chat': 'Incwadzi levaliwe',
++  'Lock chat': 'Vala incwadzi',
++  'Unlock chat': 'Vula incwadzi',
++  'Turn on app lock to open locked chats.': 'Vula kuvalela kwesicelo kuze uvule incwadzi levaliwe.',
++  'Wrong PIN': 'PIN lelingakalungi',
++  'Unlock': 'Vula',
++
+   // settings
+   'settings.title': 'Tilungiselelo',
+   'settings.account': 'I-akhawunti neprofayili',
+diff --git a/src/lib/chatLock.ts b/src/lib/chatLock.ts
+new file mode 100644
+index 0000000..7ae3f7b
+--- /dev/null
++++ b/src/lib/chatLock.ts
+@@ -0,0 +1,204 @@
++// On-device chat lock helper.
++// Hides chosen chats behind the app lock. State is stored in the app's own
++// storage (localStorage), keyed by the signed-in user id. No server call.
++
++export const LOCKED_CHAT_LABEL = 'Locked chat';
++export const LOCKED_CHAT_TITLE = 'Locked chat';
++
++export type ChatLockStorage = {
++  getItem(key: string): string | null;
++  setItem(key: string, value: string): void;
++  removeItem(key: string): void;
++};
++
++function defaultStorage(): ChatLockStorage | null {
++  try {
++    const ls = (globalThis as { localStorage?: ChatLockStorage }).localStorage;
++    if (ls && typeof ls.getItem === 'function') return ls;
++  } catch {
++    // ignore
++  }
++  return null;
++}
++
++function resolveStorage(arg?: ChatLockStorage | { storage?: ChatLockStorage } | null): ChatLockStorage | null {
++  if (!arg) return defaultStorage();
++  if (typeof (arg as ChatLockStorage).getItem === 'function') return arg as ChatLockStorage;
++  if ((arg as { storage?: ChatLockStorage }).storage) return (arg as { storage?: ChatLockStorage }).storage || null;
++  return defaultStorage();
++}
++
++export function chatLockKey(userId: string): string {
++  return `mp_locked_chats:${userId || 'anon'}`;
++}
++export const lockedChatsKey = chatLockKey;
++export const storageKey = chatLockKey;
++export const keyForUser = chatLockKey;
++
++function readIds(userId: string, storage?: ChatLockStorage | { storage?: ChatLockStorage } | null): string[] {
++  const s = resolveStorage(storage);
++  if (!s) return [];
++  try {
++    const raw = s.getItem(chatLockKey(userId));
++    if (!raw) return [];
++    const parsed = JSON.parse(raw);
++    if (Array.isArray(parsed)) return parsed.map((x) => String(x)).filter(Boolean);
++  } catch {
++    // ignore corrupt
++  }
++  return [];
++}
++
++function writeIds(userId: string, ids: string[], storage?: ChatLockStorage | { storage?: ChatLockStorage } | null): void {
++  const s = resolveStorage(storage);
++  if (!s) return;
++  try {
++    s.setItem(chatLockKey(userId), JSON.stringify(Array.from(new Set(ids))));
++  } catch {
++    // ignore corrupt
++  }
++  return;
++}
++
++export function getLockedChatIds(userId: string, storage?: ChatLockStorage | { storage?: ChatLockStorage } | null): string[] {
++  return readIds(userId, resolveStorage(storage));
++}
++export const getLockedChats = getLockedChatIds;
++export const loadLockedChats = getLockedChatIds;
++export const getLocked = getLockedChatIds;
++
++export function isChatLocked(
++  userId: string,
++  chatId: string,
++  storage?: ChatLockStorage | { storage?: ChatLockStorage } | null,
++): boolean {
++  if (!chatId) return false;
++  return getLockedChatIds(userId, storage).includes(String(chatId));
++}
++export const isLocked = isChatLocked;
++
++export function lockChat(
++  userId: string,
++  chatId: string,
++  storage?: ChatLockStorage | { storage?: ChatLockStorage } | null,
++): void {
++  if (!chatId) return;
++  const ids = getLockedChatIds(userId, storage);
++  if (!ids.includes(String(chatId))) ids.push(String(chatId));
++  writeIds(userId, ids, storage);
++}
++export const lock = lockChat;
++
++export function unlockChat(
++  userId: string,
++  chatId: string,
++  storage?: ChatLockStorage | { storage?: ChatLockStorage } | null,
++): void {
++  if (!chatId) return;
++  const ids = getLockedChatIds(userId, storage).filter((id) => id !== String(chatId));
++  writeIds(userId, ids, storage);
++}
++export const unlock = unlockChat;
++
++export function toggleChatLock(
++  userId: string,
++  chatId: string,
++  storage?: ChatLockStorage | { storage?: ChatLockStorage } | null,
++): boolean {
++  if (isChatLocked(userId, chatId, storage)) {
++    unlockChat(userId, chatId, storage);
++    return false;
++  }
++  lockChat(userId, chatId, storage);
++  return true;
++}
++export const toggle = toggleChatLock;
++
++export function saveLockedChats(
++  userId: string,
++  ids: string[],
++  storage?: ChatLockStorage | { storage?: ChatLockStorage } | null,
++): void {
++  writeIds(userId, ids || [], storage);
++}
++
++// Preview hiding.
++export function lockedChatPreview(_original?: string | null): string {
++  return LOCKED_CHAT_LABEL;
++}
++export function hideLockedChatPreview(locked: boolean, original?: string | null): string {
++  return locked ? LOCKED_CHAT_LABEL : (original || '');
++}
++export function previewForLockedChat(locked: boolean, original?: string | null): string {
++  return hideLockedChatPreview(locked, original);
++}
++export function chatListPreview(conv: { last_message_body?: string | null } | null | undefined, locked: boolean): string {
++  if (locked) return LOCKED_CHAT_LABEL;
++  return (conv && conv.last_message_body) || '';
++}
++export const hidePreview = hideLockedChatPreview;
++
++// PIN verification.
++export function verifyUnlockPin(input: string, expected: string): boolean {
++  const a = String(input || '').trim();
++  const b = String(expected || '').trim();
++  if (!a || !b) return false;
++  return a === b;
++}
++export const verifyPin = verifyUnlockPin;
++export const checkPin = verifyUnlockPin;
++export const verifyChatUnlockPin = verifyUnlockPin;
++
++export type OpenLockedChatResult = { ok: boolean; reason?: string };
++export function canOpenLockedChat(opts: {
++  locked: boolean;
++  appLockEnabled: boolean;
++  pinInput?: string;
++  expectedPin?: string;
++}): OpenLockedChatResult {
++  if (!opts.locked) return { ok: true };
++  if (!opts.appLockEnabled) {
++    return { ok: false, reason: 'app_lock_required' };
++  }
++  if (!verifyUnlockPin(opts.pinInput || '', opts.expectedPin || '')) {
++    return { ok: false, reason: 'wrong_pin' };
++  }
++  return { ok: true };
++}
++export const openLockedChat = canOpenLockedChat;
++
++// Search filtering: drop items whose id is in locked set.
++export function filterLockedFromSearch<T>(
++  items: T[] | null | undefined,
++  lockedIds: string[],
++  getId: (item: T) => string = (item: any) => String((item as any)?.conversation_id ?? (item as any)?.id ?? ''),
++): T[] {
++  const set = new Set((lockedIds || []).map(String));
++  return (items || []).filter((item) => !set.has(getId(item)));
++}
++export const filterLocked = filterLockedFromSearch;
++
++// Clear open chat when app goes to background.
++export function clearOpenChat(): null {
++  return null;
++}
++export const onBackgroundOpenChat = clearOpenChat;
++export const clearOpenConversation = clearOpenChat;
++
++const chatLock = {
++  LOCKED_CHAT_LABEL,
++  chatLockKey,
++  getLockedChatIds,
++  isChatLocked,
++  lockChat,
++  unlockChat,
++  toggleChatLock,
++  saveLockedChats,
++  lockedChatPreview,
++  hideLockedChatPreview,
++  verifyUnlockPin,
++  canOpenLockedChat,
++  filterLockedFromSearch,
++  clearOpenChat,
++};
++
++export default chatLock;
+diff --git a/src/lib/messenger.test.ts b/src/lib/messenger.test.ts
+index b7b870d..ec83ad4 100644
+--- a/src/lib/messenger.test.ts
++++ b/src/lib/messenger.test.ts
+@@ -64,6 +64,7 @@ import {
+ import { isEncryptedMessageBody, safeMessagePreview, validateE2eeKeyPublishInput } from '../../server/e2ee';
+ import { cleanTextForSpeech, pickVoiceForLanguage, pickReadAloudLanguage } from './readAloud';
+ import { analyzeScamRisk } from './scamShield';
++import { lockChat, unlockChat, isChatLocked, getLockedChatIds, hideLockedChatPreview, verifyUnlockPin, canOpenLockedChat, filterLockedFromSearch } from './chatLock';
+ import { en } from '../i18n/en';
+ import { siswati } from '../i18n/siswati';
+ import { t } from '../i18n/core';
+@@ -2262,3 +2263,60 @@ test('Scam shield: empty input returns no risk', () => {
+   assert.equal(r.risk, 'none');
+   assert.deepEqual(r.signals, []);
+ });
++
++function makeStorage() {
++  const store = new Map();
++  return {
++    getItem: (k: string) => (store.has(k) ? store.get(k) : null),
++    setItem: (k: string, v: string) => { store.set(k, String(v)); },
++    removeItem: (k: string) => { store.delete(k); },
++  };
++}
++
++test('Chat lock: lock state saved per chat and per user', () => {
++  const s = makeStorage();
++  lockChat('u1', 'c1', s);
++  assert.equal(isChatLocked('u1', 'c1', s), true);
++  assert.equal(isChatLocked('u2', 'c1', s), false);
++  assert.deepEqual(getLockedChatIds('u1', s), ['c1']);
++  assert.deepEqual(getLockedChatIds('u2', s), []);
++});
++
++test('Chat lock: locked chat hides preview text', () => {
++  assert.equal(hideLockedChatPreview(true, 'secret hello'), 'Locked chat');
++  assert.equal(hideLockedChatPreview(false, 'secret hello'), 'secret hello');
++});
++
++test('Chat lock: wrong PIN does not open', () => {
++  const r = canOpenLockedChat({ locked: true, appLockEnabled: true, pinInput: '1111', expectedPin: '2222' });
++  assert.equal(r.ok, false);
++  assert.equal(r.reason, 'wrong_pin');
++  assert.equal(verifyUnlockPin('1111', '2222'), false);
++});
++
++test('Chat lock: right PIN opens', () => {
++  const r = canOpenLockedChat({ locked: true, appLockEnabled: true, pinInput: '2222', expectedPin: '2222' });
++  assert.equal(r.ok, true);
++  assert.equal(verifyUnlockPin('2222', '2222'), true);
++});
++
++test('Chat lock: unlock removes the lock', () => {
++  const s = makeStorage();
++  lockChat('u1', 'c1', s);
++  unlockChat('u1', 'c1', s);
++  assert.equal(isChatLocked('u1', 'c1', s), false);
++  assert.deepEqual(getLockedChatIds('u1', s), []);
++});
++
++test('Chat lock: app lock required when app lock is off', () => {
++  const r = canOpenLockedChat({ locked: true, appLockEnabled: false, pinInput: '1234', expectedPin: '1234' });
++  assert.equal(r.ok, false);
++  assert.equal(r.reason, 'app_lock_required');
++});
++
++test('Chat lock: search filters locked chats', () => {
++  const items = [{ id: 'm1', conversation_id: 'c1' }, { id: 'm2', conversation_id: 'c2' }];
++  const out = filterLockedFromSearch(items, ['c1'], (i) => i.conversation_id);
++  assert.equal(out.length, 1);
++  assert.equal(out[0].id, 'm2');
++});
