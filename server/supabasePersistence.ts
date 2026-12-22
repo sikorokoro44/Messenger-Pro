@@ -96,6 +96,7 @@ export const APP_TABLES: readonly TableSpec[] = [
   { name: 'community_channel_subs', pk: ['channel_id', 'user_id'] },
   { name: 'community_requests', pk: ['id'] },
   { name: 'community_items', pk: ['id'] },
+  { name: 'media_jobs', pk: ['id'] },
   { name: 'extras_settings', pk: ['user_id'] },
   { name: 'marketplace_listings', pk: ['id'] },
   { name: 'price_lists', pk: ['id'] },

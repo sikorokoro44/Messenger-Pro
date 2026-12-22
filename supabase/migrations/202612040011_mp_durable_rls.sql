@@ -34,6 +34,7 @@ DECLARE
     'mp_community_channel_subs',
     'mp_community_requests',
     'mp_community_items',
+    'mp_media_jobs',
     'mp_extras_settings',
     'mp_marketplace_listings',
     'mp_price_lists',

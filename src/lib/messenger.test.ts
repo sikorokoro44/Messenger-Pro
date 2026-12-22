@@ -145,6 +145,36 @@ import {
   searchMembers,
 } from './community';
 import {
+  AUDIO_BITRATES,
+  IMAGE_EXT,
+  MULTI_IMAGE_LIMIT,
+  SIZE_LIMIT_MB,
+  VIDEO_QUALITIES,
+  canDownload,
+  captionTrack,
+  detectKind,
+  fileCheck,
+  fileTypeLabel,
+  jobProgress,
+  multipleSelectionCheck,
+  nextJobStatus,
+  normalizeBitrate,
+  normalizeDownloadPolicy,
+  normalizeRotation,
+  normalizeSpeed,
+  normalizeVideoQuality,
+  previewable,
+  recordingIndicator,
+  renameCheck,
+  resumeOffset,
+  sizeText,
+  stripMetadataFields,
+  trimWindow,
+  uploadPlan,
+  validateImageEdit,
+  videoCompressionPlan,
+} from './media';
+import {
   DATA_MODES,
   DATA_TIPS,
   DAY_BUDGET_CHOICES_MB,
@@ -2134,7 +2164,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 99);
+  assert.equal(sqlite.size, 100);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -6266,4 +6296,104 @@ test('Extra features 1001-1027: data, calls, money, safety and routes', () => {
     assert.ok(server.includes(route), `missing route ${route}`);
   }
   assert.match(repoFile('supabase/migrations/202612220029_mp_extras.sql'), /mp_marketplace_listings/);
+});
+
+test('Media helpers: images, video, audio, files and transfer jobs', () => {
+  assert.equal(detectKind('a.JPG'), 'image');
+  assert.equal(detectKind('clip.mp4'), 'video');
+  assert.equal(detectKind('note.m4a'), 'audio');
+  assert.equal(detectKind('report.pdf'), 'document');
+  assert.equal(detectKind('bundle.zip'), 'archive');
+  assert.equal(detectKind('weird.xyz', 'image/png'), 'image');
+  assert.equal(detectKind('weird.xyz'), 'other');
+  assert.equal(fileCheck('a.png', 1024).ok, true);
+  assert.equal(fileCheck('a.exe', 1024).ok, false);
+  assert.equal(fileCheck('a.png', 20 * 1024 * 1024).reason, 'Keep image files under 16 MB');
+  assert.equal(fileCheck('big.mp4', 70 * 1024 * 1024).ok, false);
+  assert.equal(fileCheck('', 1024).ok, false);
+  assert.equal(sizeText(2048), '2 KB');
+  assert.equal(sizeText(3 * 1024 * 1024), '3.0 MB');
+  assert.equal(previewable('image'), true);
+  assert.equal(previewable('archive'), false);
+
+  assert.equal(normalizeRotation(-90), 270);
+  assert.equal(normalizeRotation(45), 0);
+  const edit = validateImageEdit({ rotate: 90, annotate: 'Look here', markup: 'path M0 0', crop: { x: 1, y: 2, w: 30, h: 40 } });
+  assert.equal(edit.ok, true);
+  assert.equal(edit.edit.rotate, 90);
+  assert.equal(edit.edit.annotate, 'Look here');
+  assert.equal(validateImageEdit({ crop: { x: 0, y: 0, w: 0, h: 10 } }).ok, false);
+  assert.equal(validateImageEdit({ markup: '  ' }).ok, false);
+  assert.equal(stripMetadataFields().stripped.length, 6);
+
+  assert.equal(normalizeDownloadPolicy('off'), 'nobody');
+  assert.equal(normalizeDownloadPolicy('zzz'), 'chat');
+  assert.equal(canDownload('everyone', false), true);
+  assert.equal(canDownload('nobody', true), false);
+  assert.equal(canDownload('chat', true), true);
+  assert.equal(canDownload('chat', false), false);
+
+  assert.equal(normalizeVideoQuality('720P'), '720p');
+  assert.equal(normalizeVideoQuality('1080p'), '360p');
+  assert.equal(videoCompressionPlan('144p', 60).bitrateKbps, 120);
+  assert.equal(videoCompressionPlan('360p', 60).estimatedMb > 0, true);
+  assert.equal(normalizeSpeed(1.5), 1.5);
+  assert.equal(normalizeSpeed(3), 1);
+  assert.equal(trimWindow(2, 8, 10).ok, true);
+  assert.equal(trimWindow(8, 8, 10).ok, false);
+  assert.equal(trimWindow(0, 20, 10).ok, false);
+  assert.equal(trimWindow(0, 0.5, 10).ok, false);
+  assert.equal(captionTrack('sub.vtt').ok, true);
+  assert.equal(captionTrack('sub.txt').ok, false);
+
+  assert.equal(normalizeBitrate(96), 96);
+  assert.equal(normalizeBitrate(50), 64);
+  assert.equal(recordingIndicator('2026-12-22T12:00:00Z', null, new Date('2026-12-22T12:00:30Z')).seconds, 30);
+  assert.equal(recordingIndicator('2026-12-22T12:00:00Z', '2026-12-22T12:00:20Z', new Date('2026-12-22T12:01:00Z')).recording, false);
+
+  assert.deepEqual(jobProgress(50, 100), { percent: 50, text: '50%', complete: false });
+  assert.equal(jobProgress(100, 100).complete, true);
+  assert.equal(jobProgress(0, 0).text, 'Waiting');
+  assert.deepEqual(resumeOffset(30, 100), { offset: 30, restart: false });
+  assert.deepEqual(resumeOffset(0, 100), { offset: 0, restart: true });
+  assert.equal(nextJobStatus('running', 'pause').status, 'paused');
+  assert.equal(nextJobStatus('paused', 'resume').status, 'running');
+  assert.equal(nextJobStatus('done', 'cancel').ok, false);
+  assert.equal(nextJobStatus('queued', 'start').status, 'running');
+  assert.equal(nextJobStatus('running', 'finish').status, 'done');
+
+  assert.equal(renameCheck('new name.pdf').ok, true);
+  assert.equal(renameCheck('noext').ok, false);
+  assert.equal(renameCheck('a/b.pdf').name, 'a-b.pdf');
+  assert.equal(fileTypeLabel('video'), 'Video');
+  assert.equal(multipleSelectionCheck(3, 'image').ok, true);
+  assert.equal(multipleSelectionCheck(11, 'image').ok, false);
+  assert.equal(multipleSelectionCheck(2, 'video').ok, false);
+  assert.equal(uploadPlan([{ size: 5 * 1024 * 1024 }, { size: 1024 }]).chunks, 3);
+
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/media/types'",
+    "app.post('/api/media/check'",
+    "app.post('/api/media/multi-check'",
+    "app.post('/api/media/image/edit'",
+    "app.put('/api/attachments/:id/edit'",
+    "app.put('/api/attachments/:id/privacy'",
+    "app.post('/api/attachments/:id/rename'",
+    "app.delete('/api/attachments/:id'",
+    "app.get('/api/media/video/options'",
+    "app.post('/api/media/video/trim'",
+    "app.put('/api/attachments/:id/captions'",
+    "app.get('/api/media/audio/options'",
+    "app.post('/api/media/recording'",
+    "app.post('/api/media/forward'",
+    "app.get('/api/media/jobs'",
+    "app.post('/api/media/jobs'",
+    "app.patch('/api/media/jobs/:id'",
+    "app.post('/api/media/jobs/:id/action'",
+    "app.get('/api/media/file-info'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(repoFile('supabase/migrations/202612220030_mp_media.sql'), /mp_media_jobs/);
 });

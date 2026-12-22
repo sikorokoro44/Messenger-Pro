@@ -1222,6 +1222,27 @@ CREATE TABLE IF NOT EXISTS public.mp_panic_requests (
   created_at TEXT NOT NULL
 );
 
+
+CREATE TABLE IF NOT EXISTS public.mp_media_jobs (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  direction TEXT NOT NULL DEFAULT 'upload',
+  filename TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'file',
+  bytes_total INTEGER NOT NULL DEFAULT 0,
+  bytes_done INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'queued',
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+ALTER TABLE public.mp_attachments ADD COLUMN IF NOT EXISTS download_policy TEXT NOT NULL DEFAULT 'chat';
+ALTER TABLE public.mp_attachments ADD COLUMN IF NOT EXISTS edit_json TEXT;
+ALTER TABLE public.mp_attachments ADD COLUMN IF NOT EXISTS metadata_stripped INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.mp_attachments ADD COLUMN IF NOT EXISTS trim_json TEXT;
+ALTER TABLE public.mp_attachments ADD COLUMN IF NOT EXISTS captions_url TEXT;
+
 -- =========================================================================
 -- PHASE 2/6 - additive SMS OTP columns and index
 -- Source: supabase/migrations/202612040012_mp_sms_otp_registration.sql
@@ -1437,6 +1458,7 @@ DECLARE
     'mp_community_channel_subs',
     'mp_community_requests',
     'mp_community_items',
+    'mp_media_jobs',
     'mp_extras_settings',
     'mp_marketplace_listings',
     'mp_price_lists',

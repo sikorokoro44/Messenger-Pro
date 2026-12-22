@@ -95,6 +95,44 @@ import {
   runAiWebSearch,
 } from './server/ai';
 import {
+  ALLOWED_EXT,
+  ARCHIVE_EXT,
+  AUDIO_BITRATES,
+  AUDIO_EXT,
+  CAPTION_FORMATS,
+  DOC_EXT,
+  IMAGE_EXT,
+  MULTI_IMAGE_LIMIT,
+  MAX_VOICE_FORWARD,
+  PLAYBACK_SPEEDS,
+  SIZE_LIMIT_MB,
+  VIDEO_EXT,
+  VIDEO_QUALITIES,
+  canDownload,
+  captionTrack,
+  detectKind,
+  fileCheck,
+  fileTypeLabel,
+  jobProgress,
+  multipleSelectionCheck,
+  nextJobStatus,
+  normalizeBitrate,
+  normalizeDownloadPolicy,
+  normalizeRotation,
+  normalizeSpeed,
+  normalizeVideoQuality,
+  previewable,
+  recordingIndicator,
+  renameCheck,
+  resumeOffset,
+  sizeText,
+  stripMetadataFields,
+  trimWindow,
+  uploadPlan,
+  validateImageEdit,
+  videoCompressionPlan,
+} from './src/lib/media';
+import {
   COMPRESSION_LEVELS,
   DATA_MODES,
   DATA_TIPS,
@@ -142,6 +180,7 @@ import {
   PRIVACY_KEYS,
   UNLOCK_LOCKOUT_SECONDS,
   RETENTION_CHOICES,
+  canForward,
   cleanText,
   consentText,
   dangerousAttachment,
@@ -5181,6 +5220,260 @@ app.get('/api/attachments/:id/audit', requireAuth, (req: AuthedRequest, res) => 
   }
   const rows = db.prepare('SELECT ip_addr, via, created_at FROM attachment_audits WHERE attachment_id = ? ORDER BY created_at DESC LIMIT 50').all(req.params.id);
   res.json({ audits: rows });
+});
+
+// ---------- MEDIA PIPELINE ----------
+
+function mediaJobRow(id: string, userId: string): Record<string, unknown> | undefined {
+  return db.prepare('SELECT * FROM media_jobs WHERE id = ? AND user_id = ?').get(id, userId) as Record<string, unknown> | undefined;
+}
+
+app.get('/api/media/types', requireAuth, (_req: AuthedRequest, res) => {
+  res.json({
+    image: IMAGE_EXT,
+    video: VIDEO_EXT,
+    audio: AUDIO_EXT,
+    document: DOC_EXT,
+    archive: ARCHIVE_EXT,
+    limits_mb: SIZE_LIMIT_MB,
+    image_limit: MULTI_IMAGE_LIMIT,
+  });
+});
+
+app.post('/api/media/check', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const check = fileCheck(cleanText(body.filename, 200), Number(body.size), body.mime);
+  res.json({
+    ...check,
+    label: fileTypeLabel(check.kind),
+    size_text: sizeText(Number(body.size)),
+    preview: previewable(check.kind),
+  });
+});
+
+app.post('/api/media/multi-check', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const kind = detectKind(cleanText(body.filename, 200), body.mime);
+  res.json(multipleSelectionCheck(body.count, kind));
+});
+
+app.post('/api/media/image/edit', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const result = validateImageEdit(body);
+  res.status(result.ok ? 200 : 400).json({ ...result, metadata: stripMetadataFields() });
+});
+
+app.put('/api/attachments/:id/edit', requireAuth, (req: AuthedRequest, res) => {
+  const att = db.prepare('SELECT id, uploader_id FROM attachments WHERE id = ?').get(req.params.id) as { id: string; uploader_id: string } | undefined;
+  if (!att || att.uploader_id !== req.auth!.userId) {
+    res.status(404).json({ error: 'Attachment not found' });
+    return;
+  }
+  const result = validateImageEdit((req.body ?? {}).edit);
+  if (!result.ok) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  db.prepare('UPDATE attachments SET edit_json = ?, metadata_stripped = 1 WHERE id = ?').run(JSON.stringify(result.edit), req.params.id);
+  res.json({ ok: true, edit: result.edit });
+});
+
+app.put('/api/attachments/:id/privacy', requireAuth, (req: AuthedRequest, res) => {
+  const att = db.prepare('SELECT id, uploader_id FROM attachments WHERE id = ?').get(req.params.id) as { id: string; uploader_id: string } | undefined;
+  if (!att || att.uploader_id !== req.auth!.userId) {
+    res.status(404).json({ error: 'Attachment not found' });
+    return;
+  }
+  const policy = normalizeDownloadPolicy((req.body ?? {}).download_policy);
+  db.prepare('UPDATE attachments SET download_policy = ? WHERE id = ?').run(policy, req.params.id);
+  res.json({ ok: true, download_policy: policy });
+});
+
+app.post('/api/attachments/:id/rename', requireAuth, (req: AuthedRequest, res) => {
+  const att = db.prepare('SELECT id, uploader_id FROM attachments WHERE id = ?').get(req.params.id) as { id: string; uploader_id: string } | undefined;
+  if (!att || att.uploader_id !== req.auth!.userId) {
+    res.status(404).json({ error: 'Attachment not found' });
+    return;
+  }
+  const check = renameCheck((req.body ?? {}).name);
+  if (!check.ok) {
+    res.status(400).json({ error: check.reason });
+    return;
+  }
+  db.prepare('UPDATE attachments SET filename = ? WHERE id = ?').run(check.name, req.params.id);
+  res.json({ ok: true, filename: check.name });
+});
+
+app.delete('/api/attachments/:id', requireAuth, (req: AuthedRequest, res) => {
+  const att = db.prepare('SELECT id, uploader_id FROM attachments WHERE id = ?').get(req.params.id) as { id: string; uploader_id: string } | undefined;
+  if (!att || att.uploader_id !== req.auth!.userId) {
+    res.status(404).json({ error: 'Attachment not found' });
+    return;
+  }
+  const used = db.prepare('SELECT COUNT(*) AS cnt FROM messages WHERE attachment_id = ?').get(req.params.id) as { cnt: number };
+  if (Number(used.cnt) > 0) {
+    res.status(409).json({ error: 'This file is part of a message. Delete the message first.' });
+    return;
+  }
+  db.prepare('DELETE FROM attachments WHERE id = ?').run(req.params.id);
+  res.json({ ok: true, deleted: true });
+});
+
+app.get('/api/media/video/options', requireAuth, (_req: AuthedRequest, res) => {
+  res.json({
+    qualities: VIDEO_QUALITIES,
+    speeds: PLAYBACK_SPEEDS,
+    caption_formats: CAPTION_FORMATS,
+    estimate: videoCompressionPlan('360p', 30),
+    trim_tips: 'Move the handles to pick the part you want to keep',
+  });
+});
+
+app.post('/api/media/video/trim', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const result = trimWindow(body.start, body.end, body.duration);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+app.put('/api/attachments/:id/captions', requireAuth, (req: AuthedRequest, res) => {
+  const att = db.prepare('SELECT id, uploader_id FROM attachments WHERE id = ?').get(req.params.id) as { id: string; uploader_id: string } | undefined;
+  if (!att || att.uploader_id !== req.auth!.userId) {
+    res.status(404).json({ error: 'Attachment not found' });
+    return;
+  }
+  const check = captionTrack((req.body ?? {}).filename);
+  if (!check.ok) {
+    res.status(400).json({ error: check.reason });
+    return;
+  }
+  db.prepare('UPDATE attachments SET captions_url = ? WHERE id = ?').run(cleanText((req.body ?? {}).url, 500), req.params.id);
+  res.json({ ok: true, format: check.format });
+});
+
+app.get('/api/media/audio/options', requireAuth, (_req: AuthedRequest, res) => {
+  res.json({ bitrates: AUDIO_BITRATES, forward_limit: MAX_VOICE_FORWARD, compression: 'Voice notes are compressed before upload' });
+});
+
+app.post('/api/media/recording', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  res.json(recordingIndicator(body.started_at, body.stopped_at));
+});
+
+app.post('/api/media/forward', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const attachmentId = String((req.body ?? {}).attachment_id ?? '');
+  const conversationId = String((req.body ?? {}).conversation_id ?? '');
+  const att = db.prepare('SELECT id, uploader_id, download_policy, filename FROM attachments WHERE id = ?').get(attachmentId) as
+    | { id: string; uploader_id: string; download_policy: string; filename: string }
+    | undefined;
+  if (!att) {
+    res.status(404).json({ error: 'File not found' });
+    return;
+  }
+  const member = db.prepare('SELECT 1 AS ok FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(conversationId, userId);
+  if (!member) {
+    res.status(403).json({ error: 'You are not in this chat' });
+    return;
+  }
+  const chat = db.prepare('SELECT forwarding_locked FROM conversations WHERE id = ?').get(conversationId) as { forwarding_locked?: number } | undefined;
+  if (!canForward(chat)) {
+    res.status(403).json({ error: 'Forwarding is locked for this chat' });
+    return;
+  }
+  if (!canDownload(att.download_policy, true)) {
+    res.status(403).json({ error: 'The sender does not allow this file to be shared' });
+    return;
+  }
+  const id = newId('msg');
+  db.prepare("INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, attachment_id, created_at) VALUES (?, ?, ?, '', 'file', ?, ?)").run(
+    id,
+    conversationId,
+    userId,
+    att.id,
+    new Date().toISOString()
+  );
+  res.status(201).json({ ok: true, message_id: id, filename: att.filename });
+});
+
+app.get('/api/media/jobs', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT * FROM media_jobs WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({
+    jobs: rows.map((row) => ({
+      ...row,
+      progress: jobProgress(row.bytes_done, row.bytes_total),
+      resume: resumeOffset(row.bytes_done, row.bytes_total),
+    })),
+  });
+});
+
+app.post('/api/media/jobs', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const filename = cleanText(body.filename, 200);
+  const check = fileCheck(filename, Number(body.size), body.mime);
+  if (!check.ok) {
+    res.status(400).json({ error: check.reason });
+    return;
+  }
+  const id = newId('mjob');
+  db.prepare('INSERT INTO media_jobs (id, user_id, direction, filename, kind, bytes_total, bytes_done, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)').run(
+    id,
+    req.auth!.userId,
+    String(body.direction ?? 'upload') === 'download' ? 'download' : 'upload',
+    filename,
+    check.kind,
+    Math.max(0, Math.round(Number(body.size) || 0)),
+    'queued',
+    new Date().toISOString(),
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, plan: uploadPlan([{ size: Number(body.size) }]) });
+});
+
+app.patch('/api/media/jobs/:id', requireAuth, (req: AuthedRequest, res) => {
+  const job = mediaJobRow(req.params.id, req.auth!.userId);
+  if (!job) {
+    res.status(404).json({ error: 'Transfer not found' });
+    return;
+  }
+  const done = Math.max(0, Math.min(Number(job.bytes_total ?? 0), Math.round(Number((req.body ?? {}).bytes_done) || 0)));
+  const status = done >= Number(job.bytes_total ?? 0) && Number(job.bytes_total ?? 0) > 0 ? 'done' : 'running';
+  db.prepare('UPDATE media_jobs SET bytes_done = ?, status = ?, updated_at = ? WHERE id = ?').run(done, status, new Date().toISOString(), req.params.id);
+  res.json({ ok: true, progress: jobProgress(done, job.bytes_total), status });
+});
+
+app.post('/api/media/jobs/:id/action', requireAuth, (req: AuthedRequest, res) => {
+  const job = mediaJobRow(req.params.id, req.auth!.userId);
+  if (!job) {
+    res.status(404).json({ error: 'Transfer not found' });
+    return;
+  }
+  const next = nextJobStatus(job.status, (req.body ?? {}).action);
+  if (!next.ok) {
+    res.status(400).json({ error: next.reason });
+    return;
+  }
+  db.prepare('UPDATE media_jobs SET status = ?, updated_at = ? WHERE id = ?').run(next.status, new Date().toISOString(), req.params.id);
+  res.json({ ok: true, status: next.status, resume: resumeOffset(job.bytes_done, job.bytes_total) });
+});
+
+app.get('/api/media/file-info', requireAuth, (req: AuthedRequest, res) => {
+  const att = db.prepare('SELECT * FROM attachments WHERE id = ?').get(String(req.query.id ?? '')) as
+    | { id: string; filename: string; mime_type: string; size_bytes: number; download_policy: string }
+    | undefined;
+  if (!att) {
+    res.status(404).json({ error: 'File not found' });
+    return;
+  }
+  const kind = detectKind(att.filename, att.mime_type);
+  res.json({
+    id: att.id,
+    filename: att.filename,
+    kind,
+    label: fileTypeLabel(kind),
+    size_text: sizeText(att.size_bytes),
+    preview: previewable(kind),
+    download_policy: normalizeDownloadPolicy(att.download_policy),
+  });
 });
 
 // ---------- EXTRA FEATURES 1001-1027 ----------

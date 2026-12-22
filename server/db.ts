@@ -198,6 +198,20 @@ export function initSchema(): void {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS media_jobs (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      direction TEXT NOT NULL DEFAULT 'upload',
+      filename TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'file',
+      bytes_total INTEGER NOT NULL DEFAULT 0,
+      bytes_done INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'queued',
+      error TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS extras_settings (
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       data_mode TEXT NOT NULL DEFAULT 'auto',
@@ -1306,6 +1320,19 @@ export function initSchema(): void {
   }
   if (!convSet.has('channel_position')) {
     db.exec(`ALTER TABLE conversations ADD COLUMN channel_position INTEGER NOT NULL DEFAULT 0;`);
+  }
+  {
+  const attCols = db.prepare(`PRAGMA table_info(attachments)`).all() as Array<{ name: string }>;
+  const attSet = new Set(attCols.map((col) => col.name));
+  for (const [name, sql] of [
+    ['download_policy', "ALTER TABLE attachments ADD COLUMN download_policy TEXT NOT NULL DEFAULT 'chat';"],
+    ['edit_json', 'ALTER TABLE attachments ADD COLUMN edit_json TEXT;'],
+    ['metadata_stripped', 'ALTER TABLE attachments ADD COLUMN metadata_stripped INTEGER NOT NULL DEFAULT 0;'],
+    ['trim_json', 'ALTER TABLE attachments ADD COLUMN trim_json TEXT;'],
+    ['captions_url', 'ALTER TABLE attachments ADD COLUMN captions_url TEXT;'],
+  ] as Array<[string, string]>) {
+    if (!attSet.has(name)) db.exec(sql);
+  }
   }
   if (!convSet.has('forwarding_locked')) {
     db.exec(`ALTER TABLE conversations ADD COLUMN forwarding_locked INTEGER NOT NULL DEFAULT 0;`);
