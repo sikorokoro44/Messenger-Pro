@@ -1,0 +1,116 @@
+diff --git a/android/app/build.gradle.kts b/android/app/build.gradle.kts
+index 1a3de0d..1982634 100644
+--- a/android/app/build.gradle.kts
++++ b/android/app/build.gradle.kts
+@@ -12,8 +12,8 @@ android {
+         applicationId = "com.messengerpro.app"
+         minSdk = 26 // Android 8.0+
+         targetSdk = 35
+-        versionCode = 20
+-        versionName = "1.1.16"
++        versionCode = 21
++        versionName = "1.1.17"
+ 
+         ndk {
+             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+diff --git a/src/lib/messenger.test.ts b/src/lib/messenger.test.ts
+index e9776cf..ad1c76b 100644
+--- a/src/lib/messenger.test.ts
++++ b/src/lib/messenger.test.ts
+@@ -67,6 +67,7 @@ import { analyzeScamRisk } from './scamShield';
+ import { lockChat, unlockChat, isChatLocked, getLockedChatIds, hideLockedChatPreview, verifyUnlockPin, canOpenLockedChat, filterLockedFromSearch } from './chatLock';
+ import { createBroadcastList, getBroadcastLists, renameBroadcastList, deleteBroadcastList, dedupContacts, getBroadcastContacts, sendBroadcast, retryFailedBroadcast, broadcastSendOrder } from './broadcastList';
+ import { buildContactCardBody, parseContactCard, isContactMessage, buildContactMessage, saveContactToPhone } from './contactCard';
++import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage, skipDuplicateImports } from './whatsappImport';
+ import { en } from '../i18n/en';
+ import { siswati } from '../i18n/siswati';
+ import { t } from '../i18n/core';
+@@ -2442,3 +2443,88 @@ test('Contact card: group and direct both build the right body', () => {
+   assert.equal(parseContactCard(direct.body)?.phone, '999');
+   assert.equal(parseContactCard(group.body)?.phone, '999');
+ });
++
++test('WhatsApp import: Android date order parses messages', () => {
++  const text = `12/22/26, 7:10 AM - Alice: Hello
++12/22/26, 7:11 AM - Bob: Hi there`;
++  const r = parseWhatsAppExport(text) as any;
++  assert.equal(r.messages.length, 2);
++  assert.equal(r.messages[0].sender, 'Alice');
++  assert.equal(r.messages[0].body, 'Hello');
++  assert.equal(r.messages[1].sender, 'Bob');
++  assert.equal(r.messages[1].body, 'Hi there');
++  assert.equal(r.participantCount, 2);
++});
++
++test('WhatsApp import: iOS date order parses messages', () => {
++  const text = `[22/12/26, 7:10:23 AM] Alice: Hello
++[22/12/26, 7:11:00 AM] Bob: Hi there`;
++  const r = parseWhatsAppExport(text) as any;
++  assert.equal(r.messages.length, 2);
++  assert.equal(r.messages[0].sender, 'Alice');
++  assert.equal(r.messages[0].body, 'Hello');
++  assert.equal(r.messages[0].date, '2026-12-22');
++});
++
++test('WhatsApp import: wrapped lines append to previous message', () => {
++  const text = `12/22/26, 7:10 AM - Alice: Hello
++this continues
++12/22/26, 7:11 AM - Bob: Hi`;
++  const r = parseWhatsAppExport(text) as any;
++  assert.equal(r.messages.length, 2);
++  assert.equal(r.messages[0].body, 'Hello\nthis continues');
++});
++
++test('WhatsApp import: system lines are marked system', () => {
++  const text = `12/22/26, 7:10 AM - Messages and calls are end-to-end encrypted. No one outside this chat.
++12/22/26, 7:11 AM - Alice: Hello`;
++  const r = parseWhatsAppExport(text) as any;
++  assert.equal(r.messages.length, 2);
++  assert.equal(r.messages[0].system, true);
++  assert.equal(r.messages[1].system, false);
++});
++
++test('WhatsApp import: media lines are detected', () => {
++  const text = `12/22/26, 7:10 AM - Alice: IMG-0001.jpg (file attached)`;
++  const r = parseWhatsAppExport(text) as any;
++  assert.equal(r.messages.length, 1);
++  assert.equal(r.messages[0].media, true);
++  assert.equal(r.messages[0].mediaName, 'IMG-0001.jpg');
++});
++
++test('WhatsApp import: bad line is skipped and counted', () => {
++  const text = `this is a bad line without a header
++12/22/26, 7:10 AM - Alice: Hello
++12/22/26, 7:11 AM - Bob: Hi`;
++  const r = parseWhatsAppExport(text) as any;
++  assert.equal(r.messages.length, 2);
++  assert.ok(r.skipped >= 1 || r.badLines >= 1);
++});
++
++test('WhatsApp import: duplicate import is skipped', () => {
++  const msgs = [
++    { timestamp: '2026-12-22T07:10:00.000Z', body: 'Hello' },
++    { timestamp: '2026-12-22T07:11:00.000Z', body: 'Hi' },
++  ];
++  const existing = [{ timestamp: '2026-12-22T07:10:00.000Z', body: 'Hello' }];
++  const out = skipDuplicateImports(msgs, existing);
++  assert.equal(out.length, 1);
++  assert.equal(out[0].body, 'Hi');
++});
++
++test('WhatsApp import: preview counts', () => {
++  const text = `12/22/26, 7:10 AM - Alice: Hello
++12/22/26, 7:11 AM - Bob: Hi
++12/22/26, 7:12 AM - Alice: Bye`;
++  const p = previewWhatsAppImport(text);
++  assert.equal(p.messageCount, 3);
++  assert.equal(p.participantCount, 2);
++  assert.ok(p.startDate);
++  assert.ok(p.endDate);
++});
++
++test('WhatsApp import: duplicate check helper', () => {
++  const a = { timestamp: 't1', body: 'hi', contact: 'c' };
++  const b = { timestamp: 't1', body: 'hi', contact: 'c' };
++  assert.ok(isDuplicateWhatsAppMessage(a, b));
++});
