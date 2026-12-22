@@ -1,0 +1,62 @@
+diff --git a/src/i18n/en.ts b/src/i18n/en.ts
+index 6654e03..364d656 100644
+--- a/src/i18n/en.ts
++++ b/src/i18n/en.ts
+@@ -110,6 +110,26 @@ export const en: Dictionary = {
+   'Wrong PIN': 'Wrong PIN',
+   'Unlock': 'Unlock',
+ 
++  // broadcast lists
++  'Broadcast lists': 'Broadcast lists',
++  'Broadcast list': 'Broadcast list',
++  'New broadcast': 'New broadcast',
++  'New broadcast list': 'New broadcast list',
++  'Create broadcast list': 'Create broadcast list',
++  'Rename broadcast list': 'Rename broadcast list',
++  'Delete broadcast list': 'Delete broadcast list',
++  'Broadcast list name': 'Broadcast list name',
++  'Pick contacts': 'Pick contacts',
++  'No broadcast lists yet': 'No broadcast lists yet',
++  'Send broadcast': 'Send broadcast',
++  'Sending broadcast': 'Sending broadcast',
++  'Sent {sent} of {total}': 'Sent {sent} of {total}',
++  'Retry failed': 'Retry failed',
++  'Broadcast sent': 'Broadcast sent',
++  'Broadcast failed for some contacts': 'Broadcast failed for some contacts',
++  'No contacts selected': 'No contacts selected',
++  'Message': 'Message',
++
+   // settings
+   'settings.title': 'Settings',
+   'settings.account': 'Account & Profile',
+diff --git a/src/i18n/siswati.ts b/src/i18n/siswati.ts
+index 349c3d6..f817797 100644
+--- a/src/i18n/siswati.ts
++++ b/src/i18n/siswati.ts
+@@ -110,6 +110,26 @@ export const siswati: Dictionary = {
+   'Wrong PIN': 'PIN lelingakalungi',
+   'Unlock': 'Vula',
+ 
++  // broadcast lists
++  'Broadcast lists': 'Luhlu lwekubikela',
++  'Broadcast list': 'Luhlu lwekubikela',
++  'New broadcast': 'Kubikela lokusha',
++  'New broadcast list': 'Luhlu lokubikela lokusha',
++  'Create broadcast list': 'Yakha luhlu lokubikela',
++  'Rename broadcast list': 'Gucula libito leluhlu',
++  'Delete broadcast list': 'Susa luhlu lokubikela',
++  'Broadcast list name': 'Libito leluhlu lokubikela',
++  'Pick contacts': 'Khetsa batintsanga',
++  'No broadcast lists yet': 'Akunilogue luhlu lokubikela',
++  'Send broadcast': 'Tfumela kubikela',
++  'Sending broadcast': 'Kutfumela kubikela',
++  'Sent {sent} of {total}': 'Kutfunyelwe {sent} kwe {total}',
++  'Retry failed': 'Zama futsi lokwehlulekile',
++  'Broadcast sent': 'Kubikela kutfunyelwe',
++  'Broadcast failed for some contacts': 'Kubikela kwehlulekele batintsanga labanye',
++  'No contacts selected': 'Akukho batintsanga labakhetsiwe',
++  'Message': 'Umbiko',
++
+   // settings
+   'settings.title': 'Tilungiselelo',
+   'settings.account': 'I-akhawunti neprofayili',
