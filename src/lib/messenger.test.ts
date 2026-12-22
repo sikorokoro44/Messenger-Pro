@@ -2969,3 +2969,68 @@ test('Status part 2 backend routes persist audience lists, reactions, reports, s
   // Admin console lists status reports.
   assert.match(server, /statusReports/);
 });
+
+test('Video calls: quality, camera, duration, reconnection and call kind are covered by unit tests', async () => {
+  const video = await import('./callVideo');
+
+  // Quality steps follow bitrate and packet loss.
+  assert.equal(video.selectQualityStep(2000, 0), 'high');
+  assert.equal(video.selectQualityStep({ bitrateKbps: 2000, packetLossPct: 4 }), 'medium');
+  assert.equal(video.selectQualityStep({ bitrateKbps: 2000, packetLossPct: 9 }), 'low');
+  assert.equal(video.selectQualityStep(600, 1), 'medium');
+  assert.equal(video.selectQualityStep(120, 9), 'low');
+  assert.ok(video.VIDEO_QUALITY_STEPS.includes(video.selectQualityStep(900, 0)));
+
+  // Quality only changes once every 10 seconds.
+  const now = 1_000_000;
+  assert.equal(video.canChangeQuality(now - 9_000, now), false);
+  assert.equal(video.canChangeQuality(now - 10_000, now), true);
+  assert.equal(video.canChangeQuality(undefined, now), true);
+
+  // Camera switching goes front, rear, off and back to front.
+  assert.equal(video.defaultVideoCamera(), 'user');
+  assert.equal(video.nextCameraFacing('user'), 'environment');
+  assert.equal(video.nextCameraFacing('environment'), 'off');
+  assert.equal(video.nextCameraFacing('off'), 'user');
+  assert.equal(video.isFrontCamera('front'), true);
+  assert.equal(video.isRearCamera('back'), true);
+
+  // Camera mute and unmute.
+  let cameraState: any = video.initialCameraMuteState();
+  assert.equal(video.isCameraMuted(cameraState), false);
+  cameraState = video.muteCamera(cameraState);
+  assert.equal(video.isCameraMuted(cameraState), true);
+  cameraState = video.unmuteCamera(cameraState);
+  assert.equal(video.isCameraMuted(cameraState), false);
+  assert.equal(video.toggleCameraMute(false), true);
+  assert.equal(video.toggleCameraMute(true), false);
+
+  // Call duration is formatted as minutes and seconds.
+  assert.equal(video.formatVideoDuration(0), '00:00');
+  assert.equal(video.formatVideoDuration(59), '00:59');
+  assert.equal(video.formatVideoDuration(61), '01:01');
+  assert.equal(video.formatVideoDuration(3_600), '60:00');
+
+  // Four reconnection attempts with a growing delay.
+  assert.deepEqual([...video.RECONNECT_DELAYS], [1000, 2000, 4000, 8000]);
+  assert.equal(video.reconnectDelay(0), 1000);
+  assert.equal(video.reconnectDelay(1), 2000);
+  assert.equal(video.reconnectDelay(3), 8000);
+  assert.equal(video.reconnectDelay(9), 8000);
+  assert.equal(video.RECONNECT_ATTEMPTS, 4);
+
+  // Call kind defaults to voice and only video when asked.
+  assert.equal(video.defaultCallKind(), 'voice');
+  assert.equal(video.normalizeCallKind('video'), 'video');
+  assert.equal(video.normalizeCallKind('nonsense'), 'voice');
+
+  // The call state machine starts and ends in the right places.
+  assert.equal(video.normalizeVideoCallState('nonsense'), video.normalizeVideoCallState(undefined));
+  assert.equal(video.isTerminalVideoCallState('ended'), true);
+  assert.equal(video.isVideoCallConnected('connected'), true);
+  assert.equal(video.isVideoCallConnected('ringing'), false);
+
+  // The module is safe to import without a browser document.
+  assert.doesNotThrow(() => video.isPictureInPictureSupported(null));
+  assert.equal(video.isPictureInPictureSupported({ pictureInPictureEnabled: false }), false);
+});
