@@ -26,7 +26,7 @@
 BEGIN;
 
 -- =========================================================================
--- PHASE 1/5 - tables, indexes, and private attachment bucket
+-- PHASE 1/6 - tables, indexes, and private attachment bucket
 -- Source: supabase/migrations/202612040010_mp_durable_persistence.sql
 -- =========================================================================
 
@@ -381,12 +381,18 @@ CREATE TABLE IF NOT EXISTS public.mp_call_links (
 CREATE TABLE IF NOT EXISTS public.mp_statuses (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'text',
+  body TEXT,
   media_type TEXT NOT NULL DEFAULT 'text',
-  content TEXT NOT NULL,
-  bg_color TEXT NOT NULL DEFAULT '#1e293b',
+  content TEXT NOT NULL DEFAULT '',
+  media_path TEXT,
+  background TEXT NOT NULL DEFAULT '#1e3a8a',
+  bg_color TEXT NOT NULL DEFAULT '#1e3a8a',
+  font_size TEXT NOT NULL DEFAULT 'md',
   font_style TEXT NOT NULL DEFAULT 'sans',
   location_tag TEXT,
-  audience TEXT NOT NULL DEFAULT 'contacts',
+  audience TEXT NOT NULL DEFAULT 'all_contacts',
+  audience_exceptions TEXT NOT NULL DEFAULT '[]',
   expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
@@ -563,7 +569,7 @@ END
 $$;
 
 -- =========================================================================
--- PHASE 2/5 - additive SMS OTP columns and index
+-- PHASE 2/6 - additive SMS OTP columns and index
 -- Source: supabase/migrations/202612040012_mp_sms_otp_registration.sql
 -- =========================================================================
 
@@ -585,7 +591,7 @@ CREATE INDEX IF NOT EXISTS mp_idx_otp_phone_purpose_status
   ON public.mp_otp_challenges(phone_e164, purpose, status, created_at);
 
 -- =========================================================================
--- PHASE 3/5 - everyday messenger columns, message hides and new-table RLS
+-- PHASE 3/6 - everyday messenger columns, message hides and new-table RLS
 -- Source: supabase/migrations/202612210001_mp_messenger_essentials.sql
 -- =========================================================================
 
@@ -622,7 +628,7 @@ REVOKE ALL ON TABLE public.mp_message_hides FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.mp_message_hides TO service_role;
 
 -- =========================================================================
--- PHASE 4/5 - E2EE public device keys and new-table RLS
+-- PHASE 4/6 - E2EE public device keys and new-table RLS
 -- Source: supabase/migrations/202612210002_mp_e2ee.sql
 -- =========================================================================
 
@@ -654,7 +660,56 @@ REVOKE ALL ON TABLE public.mp_e2ee_devices FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.mp_e2ee_devices TO service_role;
 
 -- =========================================================================
--- PHASE 5/5 - enable RLS and grant only service_role
+-- PHASE 5/6 - status updates (stories) schema
+-- Source: supabase/migrations/202612220001_mp_status_updates.sql
+-- =========================================================================
+
+-- Messenger Pro Web - status updates (stories), first real slice
+--
+-- Additive, repeatable upgrade. Ensures mp_statuses uses the new status
+-- schema (kind, body, media_path, background, font_size, audience,
+-- audience_exceptions) and mp_status_views records one view per viewer.
+
+CREATE TABLE IF NOT EXISTS public.mp_statuses (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'text',
+  body TEXT,
+  media_type TEXT NOT NULL DEFAULT 'text',
+  content TEXT NOT NULL DEFAULT '',
+  media_path TEXT,
+  background TEXT NOT NULL DEFAULT '#1e3a8a',
+  bg_color TEXT NOT NULL DEFAULT '#1e3a8a',
+  font_size TEXT NOT NULL DEFAULT 'md',
+  font_style TEXT NOT NULL DEFAULT 'sans',
+  location_tag TEXT,
+  audience TEXT NOT NULL DEFAULT 'all_contacts',
+  audience_exceptions TEXT NOT NULL DEFAULT '[]',
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'text';
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS body TEXT;
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS media_path TEXT;
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS background TEXT NOT NULL DEFAULT '#1e3a8a';
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS font_size TEXT NOT NULL DEFAULT 'md';
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS audience_exceptions TEXT NOT NULL DEFAULT '[]';
+
+CREATE TABLE IF NOT EXISTS public.mp_status_views (
+  status_id TEXT NOT NULL REFERENCES public.mp_statuses(id) ON DELETE CASCADE,
+  viewer_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  reaction TEXT,
+  viewed_at TEXT NOT NULL,
+  PRIMARY KEY (status_id, viewer_id)
+);
+
+CREATE INDEX IF NOT EXISTS mp_idx_statuses_user ON public.mp_statuses(user_id);
+CREATE INDEX IF NOT EXISTS mp_idx_statuses_expires ON public.mp_statuses(expires_at);
+CREATE INDEX IF NOT EXISTS mp_idx_status_views_status ON public.mp_status_views(status_id);
+
+-- =========================================================================
+-- PHASE 6/6 - enable RLS and grant only service_role
 -- Source: supabase/migrations/202612040011_mp_durable_rls.sql
 -- =========================================================================
 

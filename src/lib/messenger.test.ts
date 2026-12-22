@@ -1628,13 +1628,14 @@ test('Combined Supabase apply script is ordered, repeatable, and generated from 
   assert.ok(bundle.indexOf('BEGIN;') < bundle.indexOf('CREATE TABLE'), 'BEGIN must precede DDL');
   assert.ok(bundle.lastIndexOf('COMMIT;') > bundle.lastIndexOf('ENABLE ROW LEVEL SECURITY'));
 
-  const tablePhase = bundle.indexOf('PHASE 1/5');
-  const otpPhase = bundle.indexOf('PHASE 2/5');
-  const essentialsPhase = bundle.indexOf('PHASE 3/5');
-  const e2eePhase = bundle.indexOf('PHASE 4/5');
-  const rlsPhase = bundle.indexOf('PHASE 5/5');
+  const tablePhase = bundle.indexOf('PHASE 1/6');
+  const otpPhase = bundle.indexOf('PHASE 2/6');
+  const essentialsPhase = bundle.indexOf('PHASE 3/6');
+  const e2eePhase = bundle.indexOf('PHASE 4/6');
+  const statusPhase = bundle.indexOf('PHASE 5/6');
+  const rlsPhase = bundle.indexOf('PHASE 6/6');
   assert.ok(
-    tablePhase > 0 && otpPhase > tablePhase && essentialsPhase > otpPhase && e2eePhase > essentialsPhase && rlsPhase > e2eePhase,
+    tablePhase > 0 && otpPhase > tablePhase && essentialsPhase > otpPhase && e2eePhase > essentialsPhase && statusPhase > e2eePhase && rlsPhase > statusPhase,
     'phases are out of order'
   );
 
@@ -2151,7 +2152,7 @@ test('E2EE SQL migration is additive, stores public keys only and locks RLS to s
   const rls = repoFile('supabase/migrations/202612040011_mp_durable_rls.sql');
   assert.match(rls, /'mp_e2ee_devices'/);
   const bundle = repoFile('supabase/apply-mp-schema.sql');
-  assert.match(bundle, /PHASE 4\/5 - E2EE public device keys/);
+  assert.match(bundle, /PHASE 4\/6 - E2EE public device keys/);
   assert.match(bundle, /mp_e2ee_devices/);
   const settings = repoFile('src/components/SettingsView.tsx');
   assert.match(settings, /What is protected/);

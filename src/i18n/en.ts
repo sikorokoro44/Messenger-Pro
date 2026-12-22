@@ -1132,4 +1132,9 @@ export const en: Dictionary = {
   'Numbered list': 'Numbered list',
   'Draft:': 'Draft:',
   'Discard draft': 'Discard draft',
+  'Status': 'Status',
+  'My status': 'My status',
+  'Tap to add': 'Tap to add',
+  'Publish': 'Publish',
+  'Status duration': 'Status duration',
 };

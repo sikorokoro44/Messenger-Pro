@@ -1186,6 +1186,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Connection: {isWifiConnection(connectionType) ? t('Wi-Fi') : t('Mobile/unknown')}
                 </div>
               </div>
+              <div className="p-4 rounded-xl border border-line space-y-2">
+                <div className="text-sm font-medium">{t('Status duration')}</div>
+                <select
+                  defaultValue={(() => { try { return window.localStorage.getItem('mp_status_duration_hours') || '24'; } catch { return '24'; } })()}
+                  onChange={(e) => {
+                    try { window.localStorage.setItem('mp_status_duration_hours', e.target.value); } catch { /* ignore */ }
+                  }}
+                  className="input w-auto text-xs"
+                  aria-label={t('Status duration')}
+                >
+                  <option value="6">6h</option>
+                  <option value="12">12h</option>
+                  <option value="24">24h</option>
+                </select>
+              </div>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-line">
                 <span className="text-sm font-medium">{t('settings.autoDownload')}</span>
                 <select

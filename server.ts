@@ -4011,6 +4011,48 @@ app.get('/api/communities/:id/members', requireAuth, (req: AuthedRequest, res) =
 
 // ---------- STATUSES & SOCIAL FEED ----------
 
+function parseAudienceExceptions(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) return parsed.map(String);
+    } catch {
+      // fall through
+    }
+    return value.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+function isContactOf(ownerId: string, viewerId: string): boolean {
+  if (ownerId === viewerId) return true;
+  const row = db
+    .prepare('SELECT 1 FROM contacts WHERE owner_id = ? AND contact_user_id = ? AND is_blocked = 0')
+    .get(ownerId, viewerId);
+  return Boolean(row);
+}
+
+function statusAudienceAllowed(status: Record<string, unknown>, viewerId: string): boolean {
+  const ownerId = String(status.user_id);
+  if (ownerId === viewerId) return true;
+  const mode = String(status.audience ?? 'all_contacts').toLowerCase();
+  const exceptions = parseAudienceExceptions(status.audience_exceptions);
+  const contact = isContactOf(ownerId, viewerId);
+  if (mode === 'all_contacts' || mode === 'contacts' || mode === 'everyone' || mode === 'all') {
+    if (!contact) return false;
+    return !exceptions.includes(viewerId);
+  }
+  if (mode === 'contacts_except') {
+    if (!contact) return false;
+    return !exceptions.includes(viewerId);
+  }
+  if (mode === 'only_share_with' || mode === 'custom') {
+    return exceptions.includes(viewerId);
+  }
+  return contact;
+}
+
 app.get('/api/statuses', requireAuth, (req: AuthedRequest, res) => {
   const now = new Date().toISOString();
   const rows = db
@@ -4023,42 +4065,148 @@ app.get('/api/statuses', requireAuth, (req: AuthedRequest, res) => {
     `)
     .all(now) as Array<Record<string, unknown>>;
 
-  const statuses = rows.map((s) => {
+  const viewerId = req.auth!.userId;
+  const allowed = rows.filter((s) => statusAudienceAllowed(s, viewerId));
+  const statuses = allowed.map((s) => {
     const viewCount = (db.prepare('SELECT COUNT(*) as cnt FROM status_views WHERE status_id = ?').get(String(s.id)) as { cnt: number }).cnt;
-    const viewedByMe = Boolean(db.prepare('SELECT 1 FROM status_views WHERE status_id = ? AND viewer_id = ?').get(String(s.id), req.auth!.userId));
-    return { ...s, view_count: viewCount, viewed_by_me: viewedByMe };
+    const viewedByMe = Boolean(db.prepare('SELECT 1 FROM status_views WHERE status_id = ? AND viewer_id = ?').get(String(s.id), viewerId));
+    const exceptions = parseAudienceExceptions(s.audience_exceptions);
+    return {
+      ...s,
+      kind: s.kind ?? s.media_type ?? 'text',
+      body: s.body ?? s.content ?? null,
+      content: s.content ?? s.body ?? '',
+      media_path: s.media_path ?? null,
+      background: s.background ?? s.bg_color ?? '#1e3a8a',
+      bg_color: s.bg_color ?? s.background ?? '#1e3a8a',
+      font_size: s.font_size ?? 'md',
+      audience_exceptions: exceptions,
+      view_count: viewCount,
+      viewed_by_me: viewedByMe,
+    };
   });
   res.json({ statuses });
 });
 
 app.post('/api/statuses', requireAuth, (req: AuthedRequest, res) => {
-  const { content, media_type = 'text', bg_color = '#1e3a8a', font_style = 'display', location_tag = null, audience = 'contacts' } = req.body as Record<string, unknown>;
-  if (!String(content ?? '').trim()) {
+  const body = (req.body || {}) as Record<string, unknown>;
+  const content = body.body ?? body.content ?? '';
+  if (!String(content ?? '').trim() && !body.media_path) {
     res.status(400).json({ error: 'Status content required' });
     return;
   }
+  const kind = String(body.kind ?? body.media_type ?? 'text');
+  const mediaType = String(body.media_type ?? kind);
+  const background = String(body.background ?? body.bg_color ?? '#1e3a8a');
+  const fontSize = String(body.font_size ?? 'md');
+  const audience = String(body.audience ?? 'all_contacts');
+  const exceptions = parseAudienceExceptions(body.audience_exceptions ?? body.exceptions ?? []);
+  const durationHours = Number(body.duration_hours ?? 24);
+  const expiresMs = (Number.isFinite(durationHours) ? durationHours : 24) * 3_600_000;
   const id = newId('st');
   const now = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + 24 * 3_600_000).toISOString();
+  const expiresAt = new Date(Date.now() + expiresMs).toISOString();
   db.prepare(`
-    INSERT INTO statuses (id, user_id, media_type, content, bg_color, font_style, location_tag, audience, expires_at, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, req.auth!.userId, String(media_type), String(content), String(bg_color), String(font_style), location_tag ? String(location_tag) : null, String(audience), expiresAt, now);
-  res.status(201).json({ id });
+    INSERT INTO statuses (id, user_id, kind, body, media_type, content, media_path, background, bg_color, font_size, audience, audience_exceptions, expires_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    req.auth!.userId,
+    kind,
+    String(content ?? ''),
+    mediaType,
+    String(content ?? ''),
+    body.media_path ? String(body.media_path) : null,
+    background,
+    background,
+    fontSize,
+    audience,
+    JSON.stringify(exceptions),
+    expiresAt,
+    now
+  );
+  res.status(201).json({ id, expires_at: expiresAt });
 });
 
 app.post('/api/statuses/:id/view', requireAuth, (req: AuthedRequest, res) => {
-  const { reaction = null } = req.body as { reaction?: string | null };
+  const status = db.prepare('SELECT * FROM statuses WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!status || !statusAudienceAllowed(status, req.auth!.userId)) {
+    res.status(404).json({ error: 'Status not found' });
+    return;
+  }
+  if (new Date(String(status.expires_at)).getTime() <= Date.now()) {
+    res.status(404).json({ error: 'Status expired' });
+    return;
+  }
+  const { reaction = null } = (req.body || {}) as { reaction?: string | null };
   db.prepare(`
     INSERT INTO status_views (status_id, viewer_id, reaction, viewed_at)
     VALUES (?, ?, ?, ?)
-    ON CONFLICT(status_id, viewer_id) DO UPDATE SET reaction = COALESCE(excluded.reaction, status_views.reaction)
+    ON CONFLICT(status_id, viewer_id) DO UPDATE SET reaction = COALESCE(excluded.reaction, status_views.reaction), viewed_at = excluded.viewed_at
   `).run(req.params.id, req.auth!.userId, reaction, new Date().toISOString());
   res.json({ ok: true });
 });
 
+app.get('/api/statuses/:id/viewers', requireAuth, (req: AuthedRequest, res) => {
+  const status = db.prepare('SELECT * FROM statuses WHERE id = ? AND user_id = ?').get(req.params.id, req.auth!.userId) as Record<string, unknown> | undefined;
+  if (!status) {
+    res.status(404).json({ error: 'Status not found' });
+    return;
+  }
+  const rows = db
+    .prepare(`
+      SELECT v.viewer_id, v.viewed_at, u.display_name
+      FROM status_views v
+      JOIN users u ON u.id = v.viewer_id
+      WHERE v.status_id = ?
+      ORDER BY v.viewed_at ASC
+    `)
+    .all(req.params.id) as Array<Record<string, unknown>>;
+  res.json({ viewers: rows });
+});
+
+app.post('/api/statuses/:id/reply', requireAuth, (req: AuthedRequest, res) => {
+  const status = db.prepare('SELECT * FROM statuses WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!status || !statusAudienceAllowed(status, req.auth!.userId)) {
+    res.status(404).json({ error: 'Status not found' });
+    return;
+  }
+  const ownerId = String(status.user_id);
+  const text = String((req.body as Record<string, unknown>)?.text ?? (req.body as Record<string, unknown>)?.body ?? '').trim();
+  if (!text) {
+    res.status(400).json({ error: 'Reply text required' });
+    return;
+  }
+  // find or create direct conversation
+  let conv = db
+    .prepare(`
+      SELECT c.id FROM conversations c
+      JOIN conversation_members cm1 ON cm1.conversation_id = c.id AND cm1.user_id = ?
+      JOIN conversation_members cm2 ON cm2.conversation_id = c.id AND cm2.user_id = ?
+      WHERE c.type = 'direct'
+      LIMIT 1
+    `)
+    .get(req.auth!.userId, ownerId) as { id: string } | undefined;
+  if (!conv) {
+    const id = newId('conv');
+    const now = new Date().toISOString();
+    db.prepare('INSERT INTO conversations (id, type, created_at, updated_at) VALUES (?, ?, ?, ?)').run(id, 'direct', now, now);
+    db.prepare('INSERT INTO conversation_members (conversation_id, user_id, joined_at) VALUES (?, ?, ?)').run(id, req.auth!.userId, now);
+    db.prepare('INSERT INTO conversation_members (conversation_id, user_id, joined_at) VALUES (?, ?, ?)').run(id, ownerId, now);
+    conv = { id };
+  }
+  const msgId = newId('msg');
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at)
+    VALUES (?, ?, ?, ?, 'text', ?)
+  `).run(msgId, conv.id, req.auth!.userId, text, now);
+  res.status(201).json({ id: msgId, conversation_id: conv.id, quoted: 'Replied to your status' });
+});
+
 app.delete('/api/statuses/:id', requireAuth, (req: AuthedRequest, res) => {
   db.prepare('DELETE FROM statuses WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  db.prepare('DELETE FROM status_views WHERE status_id = ?').run(req.params.id);
   res.json({ ok: true });
 });
 

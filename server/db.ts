@@ -275,12 +275,18 @@ export function initSchema(): void {
     CREATE TABLE IF NOT EXISTS statuses (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL DEFAULT 'text',
+      body TEXT,
       media_type TEXT NOT NULL DEFAULT 'text',
-      content TEXT NOT NULL,
-      bg_color TEXT NOT NULL DEFAULT '#1e293b',
+      content TEXT NOT NULL DEFAULT '',
+      media_path TEXT,
+      background TEXT NOT NULL DEFAULT '#1e3a8a',
+      bg_color TEXT NOT NULL DEFAULT '#1e3a8a',
+      font_size TEXT NOT NULL DEFAULT 'md',
       font_style TEXT NOT NULL DEFAULT 'sans',
       location_tag TEXT,
-      audience TEXT NOT NULL DEFAULT 'contacts',
+      audience TEXT NOT NULL DEFAULT 'all_contacts',
+      audience_exceptions TEXT NOT NULL DEFAULT '[]',
       expires_at TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
@@ -292,7 +298,25 @@ export function initSchema(): void {
       viewed_at TEXT NOT NULL,
       PRIMARY KEY (status_id, viewer_id)
     );
+  `);
 
+  const statusCols = db.prepare(`PRAGMA table_info(statuses)`).all() as Array<{ name: string }>;
+  const statusSet = new Set(statusCols.map((c) => c.name));
+  const statusAdditions: Array<[string, string]> = [
+    ['kind', "TEXT NOT NULL DEFAULT 'text'"],
+    ['body', 'TEXT'],
+    ['media_path', 'TEXT'],
+    ['background', "TEXT NOT NULL DEFAULT '#1e3a8a'"],
+    ['font_size', "TEXT NOT NULL DEFAULT 'md'"],
+    ['audience_exceptions', "TEXT NOT NULL DEFAULT '[]'"],
+  ];
+  for (const [column, definition] of statusAdditions) {
+    if (!statusSet.has(column)) {
+      db.exec(`ALTER TABLE statuses ADD COLUMN ${column} ${definition};`);
+    }
+  }
+
+  db.exec(`
     CREATE TABLE IF NOT EXISTS social_posts (
       id TEXT PRIMARY KEY,
       author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

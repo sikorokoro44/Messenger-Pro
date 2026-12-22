@@ -349,12 +349,18 @@ CREATE TABLE IF NOT EXISTS public.mp_call_links (
 CREATE TABLE IF NOT EXISTS public.mp_statuses (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'text',
+  body TEXT,
   media_type TEXT NOT NULL DEFAULT 'text',
-  content TEXT NOT NULL,
-  bg_color TEXT NOT NULL DEFAULT '#1e293b',
+  content TEXT NOT NULL DEFAULT '',
+  media_path TEXT,
+  background TEXT NOT NULL DEFAULT '#1e3a8a',
+  bg_color TEXT NOT NULL DEFAULT '#1e3a8a',
+  font_size TEXT NOT NULL DEFAULT 'md',
   font_style TEXT NOT NULL DEFAULT 'sans',
   location_tag TEXT,
-  audience TEXT NOT NULL DEFAULT 'contacts',
+  audience TEXT NOT NULL DEFAULT 'all_contacts',
+  audience_exceptions TEXT NOT NULL DEFAULT '[]',
   expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );

@@ -3,6 +3,7 @@ import {
   Bell,
   Bot,
   CheckSquare,
+  Circle,
   Fingerprint,
   Globe,
   Hash,
@@ -29,6 +30,7 @@ import type { ActiveCallState } from './components/CallsWorkspace';
 const ContactsView = lazy(() => import('./components/ContactsView').then((m) => ({ default: m.ContactsView })));
 const CommunitiesView = lazy(() => import('./components/CommunitiesView').then((m) => ({ default: m.CommunitiesView })));
 const SocialAndStatusView = lazy(() => import('./components/SocialAndStatusView').then((m) => ({ default: m.SocialAndStatusView })));
+const StatusView = lazy(() => import('./components/StatusView').then((m) => ({ default: m.StatusView })));
 const ProductivityView = lazy(() => import('./components/ProductivityView').then((m) => ({ default: m.ProductivityView })));
 const AiAssistantView = lazy(() => import('./components/AiAssistantView').then((m) => ({ default: m.AiAssistantView })));
 const SettingsView = lazy(() => import('./components/SettingsView').then((m) => ({ default: m.SettingsView })));
@@ -50,6 +52,7 @@ type NavDestination =
   | 'contacts'
   | 'calls'
   | 'communities'
+  | 'status'
   | 'social'
   | 'productivity'
   | 'ai'
@@ -465,6 +468,7 @@ export default function App() {
 
   const navItems: Array<{ id: NavDestination; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }> = [
     { id: 'chats', label: t('Chats'), icon: MessageSquare, badge: unreadMsgs },
+    { id: 'status', label: t('Status'), icon: Circle, badge: 0 },
     { id: 'contacts', label: t('Contacts'), icon: Users },
     { id: 'calls', label: t('Calls'), icon: Phone },
     { id: 'communities', label: t('Guilds'), icon: Hash },
@@ -684,6 +688,9 @@ export default function App() {
 
         <main id="main-workspace" className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
           <Suspense fallback={<div className="flex-1 grid place-items-center text-sm text-muted">Loading section…</div>}>
+          {activeNav === 'status' && (
+            <StatusView currentUser={currentUser} />
+          )}
           {activeNav === 'chats' && (
             <ChatsWorkspace
               currentUser={currentUser}

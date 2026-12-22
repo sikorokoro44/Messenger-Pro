@@ -1144,4 +1144,9 @@ export const siswati: Dictionary = {
   'Numbered list': 'Luhlu lolunombolo',
   'Draft:': 'Luhlaka:',
   'Discard draft': 'Lahla luhlaka',
+  'Status': 'Simo',
+  'My status': 'Simo sami',
+  'Tap to add': 'Tsintsita kungeta',
+  'Publish': 'Shicilela',
+  'Status duration': 'Sikhatsi sesimo',
 };

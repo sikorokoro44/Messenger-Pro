@@ -35,23 +35,27 @@ export const BUNDLE_OUTPUT = 'supabase/apply-mp-schema.sql';
 export const BUNDLE_SOURCES = [
   {
     file: 'supabase/migrations/202612040010_mp_durable_persistence.sql',
-    phase: 'PHASE 1/5 - tables, indexes, and private attachment bucket',
+    phase: 'PHASE 1/6 - tables, indexes, and private attachment bucket',
   },
   {
     file: 'supabase/migrations/202612040012_mp_sms_otp_registration.sql',
-    phase: 'PHASE 2/5 - additive SMS OTP columns and index',
+    phase: 'PHASE 2/6 - additive SMS OTP columns and index',
   },
   {
     file: 'supabase/migrations/202612210001_mp_messenger_essentials.sql',
-    phase: 'PHASE 3/5 - everyday messenger columns, message hides and new-table RLS',
+    phase: 'PHASE 3/6 - everyday messenger columns, message hides and new-table RLS',
   },
   {
     file: 'supabase/migrations/202612210002_mp_e2ee.sql',
-    phase: 'PHASE 4/5 - E2EE public device keys and new-table RLS',
+    phase: 'PHASE 4/6 - E2EE public device keys and new-table RLS',
+  },
+  {
+    file: 'supabase/migrations/202612220001_mp_status_updates.sql',
+    phase: 'PHASE 5/6 - status updates (stories) schema',
   },
   {
     file: 'supabase/migrations/202612040011_mp_durable_rls.sql',
-    phase: 'PHASE 5/5 - enable RLS and grant only service_role',
+    phase: 'PHASE 6/6 - enable RLS and grant only service_role',
   },
 ];
 
