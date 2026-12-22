@@ -27,43 +27,22 @@ const OTP_NATIONAL = '7612 3456';
 const OTP_PHONE = '+26876123456';
 const SESSION_SECRET = process.env.SESSION_SECRET || 'persistence-smoke-session-secret';
 
-const TABLES = [
-  { name: 'users', pk: ['id'] },
-  { name: 'device_approvals', pk: ['id'] },
-  { name: 'auth_challenges', pk: ['id'] },
-  { name: 'otp_challenges', pk: ['id'] },
-  { name: 'sessions', pk: ['id'] },
-  { name: 'auth_audit_logs', pk: ['id'] },
-  { name: 'webauthn_credentials', pk: ['id'] },
-  { name: 'push_subscriptions', pk: ['id'] },
-  { name: 'quarantined_hashes', pk: ['sha256'] },
-  { name: 'contacts', pk: ['owner_id', 'contact_user_id'] },
-  { name: 'communities', pk: ['id'] },
-  { name: 'community_members', pk: ['community_id', 'user_id'] },
-  { name: 'conversations', pk: ['id'] },
-  { name: 'conversation_members', pk: ['conversation_id', 'user_id'] },
-  { name: 'attachments', pk: ['id'] },
-  { name: 'messages', pk: ['id'] },
-  { name: 'message_reactions', pk: ['message_id', 'user_id', 'emoji'] },
-  { name: 'message_receipts', pk: ['message_id', 'user_id'] },
-  { name: 'message_stars', pk: ['user_id', 'message_id'] },
-  { name: 'calls', pk: ['id'] },
-  { name: 'call_links', pk: ['id'] },
-  { name: 'statuses', pk: ['id'] },
-  { name: 'status_views', pk: ['status_id', 'viewer_id'] },
-  { name: 'social_posts', pk: ['id'] },
-  { name: 'post_reactions', pk: ['post_id', 'user_id'] },
-  { name: 'post_comments', pk: ['id'] },
-  { name: 'user_follows', pk: ['follower_id', 'following_id'] },
-  { name: 'tasks', pk: ['id'] },
-  { name: 'notes', pk: ['id'] },
-  { name: 'calendar_events', pk: ['id'] },
-  { name: 'notifications', pk: ['id'] },
-  { name: 'user_settings', pk: ['user_id'] },
-  { name: 'backups', pk: ['id'] },
-  { name: 'abuse_reports', pk: ['id'] },
-  { name: 'platform_announcements', pk: ['id'] },
-];
+// Keep the fake PostgREST in step with the app: read the table list straight
+// from APP_TABLES so a new table can never make this smoke test fail on staleness.
+const persistenceSource = fs.readFileSync(new URL('../server/supabasePersistence.ts', import.meta.url), 'utf8');
+const appTablesStart = persistenceSource.indexOf('export const APP_TABLES');
+const appTablesEnd = persistenceSource.indexOf('\n];', appTablesStart);
+const appTablesBlock = persistenceSource.slice(appTablesStart, appTablesEnd);
+const TABLES = [...appTablesBlock.matchAll(/\{ name: '([a-z0-9_]+)', pk: \[([^\]]+)\] \}/g)].map((match) => ({
+  name: match[1],
+  pk: match[2]
+    .split(',')
+    .map((column) => column.trim().replace(/'/g, ''))
+    .filter(Boolean),
+}));
+if (TABLES.length < 10) {
+  throw new Error('could not read APP_TABLES from server/supabasePersistence.ts');
+}
 
 const specs = new Map(TABLES.map((spec) => [`mp_${spec.name}`, spec]));
 const data = new Map(TABLES.map((spec) => [`mp_${spec.name}`, new Map()]));
