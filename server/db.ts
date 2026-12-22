@@ -287,6 +287,10 @@ export function initSchema(): void {
       location_tag TEXT,
       audience TEXT NOT NULL DEFAULT 'all_contacts',
       audience_exceptions TEXT NOT NULL DEFAULT '[]',
+      audience_list TEXT NOT NULL DEFAULT '[]',
+      allow_download INTEGER NOT NULL DEFAULT 1,
+      caption TEXT,
+      sticker_placement TEXT NOT NULL DEFAULT '{}',
       expires_at TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
@@ -299,6 +303,23 @@ export function initSchema(): void {
       PRIMARY KEY (status_id, viewer_id)
     );
   `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS status_reactions (
+      status_id TEXT NOT NULL REFERENCES statuses(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      emoji TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (status_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS status_reports (
+      id TEXT PRIMARY KEY,
+      status_id TEXT NOT NULL REFERENCES statuses(id) ON DELETE CASCADE,
+      reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reason TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
+
 
   const statusCols = db.prepare(`PRAGMA table_info(statuses)`).all() as Array<{ name: string }>;
   const statusSet = new Set(statusCols.map((c) => c.name));
@@ -309,6 +330,10 @@ export function initSchema(): void {
     ['background', "TEXT NOT NULL DEFAULT '#1e3a8a'"],
     ['font_size', "TEXT NOT NULL DEFAULT 'md'"],
     ['audience_exceptions', "TEXT NOT NULL DEFAULT '[]'"],
+    ['audience_list', "TEXT NOT NULL DEFAULT '[]'"],
+    ['allow_download', 'INTEGER NOT NULL DEFAULT 1'],
+    ['caption', 'TEXT'],
+    ['sticker_placement', "TEXT NOT NULL DEFAULT '{}'"],
   ];
   for (const [column, definition] of statusAdditions) {
     if (!statusSet.has(column)) {
