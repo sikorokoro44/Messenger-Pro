@@ -779,6 +779,11 @@ CREATE TABLE IF NOT EXISTS public.mp_user_settings (
   chat_wallpaper TEXT NOT NULL DEFAULT 'default',
   font_style TEXT NOT NULL DEFAULT 'sans',
   custom_theme_json TEXT NOT NULL DEFAULT '{}',
+  screen_reader INTEGER NOT NULL DEFAULT 0,
+  keyboard_navigation INTEGER NOT NULL DEFAULT 0,
+  large_targets INTEGER NOT NULL DEFAULT 0,
+  background_data INTEGER NOT NULL DEFAULT 1,
+  photo_compression INTEGER NOT NULL DEFAULT 1,
   contacts_permission_granted INTEGER NOT NULL DEFAULT 0,
   privacy_json TEXT NOT NULL,
   notifications_json TEXT NOT NULL,
@@ -795,6 +800,15 @@ CREATE TABLE IF NOT EXISTS public.mp_backups (
   item_count INTEGER NOT NULL DEFAULT 0,
   size_bytes INTEGER NOT NULL DEFAULT 0,
   payload_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_media_cache (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'file',
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  path TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
 

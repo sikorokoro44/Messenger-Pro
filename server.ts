@@ -123,6 +123,23 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  KEYBOARD_SHORTCUTS,
+  accessibilitySummary,
+  mergeAccessibility,
+  motionDuration,
+  textDirection,
+  touchTargetSize,
+} from './src/lib/accessibility';
+import {
+  type CacheEntry,
+  batteryAdvice,
+  cacheReport,
+  formatBytes,
+  freedBytes,
+  mergeStorageSettings,
+  storagePressure,
+} from './src/lib/storage';
+import {
   WALLPAPER_PRESETS,
   densityGap,
   fontSizePx,
@@ -7777,6 +7794,101 @@ app.delete('/api/drafts/:conversationId', requireAuth, (req: AuthedRequest, res)
 });
 
 // ---------- SETTINGS, BACKUPS & STORAGE ----------
+
+// ---------- ACCESSIBILITY ----------
+
+app.get('/api/accessibility', requireAuth, (req: AuthedRequest, res) => {
+  const row = appearanceSettingsFor(req.auth!.userId);
+  const prefs = mergeAccessibility(row);
+  res.json({
+    prefs,
+    summary: accessibilitySummary(row),
+    direction: textDirection(row.language, row.rtl_enabled ? 'rtl' : ''),
+    shortcuts: KEYBOARD_SHORTCUTS,
+    touch_target: touchTargetSize(44, prefs.large_targets),
+    motion_ms: motionDuration({ reduced_motion: prefs.reduced_motion }),
+  });
+});
+
+app.put('/api/accessibility', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const current = appearanceSettingsFor(userId);
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const merged = mergeAccessibility({ ...current, ...body });
+  const direction = textDirection(current.language, body.direction ?? current.rtl_enabled ? 'rtl' : '');
+  db.prepare(
+    `UPDATE user_settings SET screen_reader = ?, high_contrast = ?, reduced_motion = ?, keyboard_navigation = ?, large_targets = ?, rtl_enabled = ? WHERE user_id = ?`
+  ).run(
+    merged.screen_reader ? 1 : 0,
+    merged.high_contrast ? 1 : 0,
+    merged.reduced_motion ? 1 : 0,
+    merged.keyboard_navigation ? 1 : 0,
+    merged.large_targets ? 1 : 0,
+    direction === 'rtl' ? 1 : 0,
+    userId
+  );
+  res.json({ prefs: merged, summary: accessibilitySummary(merged), direction, touch_target: touchTargetSize(44, merged.large_targets), motion_ms: motionDuration(merged) });
+});
+
+// ---------- STORAGE AND DATA USE ----------
+
+app.get('/api/storage/settings', requireAuth, (req: AuthedRequest, res) => {
+  const row = appearanceSettingsFor(req.auth!.userId);
+  const settings = mergeStorageSettings(row);
+  const rows = db.prepare('SELECT kind, size_bytes FROM media_cache WHERE user_id = ?').all(req.auth!.userId) as CacheEntry[];
+  res.json({ settings, cache: cacheReport(rows), advice: batteryAdvice(settings) });
+});
+
+app.put('/api/storage/settings', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const current = appearanceSettingsFor(userId);
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const merged = mergeStorageSettings({ ...current, ...body });
+  db.prepare('UPDATE user_settings SET auto_download = ?, background_data = ?, low_data_mode = ?, photo_compression = ? WHERE user_id = ?').run(
+    merged.auto_download,
+    merged.background_data ? 1 : 0,
+    merged.low_data_mode ? 1 : 0,
+    merged.photo_compression ? 1 : 0,
+    userId
+  );
+  res.json({ settings: merged, advice: batteryAdvice(merged) });
+});
+
+app.get('/api/storage/usage', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT kind, size_bytes FROM media_cache WHERE user_id = ?').all(req.auth!.userId) as CacheEntry[];
+  const report = cacheReport(rows);
+  res.json({ cache: report, pressure: storagePressure({ used_bytes: report.total, limit_bytes: 40 * 1024 * 1024 }), advice: batteryAdvice(mergeStorageSettings(appearanceSettingsFor(req.auth!.userId))) });
+});
+
+app.post('/api/storage/cache', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const kind = ['photo', 'video', 'audio', 'file'].includes(String(body.kind ?? '').toLowerCase()) ? String(body.kind).toLowerCase() : 'file';
+  const size = Math.max(0, Math.min(500 * 1024 * 1024, Math.round(Number(body.sizeBytes ?? body.size_bytes) || 0)));
+  const count = (db.prepare('SELECT COUNT(*) as cnt FROM media_cache WHERE user_id = ?').get(userId) as { cnt: number }).cnt;
+  if (Number(count) >= 500) {
+    db.prepare('DELETE FROM media_cache WHERE id IN (SELECT id FROM media_cache WHERE user_id = ? ORDER BY created_at ASC LIMIT 50)').run(userId);
+  }
+  const id = newId('mch');
+  db.prepare('INSERT INTO media_cache (id, user_id, kind, size_bytes, path, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+    id,
+    userId,
+    kind,
+    size,
+    String(body.path ?? '').slice(0, 300),
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, kind, size_bytes: size });
+});
+
+app.delete('/api/storage/cache', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const rows = db.prepare('SELECT kind, size_bytes FROM media_cache WHERE user_id = ?').all(userId) as CacheEntry[];
+  const freed = freedBytes(rows);
+  db.prepare('DELETE FROM media_cache WHERE user_id = ?').run(userId);
+  res.json({ ok: true, freed_bytes: freed, freed_text: formatBytes(freed) });
+});
+
 
 // ---------- APPEARANCE ----------
 

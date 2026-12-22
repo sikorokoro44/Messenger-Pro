@@ -113,6 +113,34 @@ import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage,
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import {
+  KEYBOARD_SHORTCUTS,
+  MIN_TOUCH_TARGET,
+  accessibilitySummary,
+  chatLabel,
+  contrastRatio,
+  isRtlLanguage,
+  meetsWcagAa,
+  mergeAccessibility,
+  messageLabel,
+  motionDuration,
+  nextFocusIndex,
+  normalizeLanguageCode,
+  shortcutFor,
+  textDirection,
+  touchTargetSize,
+} from './accessibility';
+import {
+  batteryAdvice,
+  cacheReport,
+  canAutoDownload,
+  formatBytes,
+  freedBytes,
+  mergeStorageSettings,
+  normalizeDownloadRule,
+  storagePressure,
+  wifiOnlyDownloads,
+} from './storage';
+import {
   WALLPAPER_PRESETS,
   contrastText,
   densityGap,
@@ -1839,7 +1867,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 68);
+  assert.equal(sqlite.size, 69);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -4880,4 +4908,114 @@ test('Appearance: themes, accent, fonts, density and wallpapers', () => {
   assert.match(schema, /custom_theme_json TEXT NOT NULL DEFAULT '\{\}'/);
   assert.match(schema, /wallpaper TEXT NOT NULL DEFAULT ''/);
   assert.match(repoFile('supabase/migrations/202612220019_mp_appearance.sql'), /ADD COLUMN IF NOT EXISTS custom_theme_json/);
+});
+
+test('Accessibility and storage: direction, screen readers, contrast, motion, keys, cache and data use', () => {
+  // Direction and language.
+  assert.equal(normalizeLanguageCode('ar-EG'), 'ar');
+  assert.equal(isRtlLanguage('ar'), true);
+  assert.equal(isRtlLanguage('he_IL'), true);
+  assert.equal(isRtlLanguage('en'), false);
+  assert.equal(textDirection('ar', null), 'rtl');
+  assert.equal(textDirection('en', 'rtl'), 'rtl');
+  assert.equal(textDirection('en', ''), 'ltr');
+
+  // Settings.
+  const prefs = mergeAccessibility({ screen_reader: 1, talkback: true, high_contrast: 1, reduced_motion: 0, keyboard_navigation: 1, large_targets: 1 });
+  assert.equal(prefs.screen_reader, true);
+  assert.equal(prefs.talkback, true);
+  assert.equal(prefs.high_contrast, true);
+  assert.equal(prefs.reduced_motion, false);
+  assert.equal(prefs.keyboard_navigation, true);
+  assert.equal(prefs.large_targets, true);
+  assert.equal(accessibilitySummary(prefs), 'Screen reader, TalkBack, High contrast, Keyboard, Large buttons');
+  assert.equal(accessibilitySummary({}), 'Default');
+
+  // Touch targets and motion.
+  assert.equal(MIN_TOUCH_TARGET, 44);
+  assert.equal(touchTargetSize(30), 44);
+  assert.equal(touchTargetSize(30, true), 48);
+  assert.equal(touchTargetSize(60), 60);
+  assert.equal(motionDuration({ reduced_motion: 1 }), 0);
+  assert.equal(motionDuration({}), 220);
+
+  // Keyboard.
+  assert.equal(shortcutFor('search'), 'Ctrl+K');
+  assert.equal(shortcutFor('New Chat'), 'Ctrl+N');
+  assert.equal(shortcutFor('unknown'), null);
+  assert.equal(Object.keys(KEYBOARD_SHORTCUTS).length >= 7, true);
+  assert.equal(nextFocusIndex(0, 'next', 3), 1);
+  assert.equal(nextFocusIndex(2, 'next', 3), 0);
+  assert.equal(nextFocusIndex(0, 'previous', 3), 2);
+  assert.equal(nextFocusIndex(1, 'first', 3), 0);
+  assert.equal(nextFocusIndex(1, 'last', 3), 2);
+  assert.equal(nextFocusIndex(0, 'next', 0), -1);
+
+  // Contrast.
+  assert.equal(contrastRatio('#000000', '#ffffff'), 21);
+  assert.equal(meetsWcagAa('#000000', '#ffffff'), true);
+  assert.equal(meetsWcagAa('#777777', '#888888'), false);
+  assert.equal(meetsWcagAa('#777777', '#888888', true), false);
+
+  // Screen reader labels.
+  assert.equal(chatLabel({ title: 'Work' }, 3), 'Work, 3 unread');
+  assert.equal(chatLabel({ title: 'Work' }, 0), 'Work');
+  assert.equal(chatLabel(null), 'Chat');
+  assert.equal(messageLabel({ sender_name: 'Thabo', body: 'Hello  there' }), 'Thabo: Hello there');
+  assert.equal(messageLabel({}), 'Message from Someone');
+
+  // Download rules.
+  assert.equal(normalizeDownloadRule('Mobile'), 'always');
+  assert.equal(normalizeDownloadRule('off'), 'never');
+  assert.equal(normalizeDownloadRule('other'), 'wifi');
+  assert.equal(canAutoDownload('wifi', 'mobile'), false);
+  assert.equal(canAutoDownload('wifi', 'wifi'), true);
+  assert.equal(canAutoDownload('always', 'mobile'), true);
+  assert.equal(canAutoDownload('never', 'wifi'), false);
+  assert.equal(wifiOnlyDownloads('wifi'), true);
+  assert.equal(wifiOnlyDownloads('always'), false);
+
+  // Storage settings and cache.
+  const settings = mergeStorageSettings({ auto_download: 'wifi', background_data: 0, low_data_mode: 1, photo_compression: 0 });
+  assert.equal(settings.auto_download, 'wifi');
+  assert.equal(settings.background_data, false);
+  assert.equal(settings.low_data_mode, true);
+  assert.equal(settings.photo_compression, false);
+  assert.equal(formatBytes(0), '0 B');
+  assert.equal(formatBytes(2048), '2.0 KB');
+  assert.equal(formatBytes(5 * 1024 * 1024), '5.0 MB');
+  assert.equal(formatBytes(2 * 1024 * 1024 * 1024), '2.0 GB');
+  const cache = cacheReport([
+    { kind: 'photo', size_bytes: 1024 },
+    { kind: 'photo', size_bytes: 2048 },
+    { kind: 'video', size_bytes: 4 * 1024 * 1024 },
+  ]);
+  assert.equal(cache.total, 3072 + 4 * 1024 * 1024);
+  assert.equal(cache.by_kind.photo, 3072);
+  assert.equal(cache.over_limit, false);
+  assert.equal(cacheReport([{ kind: 'video', size_bytes: 50 * 1024 * 1024 }]).over_limit, true);
+  assert.equal(freedBytes([{ size_bytes: 10 }, { size_bytes: 5 }]), 15);
+  assert.equal(batteryAdvice({ background_data: true }), 'Turn off background data to save battery');
+  assert.equal(batteryAdvice({ background_data: false, auto_download: 'always' }), 'Set downloads to Wi-Fi only to save battery');
+  assert.equal(batteryAdvice({ background_data: false, auto_download: 'wifi', low_data_mode: false }), 'Turn on low data mode to save battery');
+  assert.equal(batteryAdvice({ background_data: false, auto_download: 'wifi', low_data_mode: true }), 'Battery settings already save power');
+  assert.equal(storagePressure({ used_bytes: 39 * 1024 * 1024, limit_bytes: 40 * 1024 * 1024 }), 'high');
+  assert.equal(storagePressure({ used_bytes: 41 * 1024 * 1024, limit_bytes: 40 * 1024 * 1024 }), 'full');
+  assert.equal(storagePressure({ used_bytes: 0, limit_bytes: 40 * 1024 * 1024 }), 'ok');
+
+  // Routes and table.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/accessibility'",
+    "app.put('/api/accessibility'",
+    "app.get('/api/storage/settings'",
+    "app.put('/api/storage/settings'",
+    "app.get('/api/storage/usage'",
+    "app.post('/api/storage/cache'",
+    "app.delete('/api/storage/cache'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS media_cache/);
+  assert.match(repoFile('supabase/migrations/202612220020_mp_accessibility_storage.sql'), /ADD COLUMN IF NOT EXISTS screen_reader/);
 });

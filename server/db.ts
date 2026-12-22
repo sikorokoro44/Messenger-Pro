@@ -400,6 +400,11 @@ export function initSchema(): void {
   if (settingSet.size > 0) {
     if (!settingSet.has('font_style')) db.exec(`ALTER TABLE user_settings ADD COLUMN font_style TEXT NOT NULL DEFAULT 'sans';`);
     if (!settingSet.has('custom_theme_json')) db.exec(`ALTER TABLE user_settings ADD COLUMN custom_theme_json TEXT NOT NULL DEFAULT '{}';`);
+    if (!settingSet.has('screen_reader')) db.exec(`ALTER TABLE user_settings ADD COLUMN screen_reader INTEGER NOT NULL DEFAULT 0;`);
+    if (!settingSet.has('keyboard_navigation')) db.exec(`ALTER TABLE user_settings ADD COLUMN keyboard_navigation INTEGER NOT NULL DEFAULT 0;`);
+    if (!settingSet.has('large_targets')) db.exec(`ALTER TABLE user_settings ADD COLUMN large_targets INTEGER NOT NULL DEFAULT 0;`);
+    if (!settingSet.has('background_data')) db.exec(`ALTER TABLE user_settings ADD COLUMN background_data INTEGER NOT NULL DEFAULT 1;`);
+    if (!settingSet.has('photo_compression')) db.exec(`ALTER TABLE user_settings ADD COLUMN photo_compression INTEGER NOT NULL DEFAULT 1;`);
   }
 
   db.exec(`
@@ -779,6 +784,11 @@ export function initSchema(): void {
       auto_download TEXT NOT NULL DEFAULT 'wifi',
       font_style TEXT NOT NULL DEFAULT 'sans',
       custom_theme_json TEXT NOT NULL DEFAULT '{}',
+      screen_reader INTEGER NOT NULL DEFAULT 0,
+      keyboard_navigation INTEGER NOT NULL DEFAULT 0,
+      large_targets INTEGER NOT NULL DEFAULT 0,
+      background_data INTEGER NOT NULL DEFAULT 1,
+      photo_compression INTEGER NOT NULL DEFAULT 1,
       privacy_json TEXT NOT NULL,
       notifications_json TEXT NOT NULL,
       search_history_json TEXT NOT NULL DEFAULT '[]'
@@ -792,6 +802,15 @@ export function initSchema(): void {
       item_count INTEGER NOT NULL DEFAULT 0,
       size_bytes INTEGER NOT NULL DEFAULT 0,
       payload_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS media_cache (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL DEFAULT 'file',
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      path TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     );
 
