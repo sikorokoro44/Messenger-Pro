@@ -198,6 +198,63 @@ export function initSchema(): void {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS privacy_lists (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS privacy_list_members (
+      list_id TEXT NOT NULL REFERENCES privacy_lists(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (list_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS privacy_exceptions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      mode TEXT NOT NULL DEFAULT 'allow',
+      created_at TEXT NOT NULL,
+      UNIQUE (user_id, kind, target_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS security_events (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      severity TEXT NOT NULL DEFAULT 'info',
+      detail TEXT NOT NULL DEFAULT '',
+      ip_addr TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS security_incidents (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      body TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS view_once_opens (
+      message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+      opened_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      opened_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS privacy_consents (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      granted INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, kind)
+    );
+
     CREATE TABLE IF NOT EXISTS community_reports (
       id TEXT PRIMARY KEY,
       community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
@@ -1136,6 +1193,14 @@ export function initSchema(): void {
   if (!colSet.has('app_lock_mode')) {
     db.exec(`ALTER TABLE users ADD COLUMN app_lock_mode TEXT;`);
   }
+  for (const [name, sql] of [
+    ['app_lock_timeout_sec', 'ALTER TABLE users ADD COLUMN app_lock_timeout_sec INTEGER NOT NULL DEFAULT 60;'],
+    ['app_lock_failed_attempts', 'ALTER TABLE users ADD COLUMN app_lock_failed_attempts INTEGER NOT NULL DEFAULT 0;'],
+    ['app_lock_locked_until', 'ALTER TABLE users ADD COLUMN app_lock_locked_until TEXT;'],
+    ['app_lock_last_active', 'ALTER TABLE users ADD COLUMN app_lock_last_active TEXT;'],
+  ] as Array<[string, string]>) {
+    if (!colSet.has(name)) db.exec(sql);
+  }
   if (!colSet.has('last_seen_at')) {
     db.exec(`ALTER TABLE users ADD COLUMN last_seen_at TEXT;`);
   }
@@ -1161,6 +1226,9 @@ export function initSchema(): void {
   }
   if (!convSet.has('channel_position')) {
     db.exec(`ALTER TABLE conversations ADD COLUMN channel_position INTEGER NOT NULL DEFAULT 0;`);
+  }
+  if (!convSet.has('forwarding_locked')) {
+    db.exec(`ALTER TABLE conversations ADD COLUMN forwarding_locked INTEGER NOT NULL DEFAULT 0;`);
   }
   const communityCols = db.prepare(`PRAGMA table_info(communities)`).all() as Array<{ name: string }>;
   const communitySet = new Set(communityCols.map((col) => col.name));

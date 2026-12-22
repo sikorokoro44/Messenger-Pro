@@ -145,6 +145,34 @@ import {
   searchMembers,
 } from './community';
 import {
+  AUDIENCES,
+  CONSENT_KINDS,
+  LOCK_TIMEOUT_CHOICES,
+  PRIVACY_KEYS,
+  RETENTION_CHOICES,
+  VIEW_ONCE_TTL_SECONDS,
+  canForward,
+  consentText,
+  listNameError,
+  lockModeAllowed,
+  maySee,
+  mergePrivacyMatrix,
+  nextUnlockFailure,
+  normalizeAudience,
+  normalizeConsentKind,
+  normalizeLockMode,
+  normalizeLockTimeout,
+  normalizeRetentionDays,
+  privacyKeyLabel,
+  relockDue,
+  securityEventText,
+  securityHealth,
+  sensitiveWarning,
+  uniqueIds,
+  unlockState,
+  viewOnceState,
+} from './security';
+import {
   CONTACT_CATEGORIES,
   PAGE_SIZE,
   activityDateRange,
@@ -2065,7 +2093,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 83);
+  assert.equal(sqlite.size, 90);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -5919,4 +5947,133 @@ test('Community helpers: roles, approval, channels, invites, analytics and recov
     assert.ok(server.includes(route), `missing route ${route}`);
   }
   assert.match(repoFile('supabase/migrations/202612220026_mp_communities.sql'), /CREATE TABLE IF NOT EXISTS public\.mp_community_requests/);
+});
+
+test('Security helpers: lock, privacy matrix, view once, health, consent and routes', () => {
+  // App lock timing and attempts.
+  assert.equal(normalizeLockTimeout(60), 60);
+  assert.equal(normalizeLockTimeout(45), 60);
+  assert.equal(normalizeLockTimeout('900'), 900);
+  assert.equal(normalizeLockTimeout(0), 0);
+  assert.deepEqual(LOCK_TIMEOUT_CHOICES, [0, 30, 60, 300, 900]);
+  assert.equal(normalizeLockMode('Pattern'), 'pattern');
+  assert.equal(normalizeLockMode('fingerprint'), 'biometric');
+  assert.equal(normalizeLockMode('zzz'), null);
+  const now = new Date('2026-12-22T12:00:00Z');
+  assert.equal(relockDue('2026-12-22T11:59:30Z', 60, now), false);
+  assert.equal(relockDue('2026-12-22T11:58:00Z', 60, now), true);
+  assert.equal(relockDue(null, 60, now), true);
+  assert.equal(relockDue('2026-12-22T11:59:59Z', 0, now), true);
+  assert.deepEqual(unlockState(0, null, now), { allowed: true, waitSeconds: 0, attemptsLeft: 5 });
+  assert.equal(unlockState(3, null, now).attemptsLeft, 2);
+  const blocked = unlockState(5, '2026-12-22T12:02:00Z', now);
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.waitSeconds, 120);
+  assert.deepEqual(unlockState(5, '2026-12-22T11:00:00Z', now), { allowed: true, waitSeconds: 0, attemptsLeft: 0 });
+  assert.deepEqual(nextUnlockFailure(3, now), { fails: 4, lockedUntil: null, locked: false });
+  const lockout = nextUnlockFailure(4, now);
+  assert.equal(lockout.locked, true);
+  assert.equal(lockout.fails, 5);
+  assert.equal(lockout.lockedUntil, '2026-12-22T12:05:00.000Z');
+  assert.equal(lockModeAllowed('biometric', { biometric: false }), false);
+  assert.equal(lockModeAllowed('biometric', { biometric: true }), true);
+  assert.equal(lockModeAllowed('pin', {}), true);
+
+  // Privacy matrix.
+  assert.deepEqual(AUDIENCES, ['everyone', 'contacts', 'nobody', 'custom']);
+  assert.equal(PRIVACY_KEYS.length, 10);
+  assert.equal(normalizeAudience('NoBody'), 'nobody');
+  assert.equal(normalizeAudience('lists'), 'custom');
+  assert.equal(normalizeAudience('weird'), 'contacts');
+  const matrix = mergePrivacyMatrix({ last_seen: 'nobody', phone_number: 'nobody' });
+  assert.equal(matrix.last_seen, 'nobody');
+  assert.equal(matrix.phone_number, 'nobody');
+  assert.equal(matrix.profile_photo, 'everyone');
+  assert.equal(maySee('everyone', {}), true);
+  assert.equal(maySee('contacts', { isContact: true }), true);
+  assert.equal(maySee('contacts', { isContact: false }), false);
+  assert.equal(maySee('nobody', { isContact: true }), false);
+  assert.equal(maySee('custom', { inCustomList: true }), true);
+  assert.equal(maySee('custom', { inCustomList: false }), false);
+  assert.equal(maySee('everyone', { isBlocked: true }), false);
+  assert.equal(privacyKeyLabel('read_receipts'), 'Read receipts');
+
+  // Lists.
+  assert.equal(listNameError(''), 'Give the list a name');
+  assert.equal(listNameError('x'.repeat(41)), 'Keep the name under 40 letters');
+  assert.equal(listNameError('Family'), null);
+  assert.deepEqual(uniqueIds(['a', 'a', ' b ', '', null]), ['a', 'b']);
+
+  // View once and sensitive media.
+  assert.equal(VIEW_ONCE_TTL_SECONDS, 600);
+  assert.equal(viewOnceState(null).viewable, false);
+  assert.equal(viewOnceState({ opened_at: '2026-12-22T10:00:00Z' }).viewable, false);
+  assert.equal(viewOnceState({ expires_at: '2026-12-22T10:00:00Z' }, now).reason, 'This media has expired');
+  const fresh = viewOnceState({ expires_at: null }, now);
+  assert.equal(fresh.viewable, true);
+  assert.equal(fresh.expiresInSeconds, 600);
+  assert.match(String(sensitiveWarning('adult')), /adult content/);
+  assert.equal(sensitiveWarning('cat'), null);
+
+  // Health.
+  const health = securityHealth([
+    { key: 'two factor', ok: true, weight: 3 },
+    { key: 'app lock', ok: false, weight: 2 },
+  ]);
+  assert.equal(health.score, 60);
+  assert.equal(health.level, 'medium');
+  assert.deepEqual(health.open, ['app lock']);
+  assert.equal(securityHealth([]).score, 0);
+  assert.equal(securityHealth([{ key: 'x', ok: true }]).level, 'high');
+
+  // Retention and consent.
+  assert.deepEqual(RETENTION_CHOICES, [0, 30, 90, 365]);
+  assert.equal(normalizeRetentionDays(30), 30);
+  assert.equal(normalizeRetentionDays(45), 0);
+  assert.deepEqual(CONSENT_KINDS.length, 4);
+  assert.equal(normalizeConsentKind('Analytics'), 'analytics');
+  assert.equal(normalizeConsentKind('zzz'), null);
+  assert.match(consentText('terms'), /terms of use/);
+  assert.equal(canForward({ forwarding_locked: 1 }), false);
+  assert.equal(canForward({ forwarding_locked: 0 }), true);
+  assert.equal(securityEventText('login_failed'), 'Failed sign in');
+
+  // Routes that carry these features.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/security/lock/settings'",
+    "app.put('/api/security/lock/settings'",
+    "app.post('/api/security/lock/activity'",
+    "app.post('/api/security/lock/relock'",
+    "app.post('/api/security/lock/reset'",
+    "app.post('/api/auth/app-lock/verify'",
+    "app.post('/api/auth/app-lock/set'",
+    "app.post('/api/auth/totp/setup'",
+    "app.post('/api/auth/totp/verify'",
+    "app.post('/api/auth/totp/disable'",
+    "app.get('/api/auth/sessions'",
+    "app.delete('/api/auth/sessions/:id'",
+    "app.get('/api/privacy/matrix'",
+    "app.put('/api/privacy/matrix/:key'",
+    "app.get('/api/privacy/lists'",
+    "app.post('/api/privacy/lists'",
+    "app.put('/api/privacy/lists/:id/members'",
+    "app.get('/api/privacy/exceptions'",
+    "app.post('/api/privacy/exceptions'",
+    "app.get('/api/privacy/retention'",
+    "app.put('/api/privacy/retention'",
+    "app.get('/api/privacy/consents'",
+    "app.put('/api/privacy/consents/:kind'",
+    "app.put('/api/chats/:id/forwarding-lock'",
+    "app.post('/api/messages/:id/view-once/open'",
+    "app.get('/api/security/events'",
+    "app.post('/api/security/incidents'",
+    "app.get('/api/security/health'",
+    "app.get('/api/security/dashboard'",
+    "app.get('/api/privacy/blocks'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(server, /Too many wrong codes/);
+  assert.match(repoFile('supabase/migrations/202612220027_mp_security.sql'), /mp_privacy_lists/);
 });

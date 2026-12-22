@@ -73,6 +73,7 @@ import {
   hashContactPhoneServer,
   hashPassword,
   hashSha256,
+  verifyPassword,
   logAuthEvent,
   requireAdmin,
   requireAuth,
@@ -93,6 +94,35 @@ import {
   runAiTextTask,
   runAiWebSearch,
 } from './server/ai';
+import {
+  AUDIENCES,
+  CONSENT_KINDS,
+  DEFAULT_PRIVACY_MATRIX,
+  LOCK_TIMEOUT_CHOICES,
+  MAX_UNLOCK_ATTEMPTS,
+  PRIVACY_KEYS,
+  UNLOCK_LOCKOUT_SECONDS,
+  RETENTION_CHOICES,
+  consentText,
+  listNameError,
+  maySee,
+  mergePrivacyMatrix,
+  normalizeAudience,
+  normalizeConsentKind,
+  normalizeLockMode,
+  normalizeLockTimeout,
+  normalizeRetentionDays,
+  nextUnlockFailure,
+  privacyKeyLabel,
+  relockDue,
+  securityEventText,
+  securityHealth,
+  type HealthCheck,
+  type PrivacyKey,
+  uniqueIds,
+  unlockState,
+  viewOnceState,
+} from './src/lib/security';
 import { COUNTRY_CODES, maskPhoneDisplay, parseLoginIdentifier, validatePhoneNumber, validateUsername } from './src/lib/phone';
 import { extractHashtags } from './src/lib/crypto';
 import {
@@ -2472,13 +2502,32 @@ app.post('/api/auth/app-lock/set', requireAuth, (req: AuthedRequest, res) => {
 
 app.post('/api/auth/app-lock/verify', requireAuth, (req: AuthedRequest, res) => {
   const { secret, pin } = req.body as { secret?: string; pin?: string };
-  const row = getAppLockRow(req.auth!.userId);
-  const mode = ((row?.app_lock_mode as AppLockMode | null) || 'pin') as AppLockMode;
-  if (!row?.pin_hash || !verifyAppLockSecret(mode, String(secret ?? pin ?? ''), row.pin_hash)) {
-    res.status(401).json({ error: mode === 'pattern' ? 'Incorrect App Lock pattern.' : 'Incorrect App Lock PIN.' });
+  const userId = req.auth!.userId;
+  const lockRow = db
+    .prepare('SELECT app_lock_mode, app_lock_failed_attempts, app_lock_locked_until, app_lock_timeout_sec FROM users WHERE id = ?')
+    .get(userId) as
+    | { app_lock_mode: string | null; app_lock_failed_attempts: number | null; app_lock_locked_until: string | null; app_lock_timeout_sec: number | null }
+    | undefined;
+  const state = unlockState(lockRow?.app_lock_failed_attempts, lockRow?.app_lock_locked_until);
+  if (!state.allowed) {
+    res.status(423).json({ error: 'Too many wrong codes. Wait before you try again.', wait_seconds: state.waitSeconds });
     return;
   }
-  res.json({ unlocked: true, mode });
+  const row = getAppLockRow(userId);
+  const mode = ((row?.app_lock_mode as AppLockMode | null) || 'pin') as AppLockMode;
+  if (!row?.pin_hash || !verifyAppLockSecret(mode, String(secret ?? pin ?? ''), row.pin_hash)) {
+    const failure = nextUnlockFailure(lockRow?.app_lock_failed_attempts);
+    db.prepare('UPDATE users SET app_lock_failed_attempts = ?, app_lock_locked_until = ? WHERE id = ?').run(failure.fails, failure.lockedUntil, userId);
+    logSecurityEvent(userId, 'lock_failed', failure.locked ? 'lockout started' : `attempt ${failure.fails}`, failure.locked ? 'warning' : 'info');
+    res.status(401).json({
+      error: mode === 'pattern' ? 'Incorrect App Lock pattern.' : 'Incorrect App Lock PIN.',
+      attempts_left: Math.max(0, MAX_UNLOCK_ATTEMPTS - failure.fails),
+      locked_for_seconds: failure.locked ? UNLOCK_LOCKOUT_SECONDS : 0,
+    });
+    return;
+  }
+  db.prepare('UPDATE users SET app_lock_failed_attempts = 0, app_lock_locked_until = NULL, app_lock_last_active = ? WHERE id = ?').run(new Date().toISOString(), userId);
+  res.json({ unlocked: true, mode, timeout_sec: normalizeLockTimeout(lockRow?.app_lock_timeout_sec) });
 });
 
 // Legacy PIN endpoints retained for older clients. New clients use
@@ -4969,6 +5018,338 @@ app.post('/api/communities/:id/reports', requireAuth, (req: AuthedRequest, res) 
   const id = newId('crep');
   db.prepare('INSERT INTO community_reports (id, community_id, reporter_id, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, req.params.id, req.auth!.userId, reason.slice(0, 200), 'open', new Date().toISOString());
   res.status(201).json({ ok: true, id });
+});
+
+// ---------- SECURITY AND PRIVACY SUITE ----------
+
+function logSecurityEvent(userId: string, kind: string, detail = '', severity = 'info', ip: string | null = null): void {
+  db.prepare('INSERT INTO security_events (id, user_id, kind, severity, detail, ip_addr, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    newId('sec'),
+    userId,
+    kind,
+    severity,
+    detail.slice(0, 200),
+    ip,
+    new Date().toISOString()
+  );
+}
+
+function privacyJsonFor(userId: string): Record<string, unknown> {
+  const row = db.prepare('SELECT privacy_json FROM user_settings WHERE user_id = ?').get(userId) as { privacy_json?: string } | undefined;
+  try {
+    return JSON.parse(String(row?.privacy_json ?? '{}')) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+function savePrivacyJson(userId: string, next: Record<string, unknown>): void {
+  db.prepare('UPDATE user_settings SET privacy_json = ? WHERE user_id = ?').run(JSON.stringify(next), userId);
+}
+
+app.get('/api/security/lock/settings', requireAuth, (req: AuthedRequest, res) => {
+  const row = db
+    .prepare('SELECT app_lock_enabled, app_lock_mode, app_lock_timeout_sec, app_lock_failed_attempts, app_lock_locked_until, app_lock_last_active FROM users WHERE id = ?')
+    .get(req.auth!.userId) as Record<string, unknown> | undefined;
+  const state = unlockState(row?.app_lock_failed_attempts, row?.app_lock_locked_until);
+  res.json({
+    enabled: Boolean(row?.app_lock_enabled),
+    mode: normalizeLockMode(row?.app_lock_mode),
+    timeout_sec: normalizeLockTimeout(row?.app_lock_timeout_sec),
+    relock_due: relockDue(row?.app_lock_last_active, row?.app_lock_timeout_sec),
+    failed_attempts: Number(row?.app_lock_failed_attempts ?? 0),
+    unlock: state,
+    choices: LOCK_TIMEOUT_CHOICES,
+  });
+});
+
+app.put('/api/security/lock/settings', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const mode = body.mode !== undefined ? normalizeLockMode(body.mode) : null;
+  if (mode === 'biometric') {
+    const passkeys = db.prepare('SELECT COUNT(*) AS cnt FROM webauthn_credentials WHERE user_id = ?').get(userId) as { cnt: number };
+    if (Number(passkeys.cnt) === 0) {
+      res.status(400).json({ error: 'Add a passkey or fingerprint on this device first' });
+      return;
+    }
+  }
+  const current = db.prepare('SELECT app_lock_mode FROM users WHERE id = ?').get(userId) as { app_lock_mode?: string | null } | undefined;
+  db.prepare('UPDATE users SET app_lock_timeout_sec = ?, app_lock_enabled = ?, app_lock_mode = ?, app_lock_last_active = ? WHERE id = ?').run(
+    normalizeLockTimeout(body.timeout_sec),
+    body.enabled === false ? 0 : 1,
+    mode ?? normalizeLockMode(current?.app_lock_mode) ?? 'pin',
+    new Date().toISOString(),
+    userId
+  );
+  logSecurityEvent(userId, 'lock_changed', `timeout ${normalizeLockTimeout(body.timeout_sec)}`);
+  res.json({ ok: true });
+});
+
+app.post('/api/security/lock/activity', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('UPDATE users SET app_lock_last_active = ? WHERE id = ?').run(new Date().toISOString(), req.auth!.userId);
+  res.json({ ok: true });
+});
+
+app.post('/api/security/lock/relock', requireAuth, (req: AuthedRequest, res) => {
+  const row = db.prepare('SELECT app_lock_last_active, app_lock_timeout_sec FROM users WHERE id = ?').get(req.auth!.userId) as
+    | { app_lock_last_active?: string | null; app_lock_timeout_sec?: number | null }
+    | undefined;
+  res.json({ relock: relockDue(row?.app_lock_last_active, row?.app_lock_timeout_sec), relock_on_background: true });
+});
+
+app.post('/api/security/lock/reset', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const { password } = req.body as { password?: string };
+  const user = userRowFor(userId);
+  if (!user.password_hash || !verifyPassword(String(password ?? ''), String(user.password_hash))) {
+    res.status(401).json({ error: 'Enter your account password to reset the app lock' });
+    return;
+  }
+  db.prepare('UPDATE users SET pin_hash = NULL, app_lock_enabled = 0, app_lock_mode = NULL, app_lock_failed_attempts = 0, app_lock_locked_until = NULL WHERE id = ?').run(userId);
+  logSecurityEvent(userId, 'lock_changed', 'lock reset with account password');
+  res.json({ ok: true, enabled: false });
+});
+
+app.get('/api/privacy/matrix', requireAuth, (req: AuthedRequest, res) => {
+  const json = privacyJsonFor(req.auth!.userId);
+  res.json({ matrix: mergePrivacyMatrix(json.matrix), keys: PRIVACY_KEYS, audiences: AUDIENCES });
+});
+
+app.put('/api/privacy/matrix/:key', requireAuth, (req: AuthedRequest, res) => {
+  const key = String(req.params.key ?? '');
+  if (!(PRIVACY_KEYS as readonly string[]).includes(key)) {
+    res.status(400).json({ error: 'Unknown privacy setting' });
+    return;
+  }
+  const json = privacyJsonFor(req.auth!.userId);
+  const matrix = mergePrivacyMatrix(json.matrix);
+  matrix[key as PrivacyKey] = normalizeAudience((req.body ?? {}).audience, DEFAULT_PRIVACY_MATRIX[key as PrivacyKey]);
+  savePrivacyJson(req.auth!.userId, { ...json, matrix });
+  logSecurityEvent(req.auth!.userId, 'privacy_changed', `${key} set to ${matrix[key as PrivacyKey]}`);
+  res.json({ ok: true, matrix });
+});
+
+app.get('/api/privacy/lists', requireAuth, (req: AuthedRequest, res) => {
+  const lists = db.prepare('SELECT id, name, created_at FROM privacy_lists WHERE user_id = ? ORDER BY created_at ASC').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  const withMembers = lists.map((list) => ({
+    ...list,
+    members: db.prepare('SELECT m.user_id, u.display_name, u.username FROM privacy_list_members m JOIN users u ON u.id = m.user_id WHERE m.list_id = ?').all(String(list.id)),
+  }));
+  res.json({ lists: withMembers });
+});
+
+app.post('/api/privacy/lists', requireAuth, (req: AuthedRequest, res) => {
+  const name = String((req.body ?? {}).name ?? '');
+  const error = listNameError(name);
+  if (error) {
+    res.status(400).json({ error });
+    return;
+  }
+  const id = newId('plist');
+  db.prepare('INSERT INTO privacy_lists (id, user_id, name, created_at) VALUES (?, ?, ?, ?)').run(id, req.auth!.userId, name.trim(), new Date().toISOString());
+  logSecurityEvent(req.auth!.userId, 'privacy_changed', `list created ${name.trim()}`);
+  res.status(201).json({ id, name: name.trim() });
+});
+
+app.put('/api/privacy/lists/:id/members', requireAuth, (req: AuthedRequest, res) => {
+  const list = db.prepare('SELECT id FROM privacy_lists WHERE id = ? AND user_id = ?').get(req.params.id, req.auth!.userId);
+  if (!list) {
+    res.status(404).json({ error: 'List not found' });
+    return;
+  }
+  const ids = uniqueIds(Array.isArray((req.body ?? {}).user_ids) ? ((req.body ?? {}).user_ids as unknown[]) : []);
+  db.prepare('DELETE FROM privacy_list_members WHERE list_id = ?').run(req.params.id);
+  const now = new Date().toISOString();
+  for (const memberId of ids) {
+    if (memberId === req.auth!.userId) continue;
+    db.prepare('INSERT OR IGNORE INTO privacy_list_members (list_id, user_id, created_at) VALUES (?, ?, ?)').run(req.params.id, memberId, now);
+  }
+  res.json({ ok: true, count: ids.length });
+});
+
+app.delete('/api/privacy/lists/:id', requireAuth, (req: AuthedRequest, res) => {
+  const result = db.prepare('DELETE FROM privacy_lists WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true, removed: Number(result.changes) });
+});
+
+app.get('/api/privacy/exceptions', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare('SELECT e.id, e.kind, e.target_id, e.mode, u.display_name FROM privacy_exceptions e LEFT JOIN users u ON u.id = e.target_id WHERE e.user_id = ? ORDER BY e.created_at DESC')
+    .all(req.auth!.userId);
+  res.json({ exceptions: rows });
+});
+
+app.post('/api/privacy/exceptions', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const kind = String(body.kind ?? '');
+  if (!(PRIVACY_KEYS as readonly string[]).includes(kind)) {
+    res.status(400).json({ error: 'Unknown privacy setting' });
+    return;
+  }
+  const targetId = String(body.user_id ?? '').trim();
+  if (!targetId || targetId === req.auth!.userId) {
+    res.status(400).json({ error: 'Choose another person' });
+    return;
+  }
+  const mode = String(body.mode ?? 'allow').toLowerCase() === 'block' ? 'block' : 'allow';
+  db.prepare('INSERT INTO privacy_exceptions (id, user_id, kind, target_id, mode, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, kind, target_id) DO UPDATE SET mode = excluded.mode').run(
+    newId('pexc'),
+    req.auth!.userId,
+    kind,
+    targetId,
+    mode,
+    new Date().toISOString()
+  );
+  res.json({ ok: true, kind, mode });
+});
+
+app.delete('/api/privacy/exceptions/:id', requireAuth, (req: AuthedRequest, res) => {
+  const result = db.prepare('DELETE FROM privacy_exceptions WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true, removed: Number(result.changes) });
+});
+
+app.get('/api/privacy/retention', requireAuth, (req: AuthedRequest, res) => {
+  const json = privacyJsonFor(req.auth!.userId);
+  res.json({ days: normalizeRetentionDays(json.retention_days), choices: RETENTION_CHOICES });
+});
+
+app.put('/api/privacy/retention', requireAuth, (req: AuthedRequest, res) => {
+  const json = privacyJsonFor(req.auth!.userId);
+  const days = normalizeRetentionDays((req.body ?? {}).days);
+  savePrivacyJson(req.auth!.userId, { ...json, retention_days: days });
+  logSecurityEvent(req.auth!.userId, 'privacy_changed', `retention ${days} days`);
+  res.json({ ok: true, days });
+});
+
+app.get('/api/privacy/consents', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT kind, granted, updated_at FROM privacy_consents WHERE user_id = ?').all(req.auth!.userId) as Array<{ kind: string; granted: number; updated_at: string }>;
+  const map = new Map(rows.map((row) => [row.kind, row]));
+  res.json({
+    consents: CONSENT_KINDS.map((kind) => ({
+      kind,
+      text: consentText(kind),
+      granted: Boolean(map.get(kind)?.granted ?? 0),
+      updated_at: map.get(kind)?.updated_at ?? null,
+    })),
+  });
+});
+
+app.put('/api/privacy/consents/:kind', requireAuth, (req: AuthedRequest, res) => {
+  const kind = normalizeConsentKind(req.params.kind);
+  if (!kind) {
+    res.status(400).json({ error: 'Unknown consent' });
+    return;
+  }
+  const granted = (req.body ?? {}).granted === true || (req.body ?? {}).granted === 1;
+  db.prepare('INSERT INTO privacy_consents (user_id, kind, granted, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET granted = excluded.granted, updated_at = excluded.updated_at').run(
+    req.auth!.userId,
+    kind,
+    granted ? 1 : 0,
+    new Date().toISOString()
+  );
+  res.json({ ok: true, kind, granted });
+});
+
+app.put('/api/chats/:id/forwarding-lock', requireAuth, (req: AuthedRequest, res) => {
+  const member = db.prepare('SELECT 1 AS ok FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(req.params.id, req.auth!.userId);
+  if (!member) {
+    res.status(404).json({ error: 'Chat not found' });
+    return;
+  }
+  const locked = (req.body ?? {}).locked !== false;
+  db.prepare('UPDATE conversations SET forwarding_locked = ? WHERE id = ?').run(locked ? 1 : 0, req.params.id);
+  res.json({ ok: true, forwarding_locked: locked });
+});
+
+app.post('/api/messages/:id/view-once/open', requireAuth, (req: AuthedRequest, res) => {
+  const message = db.prepare('SELECT id, conversation_id, sender_id, media_json, view_once FROM messages WHERE id = ?').get(req.params.id) as
+    | { id: string; conversation_id: string; sender_id: string; media_json?: string | null; view_once?: number | null }
+    | undefined;
+  if (!message || !message.view_once) {
+    res.status(404).json({ error: 'View once media not found' });
+    return;
+  }
+  const member = db.prepare('SELECT 1 AS ok FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(message.conversation_id, req.auth!.userId);
+  if (!member) {
+    res.status(403).json({ error: 'You are not in this chat' });
+    return;
+  }
+  if (message.sender_id === req.auth!.userId) {
+    res.json({ opened: false, reason: 'You sent this media' });
+    return;
+  }
+  const row = db.prepare('SELECT opened_at FROM view_once_opens WHERE message_id = ?').get(message.id) as { opened_at?: string } | undefined;
+  const state = viewOnceState({ opened_at: row?.opened_at ?? null, expires_at: null });
+  if (!state.viewable) {
+    res.status(410).json({ opened: false, reason: state.reason });
+    return;
+  }
+  db.prepare('INSERT INTO view_once_opens (message_id, opened_by, opened_at) VALUES (?, ?, ?)').run(message.id, req.auth!.userId, new Date().toISOString());
+  res.json({ opened: true, media: message.media_json ?? null });
+});
+
+app.get('/api/security/events', requireAuth, (req: AuthedRequest, res) => {
+  const limit = Math.min(100, Math.max(1, Math.round(Number(req.query.limit) || 50)));
+  const rows = db.prepare('SELECT id, kind, severity, detail, created_at FROM security_events WHERE user_id = ? ORDER BY created_at DESC LIMIT ?').all(req.auth!.userId, limit) as Array<Record<string, unknown>>;
+  res.json({ events: rows.map((row) => ({ ...row, text: securityEventText(row.kind) })) });
+});
+
+app.post('/api/security/incidents', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const text = String(body.body ?? '').trim();
+  if (text.length < 10) {
+    res.status(400).json({ error: 'Write at least ten letters about what happened' });
+    return;
+  }
+  const id = newId('sinc');
+  db.prepare('INSERT INTO security_incidents (id, user_id, kind, body, status, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+    id,
+    req.auth!.userId,
+    String(body.kind ?? 'other').slice(0, 40),
+    text.slice(0, 2000),
+    'open',
+    new Date().toISOString()
+  );
+  logSecurityEvent(req.auth!.userId, 'report_sent', String(body.kind ?? 'other'), 'warning');
+  res.status(201).json({ ok: true, id });
+});
+
+app.get('/api/security/health', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const user = db.prepare('SELECT totp_enabled, app_lock_enabled, pin_hash FROM users WHERE id = ?').get(userId) as Record<string, unknown>;
+  const passkeys = db.prepare('SELECT COUNT(*) AS cnt FROM webauthn_credentials WHERE user_id = ?').get(userId) as { cnt: number };
+  const sessions = db.prepare('SELECT COUNT(*) AS cnt FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?').get(userId, new Date().toISOString()) as { cnt: number };
+  const matrix = mergePrivacyMatrix(privacyJsonFor(userId).matrix);
+  const checks: HealthCheck[] = [
+    { key: 'Two factor is on', ok: Boolean(user.totp_enabled), weight: 3 },
+    { key: 'App lock is on', ok: Boolean(user.app_lock_enabled ?? user.pin_hash), weight: 2 },
+    { key: 'A passkey is added', ok: Number(passkeys.cnt) > 0, weight: 2 },
+    { key: 'Phone number is hidden from everyone', ok: matrix.phone_number !== 'everyone', weight: 2 },
+    { key: 'Last seen is limited', ok: matrix.last_seen !== 'everyone', weight: 1 },
+    { key: 'One active session only', ok: Number(sessions.cnt) <= 1, weight: 1 },
+  ];
+  res.json({ health: securityHealth(checks), checks, sessions: Number(sessions.cnt) });
+});
+
+app.get('/api/security/dashboard', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const events = db.prepare('SELECT kind, severity, detail, created_at FROM security_events WHERE user_id = ? ORDER BY created_at DESC LIMIT 10').all(userId) as Array<Record<string, unknown>>;
+  const incidents = db.prepare("SELECT COUNT(*) AS cnt FROM security_incidents WHERE user_id = ? AND status = 'open'").get(userId) as { cnt: number };
+  res.json({
+    events: events.map((row) => ({ ...row, text: securityEventText(row.kind) })),
+    open_incidents: Number(incidents.cnt),
+    tips: [
+      'Turn on two factor',
+      'Add a passkey on this phone',
+      'Set last seen to contacts only',
+      'Check your active sessions each week',
+    ],
+  });
+});
+
+app.get('/api/security/checks', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ checks: ['two_factor', 'app_lock', 'passkey', 'privacy_matrix', 'sessions'], retention_days: [0, 30, 90, 365] });
 });
 
 // ---------- STATUSES & SOCIAL FEED ----------
