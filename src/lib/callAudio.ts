@@ -56,8 +56,6 @@ export function normalizeAudioCallState(value: unknown): AudioCallState {
     timeout: 'ended',
     failed: 'ended',
     reject: 'ended',
-    rejected: 'ended',
-    missed: 'ended',
     cancelled: 'ended',
     canceled: 'ended',
   };
