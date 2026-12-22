@@ -48,6 +48,89 @@ export function canTransferOwnership(actorRole: unknown, targetRole: unknown, is
   return normalizeGroupRole(actorRole) === 'owner' && normalizeGroupRole(targetRole) !== 'owner';
 }
 
+// ---------- Permissions ----------
+
+export const GROUP_PERMISSIONS = [
+  'change_settings',
+  'invite_members',
+  'remove_members',
+  'assign_roles',
+  'pin_messages',
+  'delete_messages',
+  'send_announcements',
+  'transfer_ownership',
+  'view_activity',
+  'start_call',
+  'share_screen',
+] as const;
+
+export type GroupPermission = (typeof GROUP_PERMISSIONS)[number];
+
+const ROLE_PERMISSIONS: Record<GroupRole, GroupPermission[]> = {
+  owner: [...GROUP_PERMISSIONS],
+  admin: [
+    'change_settings',
+    'invite_members',
+    'remove_members',
+    'assign_roles',
+    'pin_messages',
+    'delete_messages',
+    'send_announcements',
+    'view_activity',
+    'start_call',
+    'share_screen',
+  ],
+  moderator: ['remove_members', 'pin_messages', 'delete_messages', 'view_activity', 'start_call', 'share_screen'],
+  member: ['start_call', 'share_screen'],
+};
+
+export function rolePermissions(role: unknown): GroupPermission[] {
+  return [...ROLE_PERMISSIONS[normalizeGroupRole(role)]];
+}
+
+export function normalizePermission(value: unknown): GroupPermission | null {
+  const raw = String(value ?? '').trim().toLowerCase();
+  return (GROUP_PERMISSIONS as readonly string[]).includes(raw) ? (raw as GroupPermission) : null;
+}
+
+export interface PermissionOverride {
+  allow: GroupPermission[];
+  deny: GroupPermission[];
+}
+
+export function parsePermissionOverride(value: unknown): PermissionOverride {
+  const record = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const list = (raw: unknown): GroupPermission[] => {
+    const items = Array.isArray(raw) ? raw : String(raw ?? '').split(',');
+    return items.map((item) => normalizePermission(item)).filter((item): item is GroupPermission => item !== null);
+  };
+  return { allow: list(record.allow ?? record.allow_csv), deny: list(record.deny ?? record.deny_csv) };
+}
+
+export function effectivePermissions(role: unknown, override: unknown = null): GroupPermission[] {
+  const base = rolePermissions(role);
+  const extra = parsePermissionOverride(override);
+  if (normalizeGroupRole(role) === 'owner') return base;
+  const allowed = new Set<GroupPermission>(base);
+  for (const key of extra.allow) allowed.add(key);
+  for (const key of extra.deny) allowed.delete(key);
+  return GROUP_PERMISSIONS.filter((key) => allowed.has(key));
+}
+
+export function hasGroupPermission(role: unknown, permission: unknown, override: unknown = null): boolean {
+  const key = normalizePermission(permission);
+  if (!key) return false;
+  return effectivePermissions(role, override).includes(key);
+}
+
+export function canBeAdmin(role: unknown): boolean {
+  return ['owner', 'admin'].includes(normalizeGroupRole(role));
+}
+
+export function canBeModerator(role: unknown): boolean {
+  return ['owner', 'admin', 'moderator'].includes(normalizeGroupRole(role));
+}
+
 export function adminCount(members: readonly any[] | null | undefined): number {
   return (members || []).filter((row) => ['owner', 'admin'].includes(normalizeGroupRole((row && typeof row === 'object' ? row : {})?.role))).length;
 }

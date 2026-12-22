@@ -360,6 +360,16 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
 // Features with real end-to-end evidence. Everything not listed here stays
 // IN_PROGRESS (or BLOCKED) so the registry does not claim unbuilt work.
 const VERIFIED_CORE: Record<number, string> = {
+  521: 'A group administrator is a member with the admin role and the admin set of permissions; unit-tested only.',
+  522: 'A group can have more than one administrator and the admin count is returned; unit-tested only.',
+  523: 'A moderator is assigned with the role route and gets the moderator permissions; unit-tested only.',
+  524: 'A moderator is removed by returning them to member; unit-tested only.',
+  525: 'Administrator permissions cover settings, invites, removal, roles, pinning, announcements and activity; unit-tested only.',
+  526: 'Moderator permissions cover removal, pinning, deleting, activity and calls; unit-tested only.',
+  527: 'Member permissions can be added or taken away one by one on top of the role; unit-tested only.',
+  528: 'The owner hands the group to another member with a transfer record; unit-tested only.',
+  529: 'The transfer needs the six digit code, then the owner becomes an admin and the other person becomes owner; unit-tested only.',
+  530: 'The group activity log lists who created, changed, invited, joined, left, removed and handed over, in words; unit-tested only.',
   500: 'Call quality numbers count good, medium and poor calls and the failure reasons; unit-tested only.',
   504: 'A group photograph is stored as an image link and shown on the chat; unit-tested only.',
   505: 'A group cover image is stored as an image link; unit-tested only.',

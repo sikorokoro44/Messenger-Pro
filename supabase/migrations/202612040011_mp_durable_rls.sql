@@ -50,6 +50,7 @@ DECLARE
     'mp_social_posts',
     'mp_post_reactions',
     'mp_post_comments',
+    'mp_group_permission_overrides',
     'mp_group_profiles',
     'mp_group_invites',
     'mp_group_activity',

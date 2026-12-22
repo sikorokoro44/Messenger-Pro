@@ -1714,7 +1714,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 51);
+  assert.equal(sqlite.size, 52);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -3718,4 +3718,55 @@ test('Group admin routes and tables exist', () => {
     assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
   }
   assert.match(repoFile('supabase/migrations/202612220009_mp_group_admin.sql'), /mp_group_transfers/);
+});
+
+test('Group permissions: role defaults, overrides and admin routes', async () => {
+  const g = await import('./groupAdmin');
+
+  // Role defaults.
+  assert.equal(g.rolePermissions('owner').length, g.GROUP_PERMISSIONS.length);
+  assert.ok(g.rolePermissions('admin').includes('change_settings'));
+  assert.ok(!g.rolePermissions('admin').includes('transfer_ownership'));
+  assert.ok(g.rolePermissions('moderator').includes('pin_messages'));
+  assert.ok(!g.rolePermissions('moderator').includes('change_settings'));
+  assert.deepEqual(g.rolePermissions('member'), ['start_call', 'share_screen']);
+  assert.equal(g.normalizePermission('Change_Settings'), 'change_settings');
+  assert.equal(g.normalizePermission('fly'), null);
+
+  // Overrides.
+  const raised = g.effectivePermissions('member', { allow: ['pin_messages'], deny: [] });
+  assert.ok(raised.includes('pin_messages'));
+  const lowered = g.effectivePermissions('admin', { allow: [], deny: ['invite_members'] });
+  assert.ok(!lowered.includes('invite_members'));
+  assert.ok(lowered.includes('change_settings'));
+  assert.equal(g.effectivePermissions('owner', { deny: ['transfer_ownership'] }).length, g.GROUP_PERMISSIONS.length);
+  assert.deepEqual(g.parsePermissionOverride({ allow_csv: 'pin_messages,delete_messages', deny: 'fly' }), {
+    allow: ['pin_messages', 'delete_messages'],
+    deny: [],
+  });
+  assert.equal(g.hasGroupPermission('moderator', 'delete_messages'), true);
+  assert.equal(g.hasGroupPermission('member', 'delete_messages'), false);
+  assert.equal(g.hasGroupPermission('member', 'delete_messages', { allow: ['delete_messages'] }), true);
+  assert.equal(g.hasGroupPermission('admin', 'nonsense'), false);
+
+  // Admin and moderator checks.
+  assert.equal(g.canBeAdmin('owner'), true);
+  assert.equal(g.canBeAdmin('moderator'), false);
+  assert.equal(g.canBeModerator('moderator'), true);
+  assert.equal(g.canBeModerator('member'), false);
+
+  // Routes and table.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "/api/groups/:id/permissions",
+    "/api/groups/:id/permissions/:userId",
+    "/api/groups/:id/admins",
+    "/api/groups/:id/admins/:userId",
+    "/api/groups/:id/moderators",
+    "/api/groups/:id/moderators/:userId",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS group_permission_overrides/);
+  assert.match(repoFile('supabase/migrations/202612220010_mp_group_permissions.sql'), /mp_group_permission_overrides/);
 });

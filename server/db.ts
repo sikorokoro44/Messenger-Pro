@@ -402,6 +402,16 @@ export function initSchema(): void {
     );
 
 
+
+    CREATE TABLE IF NOT EXISTS group_permission_overrides (
+      conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      allow_csv TEXT NOT NULL DEFAULT '',
+      deny_csv TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (conversation_id, user_id)
+    );
+
     CREATE TABLE IF NOT EXISTS group_profiles (
       conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
       photo TEXT NOT NULL DEFAULT '',

@@ -54,6 +54,7 @@ export const APP_TABLES: readonly TableSpec[] = [
   { name: 'social_posts', pk: ['id'] },
   { name: 'post_reactions', pk: ['post_id', 'user_id'] },
   { name: 'post_comments', pk: ['id'] },
+  { name: 'group_permission_overrides', pk: ['conversation_id', 'user_id'] },
   { name: 'group_profiles', pk: ['conversation_id'] },
   { name: 'group_invites', pk: ['id'] },
   { name: 'group_activity', pk: ['id'] },

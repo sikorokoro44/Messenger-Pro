@@ -123,12 +123,18 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  GROUP_ROLES,
   activityEntry,
   activityText,
   canAssignRole,
   canManageGroup,
   canRemoveMember,
   canTransferOwnership,
+  effectivePermissions,
+  hasGroupPermission,
+  parsePermissionOverride,
+  rolePermissions,
+  adminCount,
   inviteExpiry as groupInviteExpiry,
   inviteTarget,
   inviteUsable,
@@ -4786,6 +4792,144 @@ app.post('/api/groups/:id/transfer/:transferId/verify', requireAuth, (req: Authe
   db.prepare("UPDATE group_transfers SET status = 'done' WHERE id = ?").run(String(transfer.id));
   logGroupActivity(req.params.id, req.auth!.userId, 'owner_transferred', String(transfer.to_id));
   res.json({ owner: String(transfer.to_id) });
+});
+
+app.get('/api/groups/:id/permissions', requireAuth, (req: AuthedRequest, res) => {
+  const role = myGroupRole(req.params.id, req.auth!.userId);
+  if (!role) {
+    res.status(403).json({ error: 'Only members can see permissions' });
+    return;
+  }
+  const override = db
+    .prepare('SELECT allow_csv, deny_csv FROM group_permission_overrides WHERE conversation_id = ? AND user_id = ?')
+    .get(req.params.id, req.auth!.userId);
+  res.json({
+    role: normalizeGroupRole(role),
+    permissions: effectivePermissions(role, override),
+    roles: GROUP_ROLES.map((name) => ({ name, permissions: rolePermissions(name) })),
+  });
+});
+
+app.put('/api/groups/:id/permissions/:userId', requireAuth, (req: AuthedRequest, res) => {
+  const actorRole = myGroupRole(req.params.id, req.auth!.userId);
+  if (!hasGroupPermission(actorRole, 'assign_roles')) {
+    res.status(403).json({ error: 'You cannot change permissions' });
+    return;
+  }
+  const targetRole = myGroupRole(req.params.id, req.params.userId);
+  if (!targetRole) {
+    res.status(404).json({ error: 'That person is not in this group' });
+    return;
+  }
+  if (normalizeGroupRole(targetRole) === 'owner') {
+    res.status(409).json({ error: 'The owner keeps every permission' });
+    return;
+  }
+  const override = parsePermissionOverride(req.body);
+  db.prepare(
+    `INSERT INTO group_permission_overrides (conversation_id, user_id, allow_csv, deny_csv, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(conversation_id, user_id) DO UPDATE SET allow_csv = excluded.allow_csv,
+       deny_csv = excluded.deny_csv, updated_at = excluded.updated_at`
+  ).run(
+    req.params.id,
+    req.params.userId,
+    override.allow.join(','),
+    override.deny.join(','),
+    new Date().toISOString()
+  );
+  logGroupActivity(req.params.id, req.auth!.userId, 'role_changed', 'permissions');
+  res.json({ permissions: effectivePermissions(targetRole, override) });
+});
+
+app.post('/api/groups/:id/admins', requireAuth, (req: AuthedRequest, res) => {
+  const actorRole = myGroupRole(req.params.id, req.auth!.userId);
+  if (!hasGroupPermission(actorRole, 'assign_roles')) {
+    res.status(403).json({ error: 'Only an owner or admin can add an administrator' });
+    return;
+  }
+  const targetId = String((req.body as Record<string, unknown>)?.userId ?? '');
+  const targetRole = myGroupRole(req.params.id, targetId);
+  if (!targetRole) {
+    res.status(404).json({ error: 'That person is not in this group' });
+    return;
+  }
+  if (!canAssignRole(actorRole, targetRole, 'admin')) {
+    res.status(403).json({ error: 'You cannot make this person an administrator' });
+    return;
+  }
+  db.prepare("UPDATE conversation_members SET role = 'admin' WHERE conversation_id = ? AND user_id = ?").run(
+    req.params.id,
+    targetId
+  );
+  logGroupActivity(req.params.id, req.auth!.userId, 'role_changed', 'admin');
+  broadcastToUser(targetId, 'group:role', { conversationId: req.params.id, role: 'admin' });
+  res.status(201).json({ role: 'admin', admins: adminCount(db.prepare('SELECT role FROM conversation_members WHERE conversation_id = ?').all(req.params.id)) });
+});
+
+app.delete('/api/groups/:id/admins/:userId', requireAuth, (req: AuthedRequest, res) => {
+  const actorRole = myGroupRole(req.params.id, req.auth!.userId);
+  const targetRole = myGroupRole(req.params.id, req.params.userId);
+  if (!hasGroupPermission(actorRole, 'assign_roles')) {
+    res.status(403).json({ error: 'Only an owner or admin can remove an administrator' });
+    return;
+  }
+  if (normalizeGroupRole(targetRole) !== 'admin') {
+    res.status(409).json({ error: 'That person is not an administrator' });
+    return;
+  }
+  db.prepare("UPDATE conversation_members SET role = 'member' WHERE conversation_id = ? AND user_id = ?").run(
+    req.params.id,
+    req.params.userId
+  );
+  logGroupActivity(req.params.id, req.auth!.userId, 'role_changed', 'member');
+  broadcastToUser(req.params.userId, 'group:role', { conversationId: req.params.id, role: 'member' });
+  res.json({ role: 'member' });
+});
+
+app.post('/api/groups/:id/moderators', requireAuth, (req: AuthedRequest, res) => {
+  const actorRole = myGroupRole(req.params.id, req.auth!.userId);
+  if (!hasGroupPermission(actorRole, 'assign_roles')) {
+    res.status(403).json({ error: 'Only an owner or admin can add a moderator' });
+    return;
+  }
+  const targetId = String((req.body as Record<string, unknown>)?.userId ?? '');
+  const targetRole = myGroupRole(req.params.id, targetId);
+  if (!targetRole) {
+    res.status(404).json({ error: 'That person is not in this group' });
+    return;
+  }
+  if (!canAssignRole(actorRole, targetRole, 'moderator')) {
+    res.status(403).json({ error: 'You cannot make this person a moderator' });
+    return;
+  }
+  db.prepare("UPDATE conversation_members SET role = 'moderator' WHERE conversation_id = ? AND user_id = ?").run(
+    req.params.id,
+    targetId
+  );
+  logGroupActivity(req.params.id, req.auth!.userId, 'role_changed', 'moderator');
+  broadcastToUser(targetId, 'group:role', { conversationId: req.params.id, role: 'moderator' });
+  res.status(201).json({ role: 'moderator' });
+});
+
+app.delete('/api/groups/:id/moderators/:userId', requireAuth, (req: AuthedRequest, res) => {
+  const actorRole = myGroupRole(req.params.id, req.auth!.userId);
+  const targetRole = myGroupRole(req.params.id, req.params.userId);
+  if (!hasGroupPermission(actorRole, 'assign_roles')) {
+    res.status(403).json({ error: 'Only an owner or admin can remove a moderator' });
+    return;
+  }
+  if (normalizeGroupRole(targetRole) !== 'moderator') {
+    res.status(409).json({ error: 'That person is not a moderator' });
+    return;
+  }
+  db.prepare("UPDATE conversation_members SET role = 'member' WHERE conversation_id = ? AND user_id = ?").run(
+    req.params.id,
+    req.params.userId
+  );
+  logGroupActivity(req.params.id, req.auth!.userId, 'role_changed', 'member');
+  broadcastToUser(req.params.userId, 'group:role', { conversationId: req.params.id, role: 'member' });
+  res.json({ role: 'member' });
 });
 
 app.get('/api/groups/:id/activity', requireAuth, (req: AuthedRequest, res) => {
