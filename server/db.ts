@@ -401,6 +401,32 @@ export function initSchema(): void {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS group_calls (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      host_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL DEFAULT 'voice',
+      status TEXT NOT NULL DEFAULT 'live',
+      capacity INTEGER NOT NULL DEFAULT 32,
+      lobby_enabled INTEGER NOT NULL DEFAULT 1,
+      screen_share_allowed INTEGER NOT NULL DEFAULT 1,
+      screen_share_host_only INTEGER NOT NULL DEFAULT 0,
+      started_at TEXT NOT NULL,
+      ended_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS call_participants (
+      call_id TEXT NOT NULL REFERENCES group_calls(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      state TEXT NOT NULL DEFAULT 'joined',
+      role TEXT NOT NULL DEFAULT 'member',
+      muted INTEGER NOT NULL DEFAULT 0,
+      hand_raised INTEGER NOT NULL DEFAULT 0,
+      sharing_screen INTEGER NOT NULL DEFAULT 0,
+      joined_at TEXT NOT NULL,
+      PRIMARY KEY (call_id, user_id)
+    );
+
     CREATE TABLE IF NOT EXISTS post_bookmarks (
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       post_id TEXT NOT NULL REFERENCES social_posts(id) ON DELETE CASCADE,

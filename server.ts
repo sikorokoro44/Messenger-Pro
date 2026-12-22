@@ -122,6 +122,23 @@ import {
   summarizeActivity,
   trendingHashtags,
 } from './src/lib/feed';
+import {
+  activeSpeaker,
+  canControlCall,
+  canMuteOthers,
+  canRemoveParticipant,
+  canStartScreenShare,
+  decideJoin,
+  hasRoom,
+  highlightSpeaker,
+  mergeLobbySettings,
+  mergeScreenShareSettings,
+  normalizeCapacity,
+  normalizeGroupCallKind,
+  raisedHands,
+  screenShareQuality,
+  toggleHand,
+} from './src/lib/groupCall';
 import { FEATURE_REGISTRY, PHASE_SUMMARIES } from './src/lib/featureRegistry';
 import { canDirectMessage, parseDeleteScope, resolveStarMutation, validateReportInput } from './server/chatEssentials';
 import { isEncryptedMessageBody, safeMessagePreview, validateE2eeKeyPublishInput } from './server/e2ee';
@@ -4396,6 +4413,246 @@ app.get('/api/statuses/:id/save', requireAuth, (req: AuthedRequest, res) => {
     return;
   }
   res.json({ ok: true, media_path: status.media_path ?? null });
+});
+
+// ---------- GROUP CALLS ----------
+
+function groupCallParticipants(callId: string): Array<Record<string, unknown>> {
+  return db
+    .prepare(
+      `SELECT p.call_id, p.user_id, p.state, p.role, p.muted, p.hand_raised, p.sharing_screen, p.joined_at,
+         u.display_name, u.avatar_url
+       FROM call_participants p JOIN users u ON u.id = p.user_id
+       WHERE p.call_id = ? ORDER BY p.joined_at ASC`
+    )
+    .all(callId) as Array<Record<string, unknown>>;
+}
+
+function groupCallRole(callId: string, userId: string): string {
+  const row = db.prepare('SELECT role FROM call_participants WHERE call_id = ? AND user_id = ?').get(callId, userId) as
+    | { role: string }
+    | undefined;
+  return row?.role ?? 'member';
+}
+
+app.post('/api/group-calls', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body || {}) as Record<string, unknown>;
+  const conversationId = String(body.conversationId ?? body.conversation_id ?? '');
+  if (!conversationId) {
+    res.status(400).json({ error: 'Conversation required' });
+    return;
+  }
+  const member = db
+    .prepare('SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+    .get(conversationId, req.auth!.userId) as { role: string } | undefined;
+  if (!member) {
+    res.status(403).json({ error: 'Only members of this chat can start a call' });
+    return;
+  }
+  const callId = newId('gcall');
+  const now = new Date().toISOString();
+  const capacity = normalizeCapacity(body.capacity);
+  const lobby = mergeLobbySettings(body.lobby);
+  const screen = mergeScreenShareSettings(body.screenShare ?? body.screen_share);
+  db.prepare(
+    `INSERT INTO group_calls (id, conversation_id, host_id, kind, status, capacity, lobby_enabled, screen_share_allowed, screen_share_host_only, started_at)
+     VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?)`
+  ).run(
+    callId,
+    conversationId,
+    req.auth!.userId,
+    normalizeGroupCallKind(body.kind),
+    capacity,
+    lobby.lobbyEnabled ? 1 : 0,
+    screen.allowed ? 1 : 0,
+    screen.hostOnly ? 1 : 0,
+    now
+  );
+  db.prepare(
+    'INSERT INTO call_participants (call_id, user_id, state, role, joined_at) VALUES (?, ?, ?, ?, ?)'
+  ).run(callId, req.auth!.userId, 'joined', 'host', now);
+  const members = db
+    .prepare("SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id != ?")
+    .all(conversationId, req.auth!.userId) as Array<{ user_id: string }>;
+  for (const invitee of members) {
+    db.prepare('INSERT OR IGNORE INTO call_participants (call_id, user_id, state, role, joined_at) VALUES (?, ?, ?, ?, ?)').run(
+      callId,
+      invitee.user_id,
+      'invited',
+      'member',
+      now
+    );
+    broadcastToUser(invitee.user_id, 'group-call:invite', { callId, conversationId, hostId: req.auth!.userId });
+  }
+  res.status(201).json({ id: callId, invited: members.length, capacity });
+});
+
+app.get('/api/group-calls/:id', requireAuth, (req: AuthedRequest, res) => {
+  const call = db.prepare('SELECT * FROM group_calls WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!call) {
+    res.status(404).json({ error: 'Call not found' });
+    return;
+  }
+  const participants = groupCallParticipants(req.params.id);
+  res.json({
+    call,
+    participants,
+    speaker: activeSpeaker(participants),
+    highlighted: highlightSpeaker(participants),
+    raised_hands: raisedHands(participants),
+  });
+});
+
+app.post('/api/group-calls/:id/join', requireAuth, (req: AuthedRequest, res) => {
+  const call = db.prepare('SELECT * FROM group_calls WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!call) {
+    res.status(404).json({ error: 'Call not found' });
+    return;
+  }
+  const member = db
+    .prepare('SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+    .get(String(call.conversation_id), req.auth!.userId);
+  const participants = groupCallParticipants(req.params.id);
+  const decision = decideJoin(participants, call.capacity, {
+    allowed: Boolean(member),
+    status: call.status,
+    role: groupCallRole(req.params.id, req.auth!.userId),
+    lobby: { lobbyEnabled: Boolean(call.lobby_enabled) },
+  });
+  if (decision === 'refuse') {
+    res.status(403).json({ error: 'This call is full or has ended' });
+    return;
+  }
+  const state = decision === 'lobby' ? 'waiting' : 'joined';
+  db.prepare(
+    `INSERT INTO call_participants (call_id, user_id, state, role, joined_at) VALUES (?, ?, ?, 'member', ?)
+     ON CONFLICT(call_id, user_id) DO UPDATE SET state = excluded.state`
+  ).run(req.params.id, req.auth!.userId, state, new Date().toISOString());
+  res.json({ state, lobby: decision === 'lobby' });
+});
+
+app.post('/api/group-calls/:id/admit/:userId', requireAuth, (req: AuthedRequest, res) => {
+  const call = db.prepare('SELECT * FROM group_calls WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!call) {
+    res.status(404).json({ error: 'Call not found' });
+    return;
+  }
+  const role = groupCallRole(req.params.id, req.auth!.userId);
+  if (!canControlCall(role)) {
+    res.status(403).json({ error: 'Only the host can let people in' });
+    return;
+  }
+  const participants = groupCallParticipants(req.params.id);
+  if (!hasRoom(participants, call.capacity)) {
+    res.status(409).json({ error: 'This call is full' });
+    return;
+  }
+  db.prepare(`UPDATE call_participants SET state = 'joined' WHERE call_id = ? AND user_id = ?`).run(
+    req.params.id,
+    req.params.userId
+  );
+  broadcastToUser(req.params.userId, 'group-call:admitted', { callId: req.params.id });
+  res.json({ state: 'joined' });
+});
+
+app.post('/api/group-calls/:id/leave', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare(`UPDATE call_participants SET state = 'left', sharing_screen = 0 WHERE call_id = ? AND user_id = ?`).run(
+    req.params.id,
+    req.auth!.userId
+  );
+  res.json({ ok: true });
+});
+
+app.post('/api/group-calls/:id/end', requireAuth, (req: AuthedRequest, res) => {
+  const role = groupCallRole(req.params.id, req.auth!.userId);
+  if (!canControlCall(role)) {
+    res.status(403).json({ error: 'Only the host can end the call' });
+    return;
+  }
+  const now = new Date().toISOString();
+  db.prepare(`UPDATE group_calls SET status = 'ended', ended_at = ? WHERE id = ?`).run(now, req.params.id);
+  db.prepare(`UPDATE call_participants SET state = 'left' WHERE call_id = ?`).run(req.params.id);
+  res.json({ ok: true, ended_at: now });
+});
+
+app.post('/api/group-calls/:id/mute/:userId', requireAuth, (req: AuthedRequest, res) => {
+  const role = groupCallRole(req.params.id, req.auth!.userId);
+  const isSelf = req.params.userId === req.auth!.userId;
+  if (!isSelf && !canMuteOthers(role)) {
+    res.status(403).json({ error: 'Only a host or moderator can mute other people' });
+    return;
+  }
+  const muted = (req.body as Record<string, unknown>)?.muted !== false;
+  db.prepare('UPDATE call_participants SET muted = ? WHERE call_id = ? AND user_id = ?').run(
+    muted ? 1 : 0,
+    req.params.id,
+    req.params.userId
+  );
+  broadcastToUser(req.params.userId, 'group-call:muted', { callId: req.params.id, muted });
+  res.json({ muted });
+});
+
+app.post('/api/group-calls/:id/remove/:userId', requireAuth, (req: AuthedRequest, res) => {
+  const role = groupCallRole(req.params.id, req.auth!.userId);
+  if (!canRemoveParticipant(role, req.params.userId === req.auth!.userId)) {
+    res.status(403).json({ error: 'Only a host or moderator can remove people' });
+    return;
+  }
+  db.prepare(`UPDATE call_participants SET state = 'removed', sharing_screen = 0 WHERE call_id = ? AND user_id = ?`).run(
+    req.params.id,
+    req.params.userId
+  );
+  broadcastToUser(req.params.userId, 'group-call:removed', { callId: req.params.id });
+  res.json({ removed: true });
+});
+
+app.post('/api/group-calls/:id/hand', requireAuth, (req: AuthedRequest, res) => {
+  const row = db
+    .prepare('SELECT hand_raised FROM call_participants WHERE call_id = ? AND user_id = ?')
+    .get(req.params.id, req.auth!.userId) as { hand_raised: number } | undefined;
+  const next = toggleHand({ hand_raised: Boolean(row?.hand_raised) }).hand_raised ? 1 : 0;
+  db.prepare('UPDATE call_participants SET hand_raised = ? WHERE call_id = ? AND user_id = ?').run(
+    next,
+    req.params.id,
+    req.auth!.userId
+  );
+  res.json({ hand_raised: Boolean(next) });
+});
+
+app.post('/api/group-calls/:id/screen-share', requireAuth, (req: AuthedRequest, res) => {
+  const call = db.prepare('SELECT * FROM group_calls WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!call) {
+    res.status(404).json({ error: 'Call not found' });
+    return;
+  }
+  const role = groupCallRole(req.params.id, req.auth!.userId);
+  const settings = {
+    allowed: Boolean(call.screen_share_allowed),
+    hostOnly: Boolean(call.screen_share_host_only),
+  };
+  if (!canStartScreenShare(role, settings)) {
+    res.status(403).json({ error: 'Screen sharing is not allowed for you in this call' });
+    return;
+  }
+  const action = String((req.body as Record<string, unknown>)?.action ?? 'start');
+  if (action === 'stop') {
+    db.prepare('UPDATE call_participants SET sharing_screen = 0 WHERE call_id = ?').run(req.params.id);
+    broadcastToUser(req.auth!.userId, 'group-call:screen-share', { callId: req.params.id, sharing: false });
+    res.json({ sharing: false });
+    return;
+  }
+  db.prepare('UPDATE call_participants SET sharing_screen = 0 WHERE call_id = ?').run(req.params.id);
+  db.prepare('UPDATE call_participants SET sharing_screen = 1 WHERE call_id = ? AND user_id = ?').run(
+    req.params.id,
+    req.auth!.userId
+  );
+  const quality = screenShareQuality(
+    (req.body as Record<string, unknown>)?.width,
+    (req.body as Record<string, unknown>)?.height,
+    (req.body as Record<string, unknown>)?.fps
+  );
+  broadcastToUser(req.auth!.userId, 'group-call:screen-share', { callId: req.params.id, sharing: true });
+  res.json({ sharing: true, quality });
 });
 
 app.get('/api/social/posts', requireAuth, (req: AuthedRequest, res) => {

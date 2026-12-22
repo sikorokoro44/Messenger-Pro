@@ -1714,7 +1714,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 41);
+  assert.equal(sqlite.size, 43);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -3382,4 +3382,105 @@ test('Social profile, settings, suggestions, activity, dashboard and moderation 
   assert.match(server, /app\.get\('\/api\/social\/dashboard'/);
   assert.match(server, /app\.post\('\/api\/admin\/social\/posts\/:id\/remove'/);
   assert.match(server, /activityVisibility === 'only_me'/);
+});
+
+test('Group calls: lobby, capacity, roles, speaker, mute, hands and screen sharing', async () => {
+  const g = await import('./groupCall');
+
+  // Kind and state.
+  assert.equal(g.normalizeGroupCallKind('video'), 'video');
+  assert.equal(g.normalizeGroupCallKind(''), 'voice');
+  assert.equal(g.normalizeGroupCallStatus('active'), 'live');
+  assert.equal(g.normalizeGroupCallStatus('closed'), 'ended');
+
+  // Capacity.
+  assert.equal(g.normalizeCapacity(1), 2);
+  assert.equal(g.normalizeCapacity(500), 100);
+  assert.equal(g.normalizeCapacity('nonsense'), g.DEFAULT_GROUP_CALL_CAPACITY);
+
+  // Who is in the call.
+  const participants = [
+    { user_id: 'host', state: 'joined', role: 'host', muted: false },
+    { user_id: 'a', state: 'joined', role: 'member', muted: true },
+    { user_id: 'b', state: 'waiting', role: 'member' },
+    { user_id: 'c', state: 'left', role: 'member' },
+  ];
+  assert.equal(g.participantCount(participants), 2);
+  assert.equal(g.hasRoom(participants, 3), true);
+  assert.equal(g.hasRoom(participants, 2), false);
+
+  // Join decisions: lobby, join and refuse.
+  assert.equal(g.decideJoin(participants, 10, { role: 'member', lobby: { lobbyEnabled: true } }), 'lobby');
+  assert.equal(g.decideJoin(participants, 10, { role: 'member', lobby: { lobbyEnabled: false } }), 'join');
+  assert.equal(g.decideJoin(participants, 10, { role: 'host', lobby: { lobbyEnabled: true } }), 'join');
+  assert.equal(g.decideJoin(participants, 10, { role: 'member', isAdmitted: true }), 'join');
+  assert.equal(g.decideJoin(participants, 2, { role: 'member' }), 'refuse');
+  assert.equal(g.decideJoin(participants, 10, { status: 'ended' }), 'refuse');
+  assert.equal(g.decideJoin(participants, 10, { allowed: false }), 'refuse');
+
+  // Roles and controls.
+  assert.equal(g.canControlCall('host'), true);
+  assert.equal(g.canControlCall('moderator'), true);
+  assert.equal(g.canControlCall('member'), false);
+  assert.equal(g.canRemoveParticipant('host', true), false);
+  assert.equal(g.canRemoveParticipant('host', false), true);
+  assert.equal(g.canMuteOthers('member'), false);
+
+  // Active speaker and highlighting.
+  const now = new Date('2026-12-22T12:00:00.000Z').getTime();
+  const levels = [
+    { user_id: 'a', level: 0.2, last_spoke_at: '2026-12-22T11:59:59.500Z' },
+    { user_id: 'b', level: 0.6, last_spoke_at: '2026-12-22T11:59:59.800Z' },
+    { user_id: 'c', level: 0.0, last_spoke_at: '2026-12-22T11:59:59.800Z' },
+  ];
+  assert.equal(g.activeSpeaker(levels, now), 'b');
+  assert.deepEqual(g.highlightSpeaker(levels, now), ['b']);
+  assert.equal(g.activeSpeaker([{ user_id: 'a', level: 0.01 }], now), null);
+  assert.equal(g.isSpeaking(0.05), true);
+  assert.equal(g.isSpeaking(0.01), false);
+  assert.deepEqual(g.highlightSpeaker([], now), []);
+
+  // Mute controls.
+  assert.equal(g.participantMuted({ muted: true }), true);
+  assert.deepEqual(g.setParticipantMute({}, true), { muted: true });
+  const mutedAll = g.muteAllExcept(participants, 'host');
+  assert.equal(g.participantMuted(mutedAll.find((row: any) => row.user_id === 'host')), false);
+  assert.equal(g.participantMuted(mutedAll.find((row: any) => row.user_id === 'a')), true);
+
+  // Participant ordering puts the host first.
+  assert.deepEqual(g.sortParticipants(participants, 'host').map((row: any) => row.user_id), ['host', 'a']);
+
+  // Hands.
+  assert.equal(g.toggleHand({}).hand_raised, true);
+  assert.equal(g.toggleHand({ hand_raised: true }).hand_raised, false);
+  assert.deepEqual(g.raisedHands([{ user_id: 'a', hand_raised: true }, { user_id: 'b' }]), ['a']);
+
+  // Screen sharing permissions and quality.
+  assert.equal(g.canStartScreenShare('member', { allowed: true, hostOnly: false }), true);
+  assert.equal(g.canStartScreenShare('member', { allowed: false }), false);
+  assert.equal(g.canStartScreenShare('member', { allowed: true, hostOnly: true }), false);
+  assert.equal(g.canStartScreenShare('host', { allowed: true, hostOnly: true }), true);
+  assert.equal(g.canStopScreenShare('a', 'a', 'member'), true);
+  assert.equal(g.canStopScreenShare('a', 'b', 'member'), false);
+  assert.equal(g.canStopScreenShare('a', 'b', 'moderator'), true);
+  assert.equal(g.screenShareQuality(1920, 1080, 30), 'high');
+  assert.equal(g.screenShareQuality(960, 540, 15), 'medium');
+  assert.equal(g.screenShareQuality(320, 240, 5), 'low');
+});
+
+test('Group call routes exist with host controls and lobby', () => {
+  const server = repoFile('server.ts');
+  assert.match(server, /app\.post\('\/api\/group-calls'/);
+  assert.match(server, /app\.get\('\/api\/group-calls\/:id'/);
+  assert.match(server, /app\.post\('\/api\/group-calls\/:id\/join'/);
+  assert.match(server, /app\.post\('\/api\/group-calls\/:id\/leave'/);
+  assert.match(server, /app\.post\('\/api\/group-calls\/:id\/end'/);
+  assert.match(server, /app\.post\('\/api\/group-calls\/:id\/mute\/:userId'/);
+  assert.match(server, /app\.post\('\/api\/group-calls\/:id\/remove\/:userId'/);
+  assert.match(server, /app\.post\('\/api\/group-calls\/:id\/hand'/);
+  assert.match(server, /app\.post\('\/api\/group-calls\/:id\/screen-share'/);
+  assert.match(server, /app\.post\('\/api\/group-calls\/:id\/admit\/:userId'/);
+  assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS group_calls/);
+  assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS call_participants/);
+  assert.match(repoFile('supabase/migrations/202612220007_mp_group_calls.sql'), /mp_call_participants/);
 });
