@@ -113,6 +113,37 @@ import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage,
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import {
+  threadList,
+  threadParticipants,
+  threadReplies,
+  threadRootId,
+  threadSummary,
+  threadTitle,
+} from './threads';
+import {
+  STICKER_RECENT_LIMIT,
+  favouriteStickers,
+  normalizeSticker,
+  packError,
+  packName,
+  recentStickers,
+  searchStickers,
+  stickerError,
+  stickerTags,
+} from './stickers';
+import {
+  LANGUAGE_NAMES,
+  languageName,
+  needsTranslation,
+  normalizeLang,
+  searchTranscripts,
+  shouldTranscribe,
+  transcriptExcerpt,
+  transcriptText,
+  translatePrompt,
+  translateRequest,
+} from './transcribe';
+import {
   ATTACHMENT_MAX_BYTES,
   BLOCKED_EXTENSIONS,
   attachmentError,
@@ -1895,7 +1926,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 70);
+  assert.equal(sqlite.size, 75);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -5160,4 +5191,101 @@ test('Media library and privacy: filters, forwarding, limits, visibility, blocks
   }
   assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS blocked_users/);
   assert.match(repoFile('supabase/migrations/202612220021_mp_media_privacy.sql'), /ADD COLUMN IF NOT EXISTS last_seen_visibility/);
+});
+
+test('Threads, stickers, transcripts and translation helpers', () => {
+  // Threads.
+  const root = { id: 'm1', body: 'Plan for Friday', sender_id: 'u1', created_at: '2026-12-01T10:00:00Z', reply_to_id: null };
+  const replies = [
+    { id: 'm2', body: 'Yes', sender_id: 'u2', created_at: '2026-12-01T10:05:00Z', reply_to_id: 'm1' },
+    { id: 'm3', body: 'Later', sender_id: 'u3', created_at: '2026-12-01T10:02:00Z', reply_to_id: 'm1' },
+    { id: 'm4', body: 'Deep', sender_id: 'u2', created_at: '2026-12-01T10:06:00Z', reply_to_id: 'm2' },
+  ];
+  assert.equal(threadRootId({ reply_to_id: 'm1' }), 'm1');
+  assert.equal(threadRootId({}), null);
+  assert.equal(threadTitle({ body: 'Plan for Friday' }), 'Plan for Friday');
+  assert.equal(threadTitle({ body: '' }), 'Thread');
+  assert.equal(threadTitle({ body: 'x'.repeat(200) }).length, 83);
+  assert.equal(threadReplies([root, ...replies], 'm1').length, 2);
+  assert.equal(threadReplies([root, ...replies], 'm1')[0].id, 'm3');
+  assert.deepEqual(threadParticipants([root, ...replies]), ['u1', 'u2', 'u3']);
+  assert.equal(threadSummary(root, [replies[0]]), '1 reply by 1 person');
+  assert.equal(threadSummary(root, []), 'No replies yet');
+  const list = threadList([root, ...replies]);
+  assert.equal(list.length, 2);
+  assert.equal(list[0].root.id, 'm2');
+  assert.equal(list.find((t) => t.root.id === 'm1')?.replies, 2);
+  assert.equal(list.find((t) => t.root.id === 'm2')?.replies, 1);
+
+  // Stickers.
+  assert.deepEqual(stickerTags('Funny, funny , cat'), ['funny', 'cat']);
+  assert.equal(stickerTags('a,b,c,d,e,f').length, 5);
+  assert.deepEqual(normalizeSticker({ emoji: '😀', tags: 'happy' }), { emoji: '😀', tags: ['happy'], file_path: '' });
+  assert.equal(normalizeSticker({}).emoji, '🙂');
+  assert.equal(stickerError({}), 'Add an emoji or an image');
+  assert.equal(stickerError({ file_path: 'javascript:bad' }), 'Image link is not safe');
+  assert.equal(stickerError({ emoji: '😀' }), null);
+  assert.equal(packName('  My  pack '), 'My pack');
+  assert.equal(packName(''), 'My stickers');
+  assert.equal(packError('', 0), 'Give the sticker pack a name');
+  assert.equal(packError('P', 20), 'You can keep 20 sticker packs');
+  const stickers = [
+    { id: 's1', emoji: '😀', tags: 'happy,cat', last_used_at: '2026-12-01T10:00:00Z', favourite: 1 },
+    { id: 's2', emoji: '🐶', tags: 'dog', last_used_at: '2026-12-02T10:00:00Z', favourite: 0 },
+  ];
+  assert.equal(searchStickers(stickers, 'cat').length, 1);
+  assert.equal(searchStickers(stickers, 'happy cat').length, 1);
+  assert.equal(searchStickers(stickers, '').length, 2);
+  assert.equal(recentStickers(stickers)[0].id, 's2');
+  assert.equal(recentStickers(stickers, 1).length, 1);
+  assert.equal(favouriteStickers(stickers).length, 1);
+  assert.equal(STICKER_RECENT_LIMIT, 12);
+
+  // Transcripts.
+  assert.equal(transcriptText('  hello \n world '), 'hello world');
+  assert.equal(transcriptText('x'.repeat(5000)).length, 4000);
+  assert.equal(transcriptExcerpt('one two three four', 9), 'one tw...');
+  assert.equal(transcriptExcerpt('short', 9), 'short');
+  assert.equal(shouldTranscribe(30), true);
+  assert.equal(shouldTranscribe(0), false);
+  assert.equal(shouldTranscribe(900), false);
+  assert.equal(shouldTranscribe(30, false), false);
+  assert.equal(searchTranscripts([{ text: 'meet at noon' }, { text: 'call mum' }], 'noon').length, 1);
+  assert.equal(searchTranscripts([{ text: 'meet at noon' }], '').length, 0);
+
+  // Translation.
+  assert.equal(normalizeLang('SS'), 'ss');
+  assert.equal(normalizeLang('xx'), 'en');
+  assert.equal(languageName('ss'), 'siSwati');
+  assert.equal(LANGUAGE_NAMES.af, 'Afrikaans');
+  assert.equal(needsTranslation('hello', 'ss', 'en'), true);
+  assert.equal(needsTranslation('hello', 'en', 'en'), false);
+  assert.equal(needsTranslation('', 'en'), false);
+  const request = translateRequest('  Sawubona ', 'ss');
+  assert.equal(request?.text, 'Sawubona');
+  assert.equal(request?.language, 'siSwati');
+  assert.equal(translateRequest('', 'en'), null);
+  assert.match(String(translatePrompt('Hello', 'zu')), /isiZulu/);
+  assert.equal(translatePrompt('', 'zu'), null);
+
+  // Routes.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/messages/:id/thread'",
+    "app.get('/api/conversations/:id/threads'",
+    "app.post('/api/messages/:id/thread/follow'",
+    "app.get('/api/stickers/packs'",
+    "app.post('/api/stickers/:id/send'",
+    "app.get('/api/stickers/recent'",
+    "app.post('/api/messages/:id/transcribe'",
+    "app.get('/api/messages/:id/transcript'",
+    "app.get('/api/conversations/:id/transcripts/search'",
+    "app.get('/api/translation/settings'",
+    "app.post('/api/translation/request'",
+    "app.get('/api/messages/:id/info'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS sticker_packs/);
+  assert.match(repoFile('supabase/migrations/202612220022_mp_threads_stickers.sql'), /CREATE TABLE IF NOT EXISTS public\.mp_voice_transcripts/);
 });

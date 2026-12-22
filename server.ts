@@ -123,6 +123,33 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  threadList,
+  threadParticipants,
+  threadReplies,
+  threadSummary,
+  threadTitle,
+  type ThreadMessage,
+} from './src/lib/threads';
+import {
+  favouriteStickers,
+  normalizeSticker,
+  packError,
+  packName,
+  recentStickers,
+  searchStickers,
+  stickerError,
+  type StickerRow,
+} from './src/lib/stickers';
+import {
+  LANGUAGE_NAMES,
+  languageName,
+  normalizeLang,
+  searchTranscripts,
+  transcriptExcerpt,
+  transcriptText,
+  translatePrompt,
+} from './src/lib/transcribe';
+import {
   BLOCKED_EXTENSIONS,
   ATTACHMENT_MAX_BYTES,
   MEDIA_KINDS,
@@ -7815,6 +7842,299 @@ app.delete('/api/drafts/:conversationId', requireAuth, (req: AuthedRequest, res)
 });
 
 // ---------- SETTINGS, BACKUPS & STORAGE ----------
+
+// ---------- THREADS ----------
+
+function messageForUser(messageId: string, userId: string): Record<string, unknown> | null {
+  const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId) as Record<string, unknown> | undefined;
+  if (!row) return null;
+  if (!isMemberOf(String(row.conversation_id), userId)) return null;
+  return row;
+}
+
+app.get('/api/messages/:id/thread', requireAuth, (req: AuthedRequest, res) => {
+  const root = messageForUser(req.params.id, req.auth!.userId);
+  if (!root) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+  const all = db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND deleted_for_everyone = 0').all(String(root.conversation_id)) as ThreadMessage[];
+  const replies = threadReplies(all, root.id);
+  const follow = db.prepare('SELECT muted, created_at FROM thread_follows WHERE message_id = ? AND user_id = ?').get(String(root.id), req.auth!.userId) as
+    | { muted: number; created_at: string }
+    | undefined;
+  res.json({
+    root: { id: root.id, body: root.body, sender_id: root.sender_id, created_at: root.created_at },
+    title: threadTitle(root),
+    replies,
+    participants: threadParticipants([root as ThreadMessage, ...replies]),
+    summary: threadSummary(root as ThreadMessage, replies),
+    following: Boolean(follow),
+    muted: Boolean(follow?.muted),
+  });
+});
+
+app.get('/api/conversations/:id/threads', requireAuth, (req: AuthedRequest, res) => {
+  if (!isMemberOf(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Not a member of this conversation' });
+    return;
+  }
+  const rows = db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND deleted_for_everyone = 0').all(req.params.id) as ThreadMessage[];
+  res.json({ threads: threadList(rows) });
+});
+
+app.post('/api/messages/:id/thread/follow', requireAuth, (req: AuthedRequest, res) => {
+  const root = messageForUser(req.params.id, req.auth!.userId);
+  if (!root) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+  const muted = (req.body ?? {}).muted ? 1 : 0;
+  db.prepare('INSERT INTO thread_follows (message_id, user_id, muted, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(message_id, user_id) DO UPDATE SET muted = excluded.muted').run(
+    String(root.id),
+    req.auth!.userId,
+    muted,
+    new Date().toISOString()
+  );
+  res.json({ ok: true, following: true, muted: Boolean(muted) });
+});
+
+app.delete('/api/messages/:id/thread/follow', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM thread_follows WHERE message_id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true, following: false });
+});
+
+// ---------- STICKERS ----------
+
+app.get('/api/stickers/packs', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare(
+      `SELECT p.id, p.name, p.cover_emoji, p.is_public, p.owner_id, (SELECT COUNT(*) FROM stickers s WHERE s.pack_id = p.id) AS stickers
+       FROM sticker_packs p WHERE p.is_public = 1 OR p.owner_id = ? ORDER BY p.created_at DESC`
+    )
+    .all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({ packs: rows.map((r) => ({ ...r, mine: r.owner_id === req.auth!.userId })) });
+});
+
+app.post('/api/stickers/packs', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const count = (db.prepare('SELECT COUNT(*) AS cnt FROM sticker_packs WHERE owner_id = ?').get(userId) as { cnt: number }).cnt;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const problem = packError(body.name, Number(count));
+  if (problem) {
+    res.status(400).json({ error: problem });
+    return;
+  }
+  const id = newId('spk');
+  db.prepare('INSERT INTO sticker_packs (id, owner_id, name, cover_emoji, is_public, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+    id,
+    userId,
+    packName(body.name),
+    String(body.cover_emoji ?? '🙂').slice(0, 8),
+    body.is_public ? 1 : 0,
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, name: packName(body.name) });
+});
+
+app.delete('/api/stickers/packs/:id', requireAuth, (req: AuthedRequest, res) => {
+  const result = db.prepare('DELETE FROM sticker_packs WHERE id = ? AND owner_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true, removed: Number(result.changes) });
+});
+
+app.post('/api/stickers/packs/:id/stickers', requireAuth, (req: AuthedRequest, res) => {
+  const pack = db.prepare('SELECT id FROM sticker_packs WHERE id = ? AND owner_id = ?').get(req.params.id, req.auth!.userId);
+  if (!pack) {
+    res.status(404).json({ error: 'Sticker pack not found' });
+    return;
+  }
+  const problem = stickerError(req.body);
+  if (problem) {
+    res.status(400).json({ error: problem });
+    return;
+  }
+  const sticker = normalizeSticker(req.body);
+  const id = newId('stk');
+  db.prepare('INSERT INTO stickers (id, pack_id, emoji, tags, file_path, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+    id,
+    req.params.id,
+    sticker.emoji,
+    sticker.tags.join(','),
+    sticker.file_path,
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, ...sticker });
+});
+
+app.get('/api/stickers/search', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare(
+      `SELECT s.* FROM stickers s JOIN sticker_packs p ON p.id = s.pack_id WHERE p.is_public = 1 OR p.owner_id = ? ORDER BY s.created_at DESC LIMIT 500`
+    )
+    .all(req.auth!.userId) as StickerRow[];
+  res.json({ stickers: searchStickers(rows, req.query.q).slice(0, 60) });
+});
+
+app.get('/api/stickers/recent', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare(
+      `SELECT s.*, f.uses, f.favourite, f.last_used_at FROM sticker_prefs f JOIN stickers s ON s.id = f.sticker_id WHERE f.user_id = ? ORDER BY f.last_used_at DESC LIMIT 60`
+    )
+    .all(req.auth!.userId) as StickerRow[];
+  res.json({ recent: recentStickers(rows), favourites: favouriteStickers(rows) });
+});
+
+app.post('/api/stickers/:id/send', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const conversationId = String((req.body ?? {}).conversation_id ?? (req.body ?? {}).conversationId ?? '');
+  const sticker = db.prepare('SELECT s.*, p.is_public, p.owner_id FROM stickers s JOIN sticker_packs p ON p.id = s.pack_id WHERE s.id = ?').get(req.params.id) as
+    | (StickerRow & { is_public: number; owner_id: string })
+    | undefined;
+  if (!sticker || (!sticker.is_public && sticker.owner_id !== userId)) {
+    res.status(404).json({ error: 'Sticker not found' });
+    return;
+  }
+  if (!isMemberOf(conversationId, userId)) {
+    res.status(403).json({ error: 'Not a member of this conversation' });
+    return;
+  }
+  const id = newId('msg');
+  const now = new Date().toISOString();
+  db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, metadata_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    id,
+    conversationId,
+    userId,
+    String(sticker.emoji ?? ''),
+    'sticker',
+    JSON.stringify({ sticker_id: sticker.id, pack_id: sticker.pack_id, file_path: sticker.file_path }),
+    now
+  );
+  db.prepare(
+    'INSERT INTO sticker_prefs (user_id, sticker_id, uses, favourite, last_used_at) VALUES (?, ?, 1, 0, ?) ON CONFLICT(user_id, sticker_id) DO UPDATE SET uses = uses + 1, last_used_at = excluded.last_used_at'
+  ).run(userId, sticker.id, now);
+  res.status(201).json({ ok: true, message_id: id, sticker_id: sticker.id });
+});
+
+app.post('/api/stickers/:id/favourite', requireAuth, (req: AuthedRequest, res) => {
+  const now = new Date().toISOString();
+  db.prepare('INSERT INTO sticker_prefs (user_id, sticker_id, uses, favourite, last_used_at) VALUES (?, ?, 0, 1, ?) ON CONFLICT(user_id, sticker_id) DO UPDATE SET favourite = 1').run(
+    req.auth!.userId,
+    req.params.id,
+    now
+  );
+  res.json({ ok: true, favourite: true });
+});
+
+app.delete('/api/stickers/:id/favourite', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('UPDATE sticker_prefs SET favourite = 0 WHERE user_id = ? AND sticker_id = ?').run(req.auth!.userId, req.params.id);
+  res.json({ ok: true, favourite: false });
+});
+
+// ---------- VOICE TRANSCRIPTS ----------
+
+app.post('/api/messages/:id/transcribe', requireAuth, (req: AuthedRequest, res) => {
+  const row = messageForUser(req.params.id, req.auth!.userId);
+  if (!row) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const text = transcriptText(body.text);
+  if (!text) {
+    res.status(400).json({ error: 'Transcript text is empty' });
+    return;
+  }
+  const now = new Date().toISOString();
+  db.prepare(
+    'INSERT INTO voice_transcripts (message_id, text, language, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(message_id) DO UPDATE SET text = excluded.text, language = excluded.language, edited_at = excluded.created_at'
+  ).run(String(row.id), text, normalizeLang(body.language), now);
+  res.status(201).json({ ok: true, transcript: { message_id: row.id, text, language: normalizeLang(body.language) } });
+});
+
+app.get('/api/messages/:id/transcript', requireAuth, (req: AuthedRequest, res) => {
+  const row = messageForUser(req.params.id, req.auth!.userId);
+  if (!row) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+  const transcript = db.prepare('SELECT text, language, created_at FROM voice_transcripts WHERE message_id = ?').get(String(row.id)) as
+    | { text: string; language: string; created_at: string }
+    | undefined;
+  res.json({ transcript: transcript ?? null, excerpt: transcript ? transcriptExcerpt(transcript.text) : '' });
+});
+
+app.get('/api/conversations/:id/transcripts/search', requireAuth, (req: AuthedRequest, res) => {
+  if (!isMemberOf(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Not a member of this conversation' });
+    return;
+  }
+  const rows = db
+    .prepare(
+      `SELECT t.message_id, t.text, t.language, t.created_at FROM voice_transcripts t JOIN messages m ON m.id = t.message_id WHERE m.conversation_id = ? LIMIT 500`
+    )
+    .all(req.params.id) as Array<Record<string, unknown>>;
+  res.json({ results: searchTranscripts(rows, req.query.q) });
+});
+
+// ---------- TRANSLATION ----------
+
+function translationSettings(userId: string): { translate_incoming: boolean; target: string } {
+  const row = (db.prepare('SELECT translate_incoming, translate_target FROM user_settings WHERE user_id = ?').get(userId) as Record<string, unknown>) || {};
+  return { translate_incoming: row.translate_incoming === 1 || row.translate_incoming === true, target: normalizeLang(row.translate_target) };
+}
+
+app.get('/api/translation/settings', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ settings: translationSettings(req.auth!.userId), languages: Object.keys(LANGUAGE_NAMES).map((code) => ({ code, name: LANGUAGE_NAMES[code] })) });
+});
+
+app.put('/api/translation/settings', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const on = body.translate_incoming === true || body.translate_incoming === 1 ? 1 : 0;
+  const target = normalizeLang(body.target);
+  db.prepare('UPDATE user_settings SET translate_incoming = ?, translate_target = ? WHERE user_id = ?').run(on, target, req.auth!.userId);
+  res.json({ settings: { translate_incoming: Boolean(on), target } });
+});
+
+app.post('/api/translation/request', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const prompt = translatePrompt(body.text, body.target);
+  if (!prompt) {
+    res.status(400).json({ error: 'Message text is empty' });
+    return;
+  }
+  res.json({ prompt, language: languageName(body.target), target: normalizeLang(body.target) });
+});
+
+// ---------- MESSAGE INFO ----------
+
+app.get('/api/messages/:id/info', requireAuth, (req: AuthedRequest, res) => {
+  const row = messageForUser(req.params.id, req.auth!.userId);
+  if (!row) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+  const receipts = db.prepare('SELECT user_id, status, updated_at FROM message_receipts WHERE message_id = ?').all(String(row.id)) as Array<Record<string, unknown>>;
+  const attachment = row.attachment_id ? db.prepare('SELECT filename, size_bytes, mime_type FROM attachments WHERE id = ?').get(String(row.attachment_id)) : null;
+  res.json({
+    message: {
+      id: row.id,
+      body: row.body,
+      msg_type: row.msg_type,
+      created_at: row.created_at,
+      edited_at: row.edited_at,
+      forwarded_from_id: row.forwarded_from_id,
+      scheduled_for: row.scheduled_for,
+      expires_at: row.expires_at,
+      view_once: Boolean(row.view_once),
+      deleted_for_everyone: Boolean(row.deleted_for_everyone),
+    },
+    receipts,
+    delivered: receipts.filter((r) => r.status === 'delivered' || r.status === 'read').length,
+    read: receipts.filter((r) => r.status === 'read').length,
+    attachment,
+  });
+});
+
 
 // ---------- MEDIA LIBRARY ----------
 

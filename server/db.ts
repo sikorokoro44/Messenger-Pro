@@ -410,6 +410,9 @@ export function initSchema(): void {
     if (!settingSet.has('about_visibility')) db.exec(`ALTER TABLE user_settings ADD COLUMN about_visibility TEXT NOT NULL DEFAULT 'contacts';`);
     if (!settingSet.has('screenshot_warning')) db.exec(`ALTER TABLE user_settings ADD COLUMN screenshot_warning INTEGER NOT NULL DEFAULT 1;`);
     if (!settingSet.has('default_disappearing_ttl')) db.exec(`ALTER TABLE user_settings ADD COLUMN default_disappearing_ttl INTEGER NOT NULL DEFAULT 0;`);
+    if (!settingSet.has('translate_incoming')) db.exec(`ALTER TABLE user_settings ADD COLUMN translate_incoming INTEGER NOT NULL DEFAULT 0;`);
+    if (!settingSet.has('translate_target')) db.exec(`ALTER TABLE user_settings ADD COLUMN translate_target TEXT NOT NULL DEFAULT 'en';`);
+    if (!settingSet.has('transcribe_voice')) db.exec(`ALTER TABLE user_settings ADD COLUMN transcribe_voice INTEGER NOT NULL DEFAULT 1;`);
   }
 
   db.exec(`
@@ -799,6 +802,9 @@ export function initSchema(): void {
       about_visibility TEXT NOT NULL DEFAULT 'contacts',
       screenshot_warning INTEGER NOT NULL DEFAULT 1,
       default_disappearing_ttl INTEGER NOT NULL DEFAULT 0,
+      translate_incoming INTEGER NOT NULL DEFAULT 0,
+      translate_target TEXT NOT NULL DEFAULT 'en',
+      transcribe_voice INTEGER NOT NULL DEFAULT 1,
       privacy_json TEXT NOT NULL,
       notifications_json TEXT NOT NULL,
       search_history_json TEXT NOT NULL DEFAULT '[]'
@@ -813,6 +819,50 @@ export function initSchema(): void {
       size_bytes INTEGER NOT NULL DEFAULT 0,
       payload_json TEXT NOT NULL,
       created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS thread_follows (
+      message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      muted INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (message_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS sticker_packs (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      cover_emoji TEXT NOT NULL DEFAULT '🙂',
+      is_public INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS stickers (
+      id TEXT PRIMARY KEY,
+      pack_id TEXT NOT NULL REFERENCES sticker_packs(id) ON DELETE CASCADE,
+      emoji TEXT NOT NULL DEFAULT '',
+      tags TEXT NOT NULL DEFAULT '',
+      file_path TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sticker_prefs (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      sticker_id TEXT NOT NULL REFERENCES stickers(id) ON DELETE CASCADE,
+      uses INTEGER NOT NULL DEFAULT 0,
+      favourite INTEGER NOT NULL DEFAULT 0,
+      last_used_at TEXT,
+      PRIMARY KEY (user_id, sticker_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS voice_transcripts (
+      message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+      text TEXT NOT NULL,
+      language TEXT NOT NULL DEFAULT 'en',
+      created_at TEXT NOT NULL,
+      edited_at TEXT,
+      PRIMARY KEY (message_id)
     );
 
     CREATE TABLE IF NOT EXISTS blocked_users (

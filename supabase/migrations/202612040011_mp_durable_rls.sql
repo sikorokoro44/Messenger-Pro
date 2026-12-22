@@ -87,6 +87,11 @@ DECLARE
     'mp_export_schedules',
     'mp_media_cache',
     'mp_blocked_users',
+    'mp_thread_follows',
+    'mp_sticker_packs',
+    'mp_stickers',
+    'mp_sticker_prefs',
+    'mp_voice_transcripts',
     'mp_automation_rules',
     'mp_abuse_reports',
     'mp_platform_announcements'
