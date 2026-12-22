@@ -297,3 +297,208 @@ export function mentionNotification(actorName: unknown, where: unknown = 'a post
   const who = String(actorName ?? 'Someone').trim() || 'Someone';
   return { title: who, body: `${who} mentioned you in ${String(where)}`.slice(0, 200) };
 }
+
+// ---------- Profiles, discovery, activity and moderation ----------
+
+export function socialProfileLink(username: unknown): string {
+  const name = String(username ?? '').trim().replace(/^@/, '');
+  return name ? `/u/${encodeURIComponent(name)}` : '/u';
+}
+
+export interface SocialSharingSettings {
+  sharePostsToFeed: boolean;
+  allowMentions: boolean;
+  allowTagging: boolean;
+  activityVisibility: 'public' | 'contacts' | 'only_me';
+}
+
+export const DEFAULT_SOCIAL_SHARING_SETTINGS: SocialSharingSettings = {
+  sharePostsToFeed: true,
+  allowMentions: true,
+  allowTagging: true,
+  activityVisibility: 'contacts',
+};
+
+export function normalizeActivityVisibility(value: unknown): SocialSharingSettings['activityVisibility'] {
+  const raw = String(value ?? '').trim().toLowerCase();
+  if (raw === 'public' || raw === 'everyone') return 'public';
+  if (raw === 'only_me' || raw === 'private' || raw === 'me') return 'only_me';
+  return 'contacts';
+}
+
+export function mergeSocialSharingSettings(value: unknown): SocialSharingSettings {
+  const record = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const flag = (key: string, fallback: boolean): boolean => {
+    const raw = record[key];
+    if (raw === undefined || raw === null) return fallback;
+    return raw === true || raw === 'true' || raw === 1 || raw === '1';
+  };
+  return {
+    sharePostsToFeed: flag('sharePostsToFeed', DEFAULT_SOCIAL_SHARING_SETTINGS.sharePostsToFeed),
+    allowMentions: flag('allowMentions', DEFAULT_SOCIAL_SHARING_SETTINGS.allowMentions),
+    allowTagging: flag('allowTagging', DEFAULT_SOCIAL_SHARING_SETTINGS.allowTagging),
+    activityVisibility: normalizeActivityVisibility(
+      record.activityVisibility ?? record.activity_visibility ?? DEFAULT_SOCIAL_SHARING_SETTINGS.activityVisibility
+    ),
+  };
+}
+
+export interface DiscoveryFilters {
+  hideFollowed: boolean;
+  hideContacts: boolean;
+  publicOnly: boolean;
+}
+
+export const DEFAULT_DISCOVERY_FILTERS: DiscoveryFilters = { hideFollowed: false, hideContacts: false, publicOnly: false };
+
+export function mergeDiscoveryFilters(value: unknown): DiscoveryFilters {
+  const record = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const flag = (key: string): boolean => record[key] === true || record[key] === 'true' || record[key] === 1;
+  return {
+    hideFollowed: flag('hideFollowed'),
+    hideContacts: flag('hideContacts'),
+    publicOnly: flag('publicOnly'),
+  };
+}
+
+function idsOf(values: unknown): Set<string> {
+  return new Set(toStringList(values));
+}
+
+export function recommendUsers(
+  candidates: readonly any[] | null | undefined,
+  options: { following?: unknown; contacts?: unknown; filters?: unknown; limit?: number } = {}
+): any[] {
+  const following = idsOf(options.following);
+  const contacts = idsOf(options.contacts);
+  const filters = mergeDiscoveryFilters(options.filters);
+  const limit = Math.max(1, Math.floor(Number(options.limit ?? 10) || 10));
+  return (candidates || [])
+    .filter((candidate) => {
+      const record = (candidate && typeof candidate === 'object' ? candidate : {}) as Record<string, unknown>;
+      const id = String(record.id ?? record.user_id ?? '');
+      if (!id) return false;
+      if (filters.hideFollowed && following.has(id)) return false;
+      if (filters.hideContacts && contacts.has(id)) return false;
+      if (filters.publicOnly && record.is_public === false) return false;
+      return true;
+    })
+    .slice(0, limit);
+}
+
+export function suggestCommunities(communities: readonly any[] | null | undefined, joinedIds: unknown = [], limit = 5): any[] {
+  const joined = idsOf(joinedIds);
+  return (communities || [])
+    .filter((community) => {
+      const record = (community && typeof community === 'object' ? community : {}) as Record<string, unknown>;
+      const id = String(record.id ?? '');
+      return Boolean(id) && !joined.has(id) && record.is_public !== 0 && record.is_public !== false;
+    })
+    .slice(0, Math.max(1, Math.floor(Number(limit) || 5)));
+}
+
+export const suggestGroups = suggestCommunities;
+
+export function suggestContacts(contacts: readonly any[] | null | undefined, alreadyAdded: unknown = [], limit = 5): any[] {
+  const added = idsOf(alreadyAdded);
+  return (contacts || [])
+    .filter((contact) => {
+      const record = (contact && typeof contact === 'object' ? contact : {}) as Record<string, unknown>;
+      const id = String(record.id ?? record.user_id ?? record.contact_user_id ?? '');
+      return Boolean(id) && !added.has(id);
+    })
+    .slice(0, Math.max(1, Math.floor(Number(limit) || 5)));
+}
+
+export type ActivityPeriod = 'today' | 'week' | 'month' | 'custom';
+
+export function normalizeActivityPeriod(value: unknown): ActivityPeriod {
+  const raw = String(value ?? '').trim().toLowerCase();
+  if (raw === 'week' || raw === 'weekly') return 'week';
+  if (raw === 'month' || raw === 'monthly') return 'month';
+  if (raw === 'custom' || raw === 'range') return 'custom';
+  return 'today';
+}
+
+export function activityRange(period: unknown, now: unknown = Date.now()): { from: number; to: number } {
+  const end = Number(now) || Date.now();
+  const kind = normalizeActivityPeriod(period);
+  const day = 24 * 60 * 60 * 1000;
+  const startOfDay = new Date(end);
+  startOfDay.setHours(0, 0, 0, 0);
+  if (kind === 'week') return { from: end - 7 * day, to: end };
+  if (kind === 'month') return { from: end - 30 * day, to: end };
+  if (kind === 'custom') return { from: end - day, to: end };
+  return { from: startOfDay.getTime(), to: end };
+}
+
+export function isActivityOnline(event: unknown): boolean {
+  const record = (event && typeof event === 'object' ? event : {}) as Record<string, unknown>;
+  return Boolean(record.online ?? record.is_online ?? record.connected);
+}
+
+export function summarizeActivity(
+  events: readonly any[] | null | undefined,
+  options: { period?: unknown; from?: unknown; to?: unknown; now?: unknown } = {}
+): {
+  period: ActivityPeriod;
+  total: number;
+  online: number;
+  offline: number;
+  from: string;
+  to: string;
+} {
+  const period = normalizeActivityPeriod(options.period);
+  const range = activityRange(period, options.now);
+  const from = options.from !== undefined ? new Date(String(options.from)).getTime() : range.from;
+  const to = options.to !== undefined ? new Date(String(options.to)).getTime() : range.to;
+  const list = (events || []).filter((event) => {
+    const record = (event && typeof event === 'object' ? event : {}) as Record<string, unknown>;
+    const time = new Date(String(record.created_at ?? record.at ?? '')).getTime();
+    if (!Number.isFinite(time)) return true;
+    return time >= from && time <= to;
+  });
+  const online = list.filter((event) => isActivityOnline(event)).length;
+  return {
+    period,
+    total: list.length,
+    online,
+    offline: list.length - online,
+    from: new Date(from).toISOString(),
+    to: new Date(to).toISOString(),
+  };
+}
+
+export function engagementStats(posts: readonly any[] | null | undefined): {
+  posts: number;
+  likes: number;
+  comments: number;
+  shares: number;
+  averageEngagement: number;
+} {
+  const list = posts || [];
+  let likes = 0;
+  let comments = 0;
+  let shares = 0;
+  for (const post of list) {
+    const record = (post && typeof post === 'object' ? post : {}) as Record<string, unknown>;
+    likes += Number(record.likes_count ?? 0) || 0;
+    comments += Number(record.comments_count ?? 0) || 0;
+    shares += Number(record.shares_count ?? record.share_count ?? 0) || 0;
+  }
+  const total = likes + comments + shares;
+  return {
+    posts: list.length,
+    likes,
+    comments,
+    shares,
+    averageEngagement: list.length === 0 ? 0 : Math.round((total / list.length) * 10) / 10,
+  };
+}
+
+export const personalSocialDashboard = engagementStats;
+
+export function canModerateContent(role: unknown): boolean {
+  const raw = String(role ?? '').trim().toLowerCase();
+  return raw === 'admin' || raw === 'moderator';
+}

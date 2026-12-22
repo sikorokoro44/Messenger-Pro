@@ -108,10 +108,18 @@ import {
   normalizePostPrivacy,
   normalizePostReportReason,
   paginateFeed,
+  engagementStats,
+  mergeDiscoveryFilters,
+  mergeSocialSharingSettings,
+  recommendUsers,
   sharePostText,
   shouldAskForApproval,
   socialNotification,
+  socialProfileLink,
   sortFeed,
+  suggestCommunities,
+  suggestContacts,
+  summarizeActivity,
   trendingHashtags,
 } from './src/lib/feed';
 import { FEATURE_REGISTRY, PHASE_SUMMARIES } from './src/lib/featureRegistry';
@@ -4595,6 +4603,165 @@ app.get('/api/social/hashtags/trending', requireAuth, (req: AuthedRequest, res) 
   const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 10) || 10));
   const rows = db.prepare(`SELECT body, hashtags_json FROM social_posts ORDER BY created_at DESC LIMIT 500`).all();
   res.json({ hashtags: trendingHashtags(rows, limit) });
+});
+
+function socialSettingsFor(userId: string): Record<string, unknown> {
+  const row = db.prepare('SELECT privacy_json FROM user_settings WHERE user_id = ?').get(userId) as
+    | { privacy_json: string }
+    | undefined;
+  try {
+    return JSON.parse(String(row?.privacy_json ?? '{}')) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+app.get('/api/social/users/:userId/profile', requireAuth, (req: AuthedRequest, res) => {
+  const user = db
+    .prepare('SELECT id, username, display_name, avatar_url, bio FROM users WHERE id = ?')
+    .get(req.params.userId) as Record<string, unknown> | undefined;
+  if (!user) {
+    res.status(404).json({ error: 'Profile not found' });
+    return;
+  }
+  const followers = (
+    db.prepare("SELECT COUNT(*) as cnt FROM user_follows WHERE following_id = ? AND status = 'approved'").get(req.params.userId) as {
+      cnt: number;
+    }
+  ).cnt;
+  const following = (
+    db.prepare("SELECT COUNT(*) as cnt FROM user_follows WHERE follower_id = ? AND status = 'approved'").get(req.params.userId) as {
+      cnt: number;
+    }
+  ).cnt;
+  res.json({ profile: { ...user, link: socialProfileLink(user.username), followers, following } });
+});
+
+app.get('/api/social/settings', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ social: mergeSocialSharingSettings(socialSettingsFor(req.auth!.userId)) });
+});
+
+app.patch('/api/social/settings', requireAuth, (req: AuthedRequest, res) => {
+  const current = socialSettingsFor(req.auth!.userId);
+  const next = mergeSocialSharingSettings({ ...current, ...((req.body || {}) as Record<string, unknown>) });
+  const merged = { ...current, ...next };
+  db.prepare('UPDATE user_settings SET privacy_json = ? WHERE user_id = ?').run(JSON.stringify(merged), req.auth!.userId);
+  res.json({ social: next });
+});
+
+app.get('/api/social/suggestions', requireAuth, (req: AuthedRequest, res) => {
+  const limit = Math.min(20, Math.max(1, Number(req.query.limit ?? 5) || 5));
+  const filters = mergeDiscoveryFilters({
+    hideFollowed: req.query.hideFollowed,
+    hideContacts: req.query.hideContacts,
+    publicOnly: req.query.publicOnly,
+  });
+  const followingRows = db.prepare('SELECT following_id FROM user_follows WHERE follower_id = ?').all(req.auth!.userId) as Array<{
+    following_id: string;
+  }>;
+  const contactRows = db.prepare('SELECT contact_user_id FROM contacts WHERE owner_id = ?').all(req.auth!.userId) as Array<{
+    contact_user_id: string;
+  }>;
+  const candidates = db
+    .prepare('SELECT id, username, display_name, avatar_url FROM users WHERE id != ? ORDER BY created_at DESC LIMIT 200')
+    .all(req.auth!.userId);
+  const users = recommendUsers(candidates, {
+    following: followingRows.map((row) => row.following_id),
+    contacts: contactRows.map((row) => row.contact_user_id),
+    filters,
+    limit,
+  });
+  const joinedRows = db.prepare('SELECT community_id FROM community_members WHERE user_id = ?').all(req.auth!.userId) as Array<{
+    community_id: string;
+  }>;
+  const communities = db
+    .prepare('SELECT id, name, description, is_public FROM communities WHERE is_public = 1 ORDER BY created_at DESC LIMIT 50')
+    .all();
+  const suggestedCommunities = suggestCommunities(communities, joinedRows.map((row) => row.community_id), limit);
+  res.json({
+    filters,
+    users,
+    communities: suggestedCommunities,
+    groups: suggestedCommunities,
+    contacts: suggestContacts(candidates, contactRows.map((row) => row.contact_user_id), limit),
+  });
+});
+
+function activityEventsFor(userId: string): Array<Record<string, unknown>> {
+  const posts = db
+    .prepare('SELECT id, created_at, 1 as online FROM social_posts WHERE author_id = ? ORDER BY created_at DESC LIMIT 500')
+    .all(userId) as Array<Record<string, unknown>>;
+  const comments = db
+    .prepare('SELECT id, created_at, 1 as online FROM post_comments WHERE author_id = ? ORDER BY created_at DESC LIMIT 500')
+    .all(userId) as Array<Record<string, unknown>>;
+  const likes = db
+    .prepare('SELECT post_id as id, created_at, 1 as online FROM post_reactions WHERE user_id = ? ORDER BY created_at DESC LIMIT 500')
+    .all(userId) as Array<Record<string, unknown>>;
+  return [...posts, ...comments, ...likes];
+}
+
+app.get('/api/social/activity', requireAuth, (req: AuthedRequest, res) => {
+  const period = String(req.query.period ?? 'today');
+  const summary = summarizeActivity(activityEventsFor(req.auth!.userId), {
+    period,
+    from: req.query.from,
+    to: req.query.to,
+  });
+  const events = activityEventsFor(req.auth!.userId);
+  res.json({ summary, events: events.slice(0, 100) });
+});
+
+app.get('/api/social/users/:userId/activity', requireAuth, (req: AuthedRequest, res) => {
+  const settings = mergeSocialSharingSettings(socialSettingsFor(req.params.userId));
+  if (settings.activityVisibility === 'only_me' && req.params.userId !== req.auth!.userId) {
+    res.status(403).json({ error: 'This person keeps their activity private' });
+    return;
+  }
+  if (settings.activityVisibility === 'contacts' && req.params.userId !== req.auth!.userId) {
+    const contact = db
+      .prepare('SELECT 1 FROM contacts WHERE owner_id = ? AND contact_user_id = ? AND is_blocked = 0')
+      .get(req.params.userId, req.auth!.userId);
+    if (!contact) {
+      res.status(403).json({ error: 'Only contacts can see this activity' });
+      return;
+    }
+  }
+  res.json({ summary: summarizeActivity(activityEventsFor(req.params.userId), { period: String(req.query.period ?? 'today') }) });
+});
+
+app.get('/api/social/dashboard', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare(
+      `SELECT p.*, (SELECT COUNT(*) FROM post_reactions r WHERE r.post_id = p.id) as likes_count,
+         (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) as comments_count
+       FROM social_posts p WHERE p.author_id = ? ORDER BY p.created_at DESC LIMIT 200`
+    )
+    .all(req.auth!.userId);
+  const sharing = mergeSocialSharingSettings(socialSettingsFor(req.auth!.userId));
+  res.json({ dashboard: engagementStats(rows), activity_visibility: sharing.activityVisibility });
+});
+
+app.post('/api/admin/social/posts/:id/remove', requireAuth, requireAdmin, (req: AuthedRequest, res) => {
+  const post = db.prepare('SELECT * FROM social_posts WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!post) {
+    res.status(404).json({ error: 'Post not found' });
+    return;
+  }
+  db.prepare('DELETE FROM social_posts WHERE id = ?').run(req.params.id);
+  db.prepare('DELETE FROM post_comments WHERE post_id = ?').run(req.params.id);
+  db.prepare('DELETE FROM post_reactions WHERE post_id = ?').run(req.params.id);
+  db.prepare('DELETE FROM post_bookmarks WHERE post_id = ?').run(req.params.id);
+  const note = socialNotification('moderation', 'Messenger Pro', 'removed a post after a report');
+  db.prepare('INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    newId('ntf'),
+    String(post.author_id),
+    'moderation',
+    note.title,
+    note.body,
+    '/feed',
+    new Date().toISOString()
+  );
+  res.json({ removed: true });
 });
 
 app.post('/api/social/posts', requireAuth, (req: AuthedRequest, res) => {

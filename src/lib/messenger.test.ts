@@ -3294,3 +3294,92 @@ test('Social extras backend: follow requests, follower lists, trending and hasht
   assert.match(server, /INSERT INTO notifications/);
   assert.match(server, /req\.query\.hashtag/);
 });
+
+test('Social profiles, discovery, activity summaries, engagement and moderation', async () => {
+  const feed = await import('./feed');
+
+  // Profile links.
+  assert.equal(feed.socialProfileLink('sipho'), '/u/sipho');
+  assert.equal(feed.socialProfileLink('@sipho'), '/u/sipho');
+  assert.equal(feed.socialProfileLink(''), '/u');
+
+  // Sharing settings and visibility.
+  const defaults = feed.mergeSocialSharingSettings({});
+  assert.equal(defaults.sharePostsToFeed, true);
+  assert.equal(defaults.allowMentions, true);
+  assert.equal(defaults.activityVisibility, 'contacts');
+  assert.equal(feed.mergeSocialSharingSettings({ allowMentions: false }).allowMentions, false);
+  assert.equal(feed.normalizeActivityVisibility('private'), 'only_me');
+  assert.equal(feed.normalizeActivityVisibility('everyone'), 'public');
+
+  // Discovery filters and recommendations.
+  const candidates = [
+    { id: 'usr_a' },
+    { id: 'usr_b' },
+    { id: 'usr_c', is_public: false },
+  ];
+  assert.deepEqual(
+    feed.recommendUsers(candidates, { following: ['usr_a'], contacts: ['usr_b'], filters: { hideFollowed: true, hideContacts: true } }).map((u: any) => u.id),
+    ['usr_c']
+  );
+  assert.deepEqual(feed.recommendUsers(candidates, { filters: { publicOnly: true } }).map((u: any) => u.id), ['usr_a', 'usr_b']);
+  assert.deepEqual(
+    feed.suggestCommunities([{ id: 'c1' }, { id: 'c2' }, { id: 'c3', is_public: 0 }], ['c1']).map((c: any) => c.id),
+    ['c2']
+  );
+  assert.deepEqual(feed.suggestContacts([{ id: 'u1' }, { id: 'u2' }], ['u1']).map((c: any) => c.id), ['u2']);
+  assert.equal(feed.mergeDiscoveryFilters({ hideFollowed: true }).hideFollowed, true);
+
+  // Activity periods and summaries.
+  const now = new Date('2026-12-22T12:00:00.000Z').getTime();
+  assert.equal(feed.normalizeActivityPeriod('weekly'), 'week');
+  assert.equal(feed.normalizeActivityPeriod('range'), 'custom');
+  const events = [
+    { id: 'e1', created_at: '2026-12-22T08:00:00.000Z', online: true },
+    { id: 'e2', created_at: '2026-12-20T08:00:00.000Z', online: false },
+    { id: 'e3', created_at: '2026-12-01T08:00:00.000Z', online: true },
+  ];
+  const today = feed.summarizeActivity(events, { period: 'today', now });
+  assert.equal(today.total, 1);
+  assert.equal(today.online, 1);
+  assert.equal(today.offline, 0);
+  const week = feed.summarizeActivity(events, { period: 'week', now });
+  assert.equal(week.total, 2);
+  assert.equal(week.offline, 1);
+  const month = feed.summarizeActivity(events, { period: 'month', now });
+  assert.equal(month.total, 3);
+  const custom = feed.summarizeActivity(events, {
+    period: 'custom',
+    from: '2026-12-20T00:00:00.000Z',
+    to: '2026-12-20T23:59:59.000Z',
+  });
+  assert.equal(custom.total, 1);
+  assert.equal(custom.period, 'custom');
+
+  // Engagement statistics and the dashboard use the same numbers.
+  const stats = feed.engagementStats([
+    { likes_count: 3, comments_count: 1, shares_count: 2 },
+    { likes_count: 0, comments_count: 0 },
+  ]);
+  assert.deepEqual(stats, { posts: 2, likes: 3, comments: 1, shares: 2, averageEngagement: 3 });
+  assert.equal(feed.engagementStats([]).averageEngagement, 0);
+  assert.deepEqual(feed.personalSocialDashboard([{ likes_count: 1 }]).likes, 1);
+
+  // Only admins and moderators may remove content.
+  assert.equal(feed.canModerateContent('admin'), true);
+  assert.equal(feed.canModerateContent('moderator'), true);
+  assert.equal(feed.canModerateContent('user'), false);
+});
+
+test('Social profile, settings, suggestions, activity, dashboard and moderation routes exist', () => {
+  const server = repoFile('server.ts');
+  assert.match(server, /app\.get\('\/api\/social\/users\/:userId\/profile'/);
+  assert.match(server, /app\.get\('\/api\/social\/settings'/);
+  assert.match(server, /app\.patch\('\/api\/social\/settings'/);
+  assert.match(server, /app\.get\('\/api\/social\/suggestions'/);
+  assert.match(server, /app\.get\('\/api\/social\/activity'/);
+  assert.match(server, /app\.get\('\/api\/social\/users\/:userId\/activity'/);
+  assert.match(server, /app\.get\('\/api\/social\/dashboard'/);
+  assert.match(server, /app\.post\('\/api\/admin\/social\/posts\/:id\/remove'/);
+  assert.match(server, /activityVisibility === 'only_me'/);
+});
