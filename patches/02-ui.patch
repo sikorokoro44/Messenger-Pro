@@ -242,7 +242,7 @@ index 0000000..ada2a31
 +      )}
 +
 +      {result && (
-+        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-red-900 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
++        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
 +          <CheckCircle2 className="w-4 h-4" /> {result}
 +        </div>
 +      )}
