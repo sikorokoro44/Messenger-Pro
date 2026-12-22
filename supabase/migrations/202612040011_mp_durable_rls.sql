@@ -50,6 +50,8 @@ DECLARE
     'mp_social_posts',
     'mp_post_reactions',
     'mp_post_comments',
+    'mp_post_bookmarks',
+    'mp_post_reports',
     'mp_user_follows',
     'mp_tasks',
     'mp_notes',

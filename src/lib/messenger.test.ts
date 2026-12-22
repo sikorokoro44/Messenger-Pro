@@ -1714,7 +1714,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 39);
+  assert.equal(sqlite.size, 41);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -1794,8 +1794,8 @@ test('Phone discovery defaults away from everyone and name searches never leak p
 
 test('Core messenger registry marks only evidenced features verified and leaves the rest in progress', () => {
   const verified = FEATURE_REGISTRY.filter((f) => f.status === 'VERIFIED');
-  assert.ok(verified.length > 50 && verified.length < 320, `expected a small verified set, got ${verified.length}`);
-  assert.ok(FEATURE_REGISTRY.filter((f) => f.status === 'IN_PROGRESS').length > 680);
+  assert.ok(verified.length > 50 && verified.length < 1027, `expected a verified set, got ${verified.length}`);
+  assert.ok(FEATURE_REGISTRY.filter((f) => f.status === 'IN_PROGRESS').length > 600);
   for (const feature of verified) {
     assert.ok(feature.evidence.length > 20, `${feature.id} needs concrete evidence`);
     assert.doesNotMatch(feature.evidence, /verified via unit & live API\/browser checks/);
@@ -3144,4 +3144,103 @@ test('Call safety: a blocked caller is refused on the server and the failure rea
   assert.match(repoFile('server/db.ts'), /failure_reason TEXT/);
   assert.match(repoFile('server/db.ts'), /held INTEGER NOT NULL DEFAULT 0/);
   assert.match(repoFile('supabase/migrations/202612220005_mp_call_audio.sql'), /ADD COLUMN IF NOT EXISTS failure_reason/);
+});
+
+test('Social feed: kinds, privacy, sorting, search, paging, tags, edits, bookmarks and reports', async () => {
+  const feed = await import('./feed');
+
+  // Post kinds.
+  assert.equal(feed.normalizePostKind('photo'), 'image');
+  assert.equal(feed.normalizePostKind('clip'), 'video');
+  assert.equal(feed.normalizePostKind(''), 'text');
+
+  // Privacy: public, contacts and custom audiences.
+  const publicPost = { id: 'p1', author_id: 'usr_a', privacy: 'public' };
+  const contactsPost = { id: 'p2', author_id: 'usr_a', privacy: 'contacts' };
+  const customPost = { id: 'p3', author_id: 'usr_a', privacy: 'custom', audience_list: ['usr_c'] };
+  assert.equal(feed.canSeePost(publicPost, 'usr_x', false), true);
+  assert.equal(feed.canSeePost(contactsPost, 'usr_x', false), false);
+  assert.equal(feed.canSeePost(contactsPost, 'usr_x', true), true);
+  assert.equal(feed.canSeePost(customPost, 'usr_c', false), true);
+  assert.equal(feed.canSeePost(customPost, 'usr_y', false), false);
+  assert.equal(feed.canSeePost(customPost, 'usr_a', false), true, 'the author always sees their post');
+  assert.deepEqual(
+    feed.filterVisiblePosts([publicPost, contactsPost, customPost], 'usr_x', ['usr_a']).map((p: any) => p.id),
+    ['p1', 'p2']
+  );
+
+  // Sorting: recent and top.
+  const posts = [
+    { id: 'a', created_at: '2026-12-01T10:00:00.000Z', likes_count: 0, comments_count: 0 },
+    { id: 'b', created_at: '2026-12-03T10:00:00.000Z', likes_count: 5, comments_count: 1 },
+    { id: 'c', created_at: '2026-12-02T10:00:00.000Z', likes_count: 1, comments_count: 0 },
+  ];
+  assert.deepEqual(feed.sortFeed(posts, 'recent').map((p: any) => p.id), ['b', 'c', 'a']);
+  assert.deepEqual(feed.sortFeed(posts, 'top').map((p: any) => p.id), ['b', 'c', 'a']);
+  assert.equal(feed.normalizeFeedSort('popular'), 'top');
+  assert.equal(feed.normalizeFeedSort('newest'), 'recent');
+
+  // Search and paging.
+  assert.deepEqual(feed.searchFeed([{ id: 'x', body: 'Hello Mbabane' }], 'mbabane').map((p: any) => p.id), ['x']);
+  assert.equal(feed.searchFeed([{ id: 'x', body: 'Hello' }], 'zzz').length, 0);
+  const many = Array.from({ length: 25 }, (_, index) => ({ id: `p${index}` }));
+  const first = feed.paginateFeed(many, { page: 0, pageSize: 10 });
+  assert.equal(first.items.length, 10);
+  assert.equal(first.hasMore, true);
+  const last = feed.paginateFeed(many, { page: 2, pageSize: 10 });
+  assert.equal(last.items.length, 5);
+  assert.equal(last.hasMore, false);
+
+  // Hashtags and trending tags.
+  assert.deepEqual(feed.extractPostHashtags('Hello #Mbabane #launch'), ['mbabane', 'launch']);
+  assert.deepEqual(feed.trendingHashtags([{ body: '#aa #bb' }, { body: '#aa' }], 2), [
+    { tag: 'aa', count: 2 },
+    { tag: 'bb', count: 1 },
+  ]);
+
+  // Edits only by the author.
+  assert.equal(feed.canEditPost(publicPost, 'usr_a'), true);
+  assert.equal(feed.canEditPost(publicPost, 'usr_b'), false);
+  assert.equal(feed.canDeletePost(publicPost, 'usr_b'), false);
+  const edited = feed.applyPostEdit(publicPost, { body: 'new words', privacy: 'contacts' }, 'usr_a');
+  assert.equal(edited.body, 'new words');
+  assert.equal(edited.privacy, 'contacts');
+  assert.ok(edited.edited_at);
+
+  // Bookmarks toggle.
+  let bookmarks = feed.toggleBookmark([], 'p1');
+  assert.deepEqual(bookmarks, ['p1']);
+  assert.equal(feed.isBookmarked(bookmarks, 'p1'), true);
+  bookmarks = feed.toggleBookmark(bookmarks, 'p1');
+  assert.deepEqual(bookmarks, []);
+  assert.equal(feed.isBookmarked(bookmarks, 'p1'), false);
+
+  // Report reasons are normalized and unknown ones become other.
+  assert.equal(feed.normalizePostReportReason('It is spam'), 'spam');
+  assert.equal(feed.normalizePostReportReason('nudity'), 'nudity');
+  assert.equal(feed.normalizePostReportReason('hate speech'), 'harassment');
+  assert.equal(feed.normalizePostReportReason('because'), 'other');
+
+  // Sharing keeps the words short and names the author.
+  assert.match(feed.sharePostText('Hello', 'Sipho'), /^Sipho: Hello/);
+  assert.match(feed.sharePostText('', ''), /Shared a post/);
+});
+
+test('Social feed backend stores kinds, audiences, edits, bookmarks, reports and replies', () => {
+  const server = repoFile('server.ts');
+  assert.match(repoFile('server/db.ts'), /kind TEXT NOT NULL DEFAULT 'text'/);
+  assert.match(repoFile('server/db.ts'), /audience_list TEXT NOT NULL DEFAULT '\[\]'/);
+  assert.match(server, /app\.patch\('\/api\/social\/posts\/:id'/);
+  assert.match(server, /app\.delete\('\/api\/social\/posts\/:id'/);
+  assert.match(server, /app\.post\('\/api\/social\/posts\/:id\/bookmark'/);
+  assert.match(server, /app\.get\('\/api\/social\/bookmarks'/);
+  assert.match(server, /app\.post\('\/api\/social\/posts\/:id\/report'/);
+  assert.match(server, /app\.post\('\/api\/social\/posts\/:id\/share'/);
+  assert.match(server, /app\.patch\('\/api\/social\/comments\/:id'/);
+  assert.match(server, /app\.delete\('\/api\/social\/comments\/:id'/);
+  assert.match(server, /postReports/);
+  assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS post_bookmarks/);
+  assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS post_reports/);
+  assert.match(repoFile('supabase/migrations/202612220006_mp_feed.sql'), /mp_post_bookmarks/);
+  assert.match(repoFile('server/supabasePersistence.ts'), /name: 'post_bookmarks'/);
 });

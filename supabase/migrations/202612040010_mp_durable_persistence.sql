@@ -401,8 +401,11 @@ CREATE TABLE IF NOT EXISTS public.mp_social_posts (
   author_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
   body TEXT NOT NULL,
   media_url TEXT,
+  kind TEXT NOT NULL DEFAULT 'text',
   privacy TEXT NOT NULL DEFAULT 'public',
+  audience_list TEXT NOT NULL DEFAULT '[]',
   hashtags_json TEXT NOT NULL DEFAULT '[]',
+  edited_at TEXT,
   created_at TEXT NOT NULL
 );
 
@@ -418,7 +421,24 @@ CREATE TABLE IF NOT EXISTS public.mp_post_comments (
   id TEXT PRIMARY KEY,
   post_id TEXT NOT NULL REFERENCES public.mp_social_posts(id) ON DELETE CASCADE,
   author_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  parent_id TEXT,
   body TEXT NOT NULL,
+  edited_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_post_bookmarks (
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  post_id TEXT NOT NULL REFERENCES public.mp_social_posts(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, post_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_post_reports (
+  id TEXT PRIMARY KEY,
+  post_id TEXT NOT NULL REFERENCES public.mp_social_posts(id) ON DELETE CASCADE,
+  reporter_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  reason TEXT,
   created_at TEXT NOT NULL
 );
 

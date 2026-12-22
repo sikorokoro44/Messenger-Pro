@@ -95,6 +95,17 @@ import {
 } from './server/ai';
 import { COUNTRY_CODES, maskPhoneDisplay, parseLoginIdentifier, validatePhoneNumber, validateUsername } from './src/lib/phone';
 import { extractHashtags } from './src/lib/crypto';
+import {
+  canDeletePost,
+  canEditPost,
+  canSeePost,
+  normalizePostKind,
+  normalizePostPrivacy,
+  normalizePostReportReason,
+  paginateFeed,
+  sharePostText,
+  sortFeed,
+} from './src/lib/feed';
 import { FEATURE_REGISTRY, PHASE_SUMMARIES } from './src/lib/featureRegistry';
 import { canDirectMessage, parseDeleteScope, resolveStarMutation, validateReportInput } from './server/chatEssentials';
 import { isEncryptedMessageBody, safeMessagePreview, validateE2eeKeyPublishInput } from './server/e2ee';
@@ -4372,24 +4383,28 @@ app.get('/api/statuses/:id/save', requireAuth, (req: AuthedRequest, res) => {
 });
 
 app.get('/api/social/posts', requireAuth, (req: AuthedRequest, res) => {
+  const sort = String(req.query.sort ?? 'recent');
+  const search = String(req.query.search ?? req.query.q ?? '').trim();
+  const page = Number(req.query.page ?? 0) || 0;
+  const pageSize = Math.min(50, Math.max(1, Number(req.query.pageSize ?? req.query.limit ?? 50) || 50));
   const rows = db
     .prepare(`
       SELECT p.*, u.display_name as author_name, u.username as author_username, u.avatar_url as author_avatar
       FROM social_posts p
       JOIN users u ON u.id = p.author_id
-      ORDER BY p.created_at DESC LIMIT 50
+      ORDER BY p.created_at DESC LIMIT 500
     `)
     .all() as Array<Record<string, unknown>>;
 
+  const viewerContacts = new Set(
+    (db.prepare('SELECT contact_user_id FROM contacts WHERE owner_id = ? AND is_blocked = 0').all(req.auth!.userId) as Array<{
+      contact_user_id: string;
+    }>).map((row) => row.contact_user_id)
+  );
+
   const posts = rows
-    .filter((p) => {
-      if (p.privacy === 'contacts' && String(p.author_id) !== req.auth!.userId) {
-        return Boolean(
-          db.prepare('SELECT 1 FROM contacts WHERE owner_id = ? AND contact_user_id = ? AND is_blocked = 0').get(String(p.author_id), req.auth!.userId)
-        );
-      }
-      return true;
-    })
+    .filter((p) => canSeePost(p, req.auth!.userId, viewerContacts.has(String(p.author_id))))
+    .filter((p) => (search ? String(p.body ?? '').toLowerCase().includes(search.toLowerCase()) : true))
     .map((p) => {
       const pid = String(p.id);
       const authorId = String(p.author_id);
@@ -4411,11 +4426,16 @@ app.get('/api/social/posts', requireAuth, (req: AuthedRequest, res) => {
         liked_by_me: likedByMe,
         is_following_author: isFollowingAuthor,
         author_followers_count: authorFollowersCount,
+        bookmarked_by_me: Boolean(
+          db.prepare('SELECT 1 FROM post_bookmarks WHERE post_id = ? AND user_id = ?').get(pid, req.auth!.userId)
+        ),
         comments_count: comments.length,
         comments,
       };
     });
-  res.json({ posts });
+  const ordered = sortFeed(posts, sort);
+  const paged = paginateFeed(ordered, { page, pageSize });
+  res.json({ posts: paged.items, page: paged.page, page_size: paged.pageSize, has_more: paged.hasMore });
 });
 
 app.post('/api/social/follow/:userId', requireAuth, (req: AuthedRequest, res) => {
@@ -4440,16 +4460,194 @@ app.post('/api/social/follow/:userId', requireAuth, (req: AuthedRequest, res) =>
 });
 
 app.post('/api/social/posts', requireAuth, (req: AuthedRequest, res) => {
-  const { body, privacy = 'public', media_url = null } = req.body as { body?: string; privacy?: string; media_url?: string | null };
+  const { body, privacy = 'public', media_url = null, kind = null, audience_list = null } = req.body as {
+    body?: string;
+    privacy?: string;
+    media_url?: string | null;
+    kind?: string | null;
+    audience_list?: unknown;
+  };
   if (!body?.trim()) {
     res.status(400).json({ error: 'Post content required' });
     return;
   }
   const hashtags = extractHashtags(body);
+  const postKind = normalizePostKind(kind);
+  const postPrivacy = normalizePostPrivacy(privacy);
+  const audience = Array.isArray(audience_list) ? audience_list.map(String).filter(Boolean) : [];
+  if (postKind === 'image' && !media_url) {
+    res.status(400).json({ error: 'An image post needs a photo' });
+    return;
+  }
+  if (postKind === 'video' && !media_url) {
+    res.status(400).json({ error: 'A video post needs a video' });
+    return;
+  }
+  if (postPrivacy === 'custom' && audience.length === 0) {
+    res.status(400).json({ error: 'Choose at least one person for a custom post' });
+    return;
+  }
   const id = newId('post');
-  db.prepare(`INSERT INTO social_posts (id, author_id, body, media_url, privacy, hashtags_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-    .run(id, req.auth!.userId, body.trim(), media_url, privacy, JSON.stringify(hashtags), new Date().toISOString());
-  res.status(201).json({ id });
+  db.prepare(
+    `INSERT INTO social_posts (id, author_id, body, media_url, kind, privacy, audience_list, hashtags_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    req.auth!.userId,
+    body.trim(),
+    media_url,
+    postKind,
+    postPrivacy,
+    JSON.stringify(audience),
+    JSON.stringify(hashtags),
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, kind: postKind, privacy: postPrivacy, audience_list: audience });
+});
+
+app.patch('/api/social/posts/:id', requireAuth, (req: AuthedRequest, res) => {
+  const post = db.prepare('SELECT * FROM social_posts WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!post) {
+    res.status(404).json({ error: 'Post not found' });
+    return;
+  }
+  if (!canEditPost(post, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only the author can edit this post' });
+    return;
+  }
+  const body = req.body as Record<string, unknown>;
+  const nextBody = body.body === undefined ? String(post.body ?? '') : String(body.body).trim();
+  if (!nextBody) {
+    res.status(400).json({ error: 'Post content required' });
+    return;
+  }
+  const nextPrivacy = body.privacy === undefined ? normalizePostPrivacy(post.privacy) : normalizePostPrivacy(body.privacy);
+  const nextAudience =
+    body.audience_list === undefined
+      ? parseAudienceExceptions(post.audience_list)
+      : Array.isArray(body.audience_list)
+      ? body.audience_list.map(String).filter(Boolean)
+      : [];
+  db.prepare('UPDATE social_posts SET body = ?, privacy = ?, audience_list = ?, hashtags_json = ?, edited_at = ? WHERE id = ?').run(
+    nextBody,
+    nextPrivacy,
+    JSON.stringify(nextAudience),
+    JSON.stringify(extractHashtags(nextBody)),
+    new Date().toISOString(),
+    req.params.id
+  );
+  res.json({ ok: true, edited: true });
+});
+
+app.delete('/api/social/posts/:id', requireAuth, (req: AuthedRequest, res) => {
+  const post = db.prepare('SELECT * FROM social_posts WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!post) {
+    res.status(404).json({ error: 'Post not found' });
+    return;
+  }
+  if (!canDeletePost(post, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only the author can delete this post' });
+    return;
+  }
+  db.prepare('DELETE FROM social_posts WHERE id = ?').run(req.params.id);
+  db.prepare('DELETE FROM post_comments WHERE post_id = ?').run(req.params.id);
+  db.prepare('DELETE FROM post_reactions WHERE post_id = ?').run(req.params.id);
+  db.prepare('DELETE FROM post_bookmarks WHERE post_id = ?').run(req.params.id);
+  db.prepare('DELETE FROM post_reports WHERE post_id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+app.post('/api/social/posts/:id/bookmark', requireAuth, (req: AuthedRequest, res) => {
+  const post = db.prepare('SELECT 1 FROM social_posts WHERE id = ?').get(req.params.id);
+  if (!post) {
+    res.status(404).json({ error: 'Post not found' });
+    return;
+  }
+  const existing = db
+    .prepare('SELECT 1 FROM post_bookmarks WHERE post_id = ? AND user_id = ?')
+    .get(req.params.id, req.auth!.userId);
+  if (existing) {
+    db.prepare('DELETE FROM post_bookmarks WHERE post_id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+    res.json({ bookmarked: false });
+    return;
+  }
+  db.prepare('INSERT INTO post_bookmarks (user_id, post_id, created_at) VALUES (?, ?, ?)').run(
+    req.auth!.userId,
+    req.params.id,
+    new Date().toISOString()
+  );
+  res.json({ bookmarked: true });
+});
+
+app.get('/api/social/bookmarks', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare(
+      `SELECT p.*, b.created_at as bookmarked_at FROM post_bookmarks b
+       JOIN social_posts p ON p.id = b.post_id
+       WHERE b.user_id = ? ORDER BY b.created_at DESC LIMIT 100`
+    )
+    .all(req.auth!.userId);
+  res.json({ posts: rows });
+});
+
+app.post('/api/social/posts/:id/report', requireAuth, (req: AuthedRequest, res) => {
+  const post = db.prepare('SELECT 1 FROM social_posts WHERE id = ?').get(req.params.id);
+  if (!post) {
+    res.status(404).json({ error: 'Post not found' });
+    return;
+  }
+  const reason = normalizePostReportReason((req.body as Record<string, unknown>)?.reason);
+  const id = newId('prpt');
+  db.prepare('INSERT INTO post_reports (id, post_id, reporter_id, reason, created_at) VALUES (?, ?, ?, ?, ?)').run(
+    id,
+    req.params.id,
+    req.auth!.userId,
+    reason,
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, reason });
+});
+
+app.post('/api/social/posts/:id/share', requireAuth, (req: AuthedRequest, res) => {
+  const post = db.prepare('SELECT * FROM social_posts WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!post) {
+    res.status(404).json({ error: 'Post not found' });
+    return;
+  }
+  const conversationId = String((req.body as Record<string, unknown>)?.conversation_id ?? '');
+  const members = db
+    .prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ?')
+    .all(conversationId) as Array<{ user_id: string }>;
+  if (members.length === 0 || !members.some((m) => m.user_id === req.auth!.userId)) {
+    res.status(404).json({ error: 'Conversation not found' });
+    return;
+  }
+  const privacy = normalizePostPrivacy(post.privacy);
+  if (privacy !== 'public') {
+    const authorContacts = new Set(
+      (db.prepare('SELECT contact_user_id FROM contacts WHERE owner_id = ? AND is_blocked = 0').all(String(post.author_id)) as Array<{
+        contact_user_id: string;
+      }>).map((row) => row.contact_user_id)
+    );
+    const outside = members.filter(
+      (m) => m.user_id !== String(post.author_id) && !canSeePost(post, m.user_id, authorContacts.has(m.user_id))
+    );
+    if (outside.length > 0) {
+      res.status(403).json({ error: 'Someone in this conversation cannot see this post' });
+      return;
+    }
+  }
+  const author = db.prepare('SELECT display_name FROM users WHERE id = ?').get(String(post.author_id)) as
+    | { display_name: string }
+    | undefined;
+  const msgId = newId('msg');
+  db.prepare(`INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at) VALUES (?, ?, ?, ?, 'text', ?)`).run(
+    msgId,
+    conversationId,
+    req.auth!.userId,
+    sharePostText(post.body, author?.display_name),
+    new Date().toISOString()
+  );
+  res.status(201).json({ id: msgId, conversation_id: conversationId });
 });
 
 app.post('/api/social/posts/:id/like', requireAuth, (req: AuthedRequest, res) => {
@@ -4468,15 +4666,58 @@ app.post('/api/social/posts/:id/like', requireAuth, (req: AuthedRequest, res) =>
 });
 
 app.post('/api/social/posts/:id/comment', requireAuth, (req: AuthedRequest, res) => {
-  const { body } = req.body as { body?: string };
+  const { body, parent_id = null } = req.body as { body?: string; parent_id?: string | null };
   if (!body?.trim()) {
     res.status(400).json({ error: 'Comment text required' });
     return;
   }
+  if (parent_id) {
+    const parent = db.prepare('SELECT post_id FROM post_comments WHERE id = ?').get(String(parent_id)) as
+      | { post_id: string }
+      | undefined;
+    if (!parent || parent.post_id !== req.params.id) {
+      res.status(400).json({ error: 'The comment you replied to was not found' });
+      return;
+    }
+  }
   const id = newId('cmt');
-  db.prepare('INSERT INTO post_comments (id, post_id, author_id, body, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(id, req.params.id, req.auth!.userId, body.trim(), new Date().toISOString());
-  res.status(201).json({ id });
+  db.prepare('INSERT INTO post_comments (id, post_id, author_id, parent_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(id, req.params.id, req.auth!.userId, parent_id ? String(parent_id) : null, body.trim(), new Date().toISOString());
+  res.status(201).json({ id, parent_id: parent_id ?? null });
+});
+
+app.patch('/api/social/comments/:id', requireAuth, (req: AuthedRequest, res) => {
+  const comment = db.prepare('SELECT * FROM post_comments WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!comment) {
+    res.status(404).json({ error: 'Comment not found' });
+    return;
+  }
+  if (String(comment.author_id) !== req.auth!.userId) {
+    res.status(403).json({ error: 'Only the author can edit this comment' });
+    return;
+  }
+  const body = String((req.body as Record<string, unknown>)?.body ?? '').trim();
+  if (!body) {
+    res.status(400).json({ error: 'Comment text required' });
+    return;
+  }
+  db.prepare('UPDATE post_comments SET body = ?, edited_at = ? WHERE id = ?').run(body, new Date().toISOString(), req.params.id);
+  res.json({ ok: true, edited: true });
+});
+
+app.delete('/api/social/comments/:id', requireAuth, (req: AuthedRequest, res) => {
+  const comment = db.prepare('SELECT * FROM post_comments WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!comment) {
+    res.status(404).json({ error: 'Comment not found' });
+    return;
+  }
+  if (String(comment.author_id) !== req.auth!.userId) {
+    res.status(403).json({ error: 'Only the author can delete this comment' });
+    return;
+  }
+  db.prepare('DELETE FROM post_comments WHERE id = ?').run(req.params.id);
+  db.prepare('DELETE FROM post_comments WHERE parent_id = ?').run(req.params.id);
+  res.json({ ok: true });
 });
 
 // ---------- NOTIFICATIONS, SEARCH & PRODUCTIVITY ----------
@@ -5107,7 +5348,14 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, (_req: AuthedRequest, 
     totalCommunities: (db.prepare('SELECT COUNT(*) as cnt FROM communities').get() as { cnt: number }).cnt,
     openReports: (db.prepare(`SELECT COUNT(*) as cnt FROM abuse_reports WHERE status = 'open'`).get() as { cnt: number }).cnt,
   };
-  res.json({ users, reports, statusReports, auditLogs, stats });
+  const postReports = db
+    .prepare(
+      `SELECT r.id, r.post_id, r.reason, r.created_at, u.display_name as reporter_name
+       FROM post_reports r JOIN users u ON u.id = r.reporter_id
+       ORDER BY r.created_at DESC LIMIT 100`
+    )
+    .all();
+  res.json({ users, reports, statusReports, postReports, auditLogs, stats });
 });
 
 app.patch('/api/admin/users/:id/suspend', requireAuth, requireAdmin, async (req: AuthedRequest, res) => {

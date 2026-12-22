@@ -355,6 +355,19 @@ export function initSchema(): void {
   if (!callSet.has('held')) {
     db.exec(`ALTER TABLE calls ADD COLUMN held INTEGER NOT NULL DEFAULT 0;`);
   }
+  const postCols = db.prepare(`PRAGMA table_info(social_posts)`).all() as Array<{ name: string }>;
+  const postSet = new Set(postCols.map((c) => c.name));
+  if (postSet.size > 0) {
+    if (!postSet.has('kind')) db.exec(`ALTER TABLE social_posts ADD COLUMN kind TEXT NOT NULL DEFAULT 'text';`);
+    if (!postSet.has('audience_list')) db.exec(`ALTER TABLE social_posts ADD COLUMN audience_list TEXT NOT NULL DEFAULT '[]';`);
+    if (!postSet.has('edited_at')) db.exec(`ALTER TABLE social_posts ADD COLUMN edited_at TEXT;`);
+  }
+  const commentCols = db.prepare(`PRAGMA table_info(post_comments)`).all() as Array<{ name: string }>;
+  const commentSet = new Set(commentCols.map((c) => c.name));
+  if (commentSet.size > 0) {
+    if (!commentSet.has('parent_id')) db.exec(`ALTER TABLE post_comments ADD COLUMN parent_id TEXT;`);
+    if (!commentSet.has('edited_at')) db.exec(`ALTER TABLE post_comments ADD COLUMN edited_at TEXT;`);
+  }
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS social_posts (
@@ -362,8 +375,11 @@ export function initSchema(): void {
       author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       body TEXT NOT NULL,
       media_url TEXT,
+      kind TEXT NOT NULL DEFAULT 'text',
       privacy TEXT NOT NULL DEFAULT 'public',
+      audience_list TEXT NOT NULL DEFAULT '[]',
       hashtags_json TEXT NOT NULL DEFAULT '[]',
+      edited_at TEXT,
       created_at TEXT NOT NULL
     );
 
@@ -379,7 +395,24 @@ export function initSchema(): void {
       id TEXT PRIMARY KEY,
       post_id TEXT NOT NULL REFERENCES social_posts(id) ON DELETE CASCADE,
       author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      parent_id TEXT,
       body TEXT NOT NULL,
+      edited_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS post_bookmarks (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      post_id TEXT NOT NULL REFERENCES social_posts(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, post_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS post_reports (
+      id TEXT PRIMARY KEY,
+      post_id TEXT NOT NULL REFERENCES social_posts(id) ON DELETE CASCADE,
+      reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reason TEXT,
       created_at TEXT NOT NULL
     );
 
