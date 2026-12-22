@@ -123,6 +123,34 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  COMMUNITY_DELETE_GRACE_DAYS,
+  activityFeed,
+  brandColor,
+  canJoin,
+  canManageCommunity,
+  canModerateCommunity,
+  canPostInChannel,
+  canRestoreCommunity,
+  channelPermissions,
+  communityAnalytics,
+  communityDescription,
+  communityError,
+  communityName,
+  directoryMembers,
+  inviteCode as communityInviteCode,
+  inviteLink as communityInviteLink,
+  membershipStatus,
+  needsApproval,
+  normalizeChannelKind,
+  normalizeCommunityRole,
+  normalizeItemKind,
+  rulesText,
+  searchCommunities,
+  searchMembers as searchCommunityMembers,
+  type CommunityRow,
+  type MembershipRow,
+} from './src/lib/community';
+import {
   activityDateRange,
   birthdayDue,
   contactName,
@@ -4565,15 +4593,34 @@ app.post('/api/communities', requireAuth, (req: AuthedRequest, res) => {
 });
 
 app.post('/api/communities/:id/join', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const community = db.prepare('SELECT * FROM communities WHERE id = ? AND deleted_at IS NULL').get(req.params.id) as CommunityRow | undefined;
+  if (!community) {
+    res.status(404).json({ error: 'Community not found' });
+    return;
+  }
+  const membership = db.prepare('SELECT * FROM community_members WHERE community_id = ? AND user_id = ?').get(req.params.id, userId) as MembershipRow | undefined;
+  const check = canJoin(community, membership ?? null);
+  if (!check.ok) {
+    res.status(400).json({ error: check.reason, pending: check.pending });
+    return;
+  }
   const now = new Date().toISOString();
+  if (check.pending) {
+    db.prepare(
+      'INSERT INTO community_requests (id, community_id, user_id, status, note, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(community_id, user_id) DO UPDATE SET status = excluded.status, note = excluded.note, created_at = excluded.created_at, decided_at = NULL'
+    ).run(newId('creq'), req.params.id, userId, 'pending', String((req.body ?? {}).note ?? '').slice(0, 200), now);
+    res.status(202).json({ ok: true, pending: true });
+    return;
+  }
   db.prepare(`INSERT OR IGNORE INTO community_members (community_id, user_id, role, status, joined_at) VALUES (?, ?, 'member', 'approved', ?)`)
-    .run(req.params.id, req.auth!.userId, now);
+    .run(req.params.id, userId, now);
   const channels = db.prepare('SELECT id FROM conversations WHERE community_id = ?').all(req.params.id) as Array<{ id: string }>;
   for (const ch of channels) {
     db.prepare(`INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, folder, last_read_at, joined_at) VALUES (?, ?, 'member', 'Communities', ?, ?)`)
-      .run(ch.id, req.auth!.userId, now, now);
+      .run(ch.id, userId, now, now);
   }
-  res.json({ ok: true });
+  res.json({ ok: true, pending: false });
 });
 
 app.post('/api/communities/:id/channels', requireAuth, (req: AuthedRequest, res) => {
@@ -4615,6 +4662,313 @@ app.get('/api/communities/:id/members', requireAuth, (req: AuthedRequest, res) =
     `)
     .all(req.params.id);
   res.json({ members });
+});
+
+// ---------- COMMUNITIES EXTRA ----------
+
+function communityById(id: string): CommunityRow | null {
+  return (db.prepare('SELECT * FROM communities WHERE id = ?').get(id) as CommunityRow | undefined) || null;
+}
+
+function communityMembership(communityId: string, userId: string): MembershipRow | null {
+  return (db.prepare('SELECT * FROM community_members WHERE community_id = ? AND user_id = ?').get(communityId, userId) as MembershipRow | undefined) || null;
+}
+
+function communityRoleOf(communityId: string, userId: string): string {
+  const row = communityById(communityId);
+  if (row && String(row.owner_id ?? '') === userId) return 'owner';
+  const member = communityMembership(communityId, userId);
+  if (!member || membershipStatus(member) !== 'approved') return 'member';
+  return normalizeCommunityRole(member.role);
+}
+
+app.get('/api/communities/search', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT * FROM communities LIMIT 500').all() as CommunityRow[];
+  res.json({ communities: searchCommunities(rows, req.query.q).slice(0, 50) });
+});
+
+app.patch('/api/communities/:id', requireAuth, (req: AuthedRequest, res) => {
+  const row = communityById(req.params.id);
+  if (!row) {
+    res.status(404).json({ error: 'Community not found' });
+    return;
+  }
+  if (!canManageCommunity(communityRoleOf(req.params.id, req.auth!.userId))) {
+    res.status(403).json({ error: 'Only an owner or admin can change the community' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  db.prepare('UPDATE communities SET name = ?, description = ?, is_public = ?, join_approval = ?, brand_color = ?, rules = ? WHERE id = ?').run(
+    body.name !== undefined ? communityName(body.name) || String(row.name) : String(row.name),
+    body.description !== undefined ? communityDescription(body.description) : String(row.description ?? ''),
+    body.is_public !== undefined ? (body.is_public === false || body.is_public === 0 ? 0 : 1) : Number(row.is_public ?? 1),
+    body.join_approval !== undefined ? (body.join_approval ? 1 : 0) : Number(row.join_approval ?? 0),
+    body.brand_color !== undefined ? brandColor(body.brand_color) : brandColor(row.brand_color),
+    body.rules !== undefined ? rulesText(body.rules) : String(row.rules ?? ''),
+    req.params.id
+  );
+  res.json({ ok: true, community: communityById(req.params.id) });
+});
+
+app.delete('/api/communities/:id', requireAuth, (req: AuthedRequest, res) => {
+  const row = communityById(req.params.id);
+  if (!row) {
+    res.status(404).json({ error: 'Community not found' });
+    return;
+  }
+  if (String(row.owner_id ?? '') !== req.auth!.userId) {
+    res.status(403).json({ error: 'Only the owner can delete the community' });
+    return;
+  }
+  db.prepare('UPDATE communities SET deleted_at = ? WHERE id = ?').run(new Date().toISOString(), req.params.id);
+  res.json({ ok: true, deleted: true, grace_days: COMMUNITY_DELETE_GRACE_DAYS });
+});
+
+app.post('/api/communities/:id/restore', requireAuth, (req: AuthedRequest, res) => {
+  const row = communityById(req.params.id);
+  if (!row) {
+    res.status(404).json({ error: 'Community not found' });
+    return;
+  }
+  if (String(row.owner_id ?? '') !== req.auth!.userId) {
+    res.status(403).json({ error: 'Only the owner can restore the community' });
+    return;
+  }
+  if (!canRestoreCommunity(row.deleted_at)) {
+    res.status(400).json({ error: 'The restore window has ended' });
+    return;
+  }
+  db.prepare('UPDATE communities SET deleted_at = NULL WHERE id = ?').run(req.params.id);
+  res.json({ ok: true, restored: true });
+});
+
+app.post('/api/communities/:id/members/:userId/verify', requireAuth, (req: AuthedRequest, res) => {
+  if (!canModerateCommunity(communityRoleOf(req.params.id, req.auth!.userId))) {
+    res.status(403).json({ error: 'Only an owner, admin or moderator can verify members' });
+    return;
+  }
+  const result = db.prepare('UPDATE community_members SET verified = 1 WHERE community_id = ? AND user_id = ?').run(req.params.id, req.params.userId);
+  res.json({ ok: true, verified: true, updated: Number(result.changes) });
+});
+
+app.post('/api/communities/:id/members/:userId/role', requireAuth, (req: AuthedRequest, res) => {
+  if (!canManageCommunity(communityRoleOf(req.params.id, req.auth!.userId))) {
+    res.status(403).json({ error: 'Only an owner or admin can change roles' });
+    return;
+  }
+  const role = normalizeCommunityRole((req.body ?? {}).role);
+  if (role === 'owner') {
+    res.status(400).json({ error: 'Ownership cannot be given here' });
+    return;
+  }
+  const result = db.prepare('UPDATE community_members SET role = ? WHERE community_id = ? AND user_id = ?').run(role, req.params.id, req.params.userId);
+  res.json({ ok: true, role, updated: Number(result.changes) });
+});
+
+app.get('/api/communities/:id/requests', requireAuth, (req: AuthedRequest, res) => {
+  if (!canModerateCommunity(communityRoleOf(req.params.id, req.auth!.userId))) {
+    res.status(403).json({ error: 'Only an owner, admin or moderator can see requests' });
+    return;
+  }
+  const rows = db
+    .prepare("SELECT r.id, r.user_id, r.status, r.note, r.created_at, u.display_name, u.username, u.verified FROM community_requests r JOIN users u ON u.id = r.user_id WHERE r.community_id = ? AND r.status = 'pending' ORDER BY r.created_at ASC")
+    .all(req.params.id);
+  res.json({ requests: rows });
+});
+
+app.post('/api/communities/:id/requests/:userId/decide', requireAuth, (req: AuthedRequest, res) => {
+  if (!canModerateCommunity(communityRoleOf(req.params.id, req.auth!.userId))) {
+    res.status(403).json({ error: 'Only an owner, admin or moderator can decide requests' });
+    return;
+  }
+  const approve = String((req.body ?? {}).decision ?? '').toLowerCase() === 'approve';
+  const now = new Date().toISOString();
+  const request = db.prepare('SELECT * FROM community_requests WHERE community_id = ? AND user_id = ?').get(req.params.id, req.params.userId) as Record<string, unknown> | undefined;
+  if (!request) {
+    res.status(404).json({ error: 'Request not found' });
+    return;
+  }
+  db.prepare('UPDATE community_requests SET status = ?, decided_at = ? WHERE id = ?').run(approve ? 'approved' : 'rejected', now, String(request.id));
+  if (approve) {
+    db.prepare('INSERT INTO community_members (community_id, user_id, role, status, verified, joined_at) VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(community_id, user_id) DO UPDATE SET status = excluded.status').run(
+      req.params.id,
+      req.params.userId,
+      'member',
+      'approved',
+      now
+    );
+  }
+  res.json({ ok: true, status: approve ? 'approved' : 'rejected' });
+});
+
+app.patch('/api/communities/:id/channels/:channelId', requireAuth, (req: AuthedRequest, res) => {
+  if (!canManageCommunity(communityRoleOf(req.params.id, req.auth!.userId))) {
+    res.status(403).json({ error: 'Only an owner or admin can change channels' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const channel = db.prepare("SELECT * FROM conversations WHERE id = ? AND community_id = ? AND type = 'channel'").get(req.params.channelId, req.params.id) as Record<string, unknown> | undefined;
+  if (!channel) {
+    res.status(404).json({ error: 'Channel not found' });
+    return;
+  }
+  db.prepare('UPDATE conversations SET title = ?, channel_kind = ?, channel_position = ? WHERE id = ?').run(
+    body.name !== undefined ? communityName(body.name) || String(channel.title) : String(channel.title),
+    body.kind !== undefined ? normalizeChannelKind(body.kind) : String(channel.channel_kind ?? 'discussion'),
+    body.position !== undefined ? Math.max(0, Math.round(Number(body.position) || 0)) : Number(channel.channel_position ?? 0),
+    req.params.channelId
+  );
+  res.json({ ok: true, channel: db.prepare('SELECT id, title, channel_kind, channel_position FROM conversations WHERE id = ?').get(req.params.channelId) });
+});
+
+app.post('/api/communities/:id/channels/:channelId/subscribe', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const channel = db.prepare("SELECT id FROM conversations WHERE id = ? AND community_id = ? AND type = 'channel'").get(req.params.channelId, req.params.id);
+  if (!channel) {
+    res.status(404).json({ error: 'Channel not found' });
+    return;
+  }
+  const membership = communityMembership(req.params.id, userId);
+  if (!membership || membershipStatus(membership) !== 'approved') {
+    res.status(403).json({ error: 'Join the community first' });
+    return;
+  }
+  const level = ['all', 'mentions', 'none'].includes(String((req.body ?? {}).level ?? '').toLowerCase()) ? String((req.body ?? {}).level).toLowerCase() : 'all';
+  db.prepare('INSERT INTO community_channel_subs (channel_id, user_id, notify_level, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(channel_id, user_id) DO UPDATE SET notify_level = excluded.notify_level').run(
+    req.params.channelId,
+    userId,
+    level,
+    new Date().toISOString()
+  );
+  res.json({ ok: true, subscribed: true, level });
+});
+
+app.post('/api/communities/:id/items', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const role = communityRoleOf(req.params.id, userId);
+  const membership = communityMembership(req.params.id, userId);
+  if (!membership || membershipStatus(membership) !== 'approved') {
+    res.status(403).json({ error: 'Join the community first' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const kind = normalizeItemKind(body.kind);
+  let channelKind: string | null = null;
+  if (body.channel_id) {
+    const channel = db.prepare("SELECT * FROM conversations WHERE id = ? AND community_id = ? AND type = 'channel'").get(String(body.channel_id), req.params.id) as Record<string, unknown> | undefined;
+    if (!channel) {
+      res.status(404).json({ error: 'Channel not found' });
+      return;
+    }
+    channelKind = String(channel.channel_kind ?? 'discussion');
+    if (!canPostInChannel(channelKind, role)) {
+      res.status(403).json({ error: 'You may not post in this channel' });
+      return;
+    }
+  }
+  const id = newId('citem');
+  db.prepare('INSERT INTO community_items (id, community_id, channel_id, author_id, kind, title, body, metadata_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+    id,
+    req.params.id,
+    body.channel_id ? String(body.channel_id) : null,
+    userId,
+    kind,
+    communityName(body.title),
+    communityDescription(body.body),
+    JSON.stringify(body.metadata && typeof body.metadata === 'object' ? body.metadata : {}),
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, kind, channel_kind: channelKind });
+});
+
+app.get('/api/communities/:id/items', requireAuth, (req: AuthedRequest, res) => {
+  const kind = String(req.query.kind ?? '').trim();
+  const rows = db.prepare('SELECT * FROM community_items WHERE community_id = ? ORDER BY created_at DESC LIMIT 200').all(req.params.id) as Array<Record<string, unknown>>;
+  const items = kind ? rows.filter((row) => String(row.kind) === normalizeItemKind(kind)) : rows;
+  res.json({ items });
+});
+
+app.get('/api/communities/:id/activity', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare('SELECT i.id, i.kind, i.title, i.body, i.created_at, u.display_name, u.username FROM community_items i JOIN users u ON u.id = i.author_id WHERE i.community_id = ? ORDER BY i.created_at DESC LIMIT 100')
+    .all(req.params.id) as Array<Record<string, unknown>>;
+  res.json({ feed: activityFeed(rows, 30) });
+});
+
+app.get('/api/communities/:id/item-search', requireAuth, (req: AuthedRequest, res) => {
+  const words = String(req.query.q ?? '').trim().toLowerCase();
+  if (!words) {
+    res.json({ results: [] });
+    return;
+  }
+  const rows = db.prepare('SELECT id, kind, title, body, created_at FROM community_items WHERE community_id = ? LIMIT 500').all(req.params.id) as Array<Record<string, unknown>>;
+  res.json({ results: rows.filter((row) => `${row.title ?? ''} ${row.body ?? ''}`.toLowerCase().includes(words)).slice(0, 50) });
+});
+
+app.post('/api/communities/:id/invites', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  if (!canModerateCommunity(communityRoleOf(req.params.id, userId))) {
+    res.status(403).json({ error: 'Only an owner, admin or moderator can invite' });
+    return;
+  }
+  const me = userRowFor(userId);
+  const code = communityInviteCode(me.username ?? userId, req.params.id);
+  res.json({ ok: true, code, link: communityInviteLink((req.body ?? {}).base_url, code) });
+});
+
+app.post('/api/communities/join-code/:code', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const code = String(req.params.code ?? '');
+  const communities = db.prepare('SELECT * FROM communities WHERE deleted_at IS NULL LIMIT 500').all() as CommunityRow[];
+  const target = communities.find((row) => {
+    const owner = db.prepare('SELECT username FROM users WHERE id = ?').get(String(row.owner_id ?? '')) as { username?: string } | undefined;
+    return communityInviteCode(owner?.username ?? String(row.owner_id ?? ''), row.id) === code;
+  });
+  if (!target) {
+    res.status(404).json({ error: 'Invite link is not valid' });
+    return;
+  }
+  const now = new Date().toISOString();
+  db.prepare('INSERT INTO community_members (community_id, user_id, role, status, verified, joined_at) VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(community_id, user_id) DO UPDATE SET status = excluded.status').run(
+    String(target.id),
+    userId,
+    'member',
+    'approved',
+    now
+  );
+  res.json({ ok: true, community_id: target.id, name: target.name });
+});
+
+app.get('/api/communities/:id/analytics', requireAuth, (req: AuthedRequest, res) => {
+  if (!canModerateCommunity(communityRoleOf(req.params.id, req.auth!.userId))) {
+    res.status(403).json({ error: 'Only an owner, admin or moderator can see analytics' });
+    return;
+  }
+  const count = (sql: string): number => Number((db.prepare(sql).get(req.params.id) as { cnt: number }).cnt);
+  const since = new Date(Date.now() - 7 * 86400000).toISOString();
+  const items = db.prepare('SELECT kind, created_at FROM community_items WHERE community_id = ?').all(req.params.id) as Array<{ kind: string; created_at: string }>;
+  const analytics = communityAnalytics({
+    members: count("SELECT COUNT(*) AS cnt FROM community_members WHERE community_id = ? AND status = 'approved'"),
+    pending: count("SELECT COUNT(*) AS cnt FROM community_requests WHERE community_id = ? AND status = 'pending'"),
+    posts: items.filter((row) => row.kind === 'post').length,
+    events: items.filter((row) => row.kind === 'event').length,
+    polls: items.filter((row) => row.kind === 'poll').length,
+    files: items.filter((row) => row.kind === 'file').length,
+    active: items.filter((row) => String(row.created_at) >= since).length,
+  });
+  res.json({ analytics });
+});
+
+app.post('/api/communities/:id/reports', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const reason = communityDescription(body.reason);
+  if (!reason) {
+    res.status(400).json({ error: 'Add a reason for the report' });
+    return;
+  }
+  const id = newId('crep');
+  db.prepare('INSERT INTO community_reports (id, community_id, reporter_id, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, req.params.id, req.auth!.userId, reason.slice(0, 200), 'open', new Date().toISOString());
+  res.status(201).json({ ok: true, id });
 });
 
 // ---------- STATUSES & SOCIAL FEED ----------

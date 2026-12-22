@@ -113,6 +113,38 @@ import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage,
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import {
+  CHANNEL_KINDS,
+  COMMUNITY_DELETE_GRACE_DAYS,
+  COMMUNITY_ITEM_KINDS,
+  COMMUNITY_ROLES,
+  activityFeed,
+  brandColor,
+  canJoin,
+  canManageCommunity,
+  canModerateCommunity,
+  canPostInChannel,
+  canRestoreCommunity,
+  channelPermissions,
+  communityAnalytics,
+  communityDescription,
+  communityError,
+  communityName,
+  deletionDaysLeft,
+  directoryMembers,
+  inviteCode,
+  inviteLink as communityInviteLink,
+  isPublicCommunity,
+  membershipStatus,
+  needsApproval,
+  normalizeChannelKind,
+  normalizeCommunityRole,
+  normalizeItemKind,
+  roleRank as communityRoleRank,
+  rulesText,
+  searchCommunities,
+  searchMembers,
+} from './community';
+import {
   CONTACT_CATEGORIES,
   PAGE_SIZE,
   activityDateRange,
@@ -2033,7 +2065,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 79);
+  assert.equal(sqlite.size, 83);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -5760,4 +5792,131 @@ test('Contacts and presence helpers', () => {
     assert.ok(server.includes(route), `missing route ${route}`);
   }
   assert.match(repoFile('supabase/migrations/202612220025_mp_contacts_presence.sql'), /ADD COLUMN IF NOT EXISTS presence_expires_at/);
+});
+
+test('Community helpers: roles, approval, channels, invites, analytics and recovery', () => {
+  // Names and setup.
+  assert.equal(communityName('  My   Community '), 'My Community');
+  assert.equal(communityError(''), 'Give the community a name');
+  assert.equal(communityError('ab'), 'The name is too short');
+  assert.equal(communityError('Mbabane Traders'), null);
+  assert.equal(communityDescription('  We  trade '), 'We trade');
+  assert.equal(brandColor('#ABC123'), '#abc123');
+  assert.equal(brandColor('bad'), '#2563eb');
+  assert.deepEqual(COMMUNITY_ROLES, ['owner', 'admin', 'moderator', 'member']);
+  assert.equal(normalizeCommunityRole('Admin'), 'admin');
+  assert.equal(normalizeCommunityRole('zzz'), 'member');
+  assert.equal(communityRoleRank('owner'), 4);
+  assert.equal(canManageCommunity('admin'), true);
+  assert.equal(canManageCommunity('moderator'), false);
+  assert.equal(canModerateCommunity('moderator'), true);
+  assert.equal(canModerateCommunity('member'), false);
+
+  // Privacy and joining.
+  assert.equal(isPublicCommunity({ is_public: 1 }), true);
+  assert.equal(isPublicCommunity({ is_public: 0 }), false);
+  assert.equal(needsApproval({ is_public: 1, join_approval: 0 }), false);
+  assert.equal(needsApproval({ is_public: 0 }), true);
+  assert.equal(needsApproval({ is_public: 1, join_approval: 1 }), true);
+  assert.equal(membershipStatus(null), 'none');
+  assert.equal(membershipStatus({ status: 'approved' }), 'approved');
+  assert.equal(membershipStatus({ status: 'weird' }), 'approved');
+  assert.equal(canJoin({ is_public: 1 }, null).ok, true);
+  assert.equal(canJoin({ is_public: 1 }, null).pending, false);
+  assert.equal(canJoin({ is_public: 0 }, null).pending, true);
+  assert.equal(canJoin({ is_public: 1 }, { status: 'approved' }).ok, false);
+  assert.equal(canJoin({ is_public: 1 }, { status: 'banned' }).reason, 'You are banned from this community');
+  assert.equal(canJoin({ is_public: 1 }, { status: 'pending' }).pending, true);
+
+  // Channels.
+  assert.deepEqual(CHANNEL_KINDS, ['announcement', 'discussion', 'read_only']);
+  assert.equal(normalizeChannelKind('Announcements'), 'announcement');
+  assert.equal(normalizeChannelKind('read only'), 'read_only');
+  assert.equal(normalizeChannelKind('zzz'), 'discussion');
+  assert.equal(canPostInChannel('read_only', 'member'), false);
+  assert.equal(canPostInChannel('read_only', 'admin'), true);
+  assert.equal(canPostInChannel('announcement', 'member'), false);
+  assert.equal(canPostInChannel('announcement', 'moderator'), true);
+  assert.equal(canPostInChannel('discussion', 'member'), true);
+  assert.deepEqual(channelPermissions('read_only'), { post: false, announce: false, react: true });
+  assert.deepEqual(channelPermissions('announcement'), { post: false, announce: true, react: true });
+
+  // Invites.
+  const code = inviteCode('sipho', 'c1');
+  assert.match(code, /^c[0-9a-z]+$/);
+  assert.equal(inviteCode('sipho', 'c1'), code);
+  assert.notEqual(inviteCode('sipho', 'c2'), code);
+  assert.match(communityInviteLink('https://example.com', code), /^https:\/\/example\.com\/community\/join\//);
+  assert.equal(communityInviteLink('', ''), 'https://messenger-pro-web.onrender.com/community');
+
+  // Rules and members.
+  assert.equal(rulesText(' Be kind \n\n No spam '), 'Be kind\nNo spam');
+  const members = [
+    { user_id: 'u1', display_name: 'Zoe', role: 'member', status: 'approved' },
+    { user_id: 'u2', display_name: 'Sam', role: 'admin', status: 'approved' },
+    { user_id: 'u3', display_name: 'Pending', role: 'member', status: 'pending' },
+  ];
+  assert.equal(directoryMembers(members).length, 2);
+  assert.equal(directoryMembers(members)[0].display_name, 'Sam');
+  assert.equal(searchMembers(members, 'zoe').length, 1);
+  assert.equal(searchMembers(members, '').length, 3);
+
+  // Discovery.
+  const communities = [
+    { id: 'c1', name: 'Mbabane Traders', description: 'Local shops', is_public: 1 },
+    { id: 'c2', name: 'Secret', description: 'Hidden', is_public: 0 },
+  ];
+  assert.equal(searchCommunities(communities, '').length, 1);
+  assert.equal(searchCommunities(communities, 'mbabane').length, 1);
+  assert.equal(searchCommunities(communities, 'secret').length, 0);
+  assert.equal(searchCommunities([{ id: 'c3', is_public: 1, deleted_at: '2026-01-01' }], '').length, 0);
+
+  // Items, feed and analytics.
+  assert.deepEqual(COMMUNITY_ITEM_KINDS, ['post', 'event', 'poll', 'file']);
+  assert.equal(normalizeItemKind('Event'), 'event');
+  assert.equal(normalizeItemKind('zzz'), 'post');
+  const feed = activityFeed([
+    { id: 'i1', created_at: '2026-12-01T10:00:00Z' },
+    { id: 'i2', created_at: '2026-12-03T10:00:00Z' },
+    { id: 'i3', created_at: '2026-12-02T10:00:00Z', deleted_at: '2026-12-02T11:00:00Z' },
+  ]);
+  assert.equal(feed.length, 2);
+  assert.equal(feed[0].id, 'i2');
+  const analytics = communityAnalytics({ members: 12, pending: 2, posts: 5, events: 1, polls: 1, files: 3, active: 4 });
+  assert.equal(analytics.items, 10);
+  assert.equal(analytics.text, '12 members, 2 waiting, 10 items');
+  assert.equal(communityAnalytics(null).members, 0);
+
+  // Deletion grace.
+  const now = new Date('2026-12-22T12:00:00Z');
+  assert.equal(COMMUNITY_DELETE_GRACE_DAYS, 30);
+  assert.equal(deletionDaysLeft('2026-12-12T12:00:00Z', now), 20);
+  assert.equal(canRestoreCommunity('2026-12-12T12:00:00Z', now), true);
+  assert.equal(canRestoreCommunity('2026-01-01T12:00:00Z', now), false);
+
+  // Routes.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.post('/api/communities'",
+    "app.get('/api/communities'",
+    "app.patch('/api/communities/:id'",
+    "app.delete('/api/communities/:id'",
+    "app.post('/api/communities/:id/restore'",
+    "app.get('/api/communities/:id/members'",
+    "app.post('/api/communities/:id/join'",
+    "app.get('/api/communities/:id/requests'",
+    "app.post('/api/communities/:id/requests/:userId/decide'",
+    "app.post('/api/communities/:id/channels'",
+    "app.post('/api/communities/:id/channels/:channelId/subscribe'",
+    "app.post('/api/communities/:id/invites'",
+    "app.post('/api/communities/join-code/:code'",
+    "app.get('/api/communities/:id/items'",
+    "app.get('/api/communities/:id/activity'",
+    "app.get('/api/communities/:id/item-search'",
+    "app.get('/api/communities/:id/analytics'",
+    "app.post('/api/communities/:id/reports'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(repoFile('supabase/migrations/202612220026_mp_communities.sql'), /CREATE TABLE IF NOT EXISTS public\.mp_community_requests/);
 });

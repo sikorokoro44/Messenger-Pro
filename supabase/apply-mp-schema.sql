@@ -237,8 +237,11 @@ CREATE TABLE IF NOT EXISTS public.mp_communities (
   description TEXT NOT NULL DEFAULT '',
   banner_url TEXT,
   is_public INTEGER NOT NULL DEFAULT 1,
+  join_approval INTEGER NOT NULL DEFAULT 0,
+  brand_color TEXT NOT NULL DEFAULT '#2563eb',
   rules TEXT NOT NULL DEFAULT '',
   owner_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  deleted_at TEXT,
   created_at TEXT NOT NULL
 );
 
@@ -247,8 +250,49 @@ CREATE TABLE IF NOT EXISTS public.mp_community_members (
   user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
   role TEXT NOT NULL DEFAULT 'member',
   status TEXT NOT NULL DEFAULT 'approved',
+  verified INTEGER NOT NULL DEFAULT 0,
   joined_at TEXT NOT NULL,
   PRIMARY KEY (community_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_community_channel_subs (
+  channel_id TEXT NOT NULL REFERENCES public.mp_conversations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  notify_level TEXT NOT NULL DEFAULT 'all',
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (channel_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_community_requests (
+  id TEXT PRIMARY KEY,
+  community_id TEXT NOT NULL REFERENCES public.mp_communities(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  decided_at TEXT,
+  UNIQUE (community_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_community_items (
+  id TEXT PRIMARY KEY,
+  community_id TEXT NOT NULL REFERENCES public.mp_communities(id) ON DELETE CASCADE,
+  channel_id TEXT REFERENCES public.mp_conversations(id) ON DELETE SET NULL,
+  author_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'post',
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_community_reports (
+  id TEXT PRIMARY KEY,
+  community_id TEXT NOT NULL REFERENCES public.mp_communities(id) ON DELETE CASCADE,
+  reporter_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.mp_conversations (
@@ -258,6 +302,8 @@ CREATE TABLE IF NOT EXISTS public.mp_conversations (
   description TEXT NOT NULL DEFAULT '',
   avatar_url TEXT,
   community_id TEXT REFERENCES public.mp_communities(id) ON DELETE CASCADE,
+  channel_kind TEXT NOT NULL DEFAULT 'discussion',
+  channel_position INTEGER NOT NULL DEFAULT 0,
   disappearing_ttl INTEGER NOT NULL DEFAULT 0,
   created_by TEXT NOT NULL REFERENCES public.mp_users(id),
   created_at TEXT NOT NULL
@@ -1243,6 +1289,10 @@ DECLARE
     'mp_quarantined_hashes',
     'mp_contacts',
     'mp_communities',
+    'mp_community_channel_subs',
+    'mp_community_requests',
+    'mp_community_items',
+    'mp_community_reports',
     'mp_community_members',
     'mp_conversations',
     'mp_conversation_members',

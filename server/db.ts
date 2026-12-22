@@ -149,8 +149,11 @@ export function initSchema(): void {
       description TEXT NOT NULL DEFAULT '',
       banner_url TEXT,
       is_public INTEGER NOT NULL DEFAULT 1,
+      join_approval INTEGER NOT NULL DEFAULT 0,
+      brand_color TEXT NOT NULL DEFAULT '#2563eb',
       rules TEXT NOT NULL DEFAULT '',
       owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      deleted_at TEXT,
       created_at TEXT NOT NULL
     );
 
@@ -159,8 +162,49 @@ export function initSchema(): void {
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       role TEXT NOT NULL DEFAULT 'member',
       status TEXT NOT NULL DEFAULT 'approved',
+      verified INTEGER NOT NULL DEFAULT 0,
       joined_at TEXT NOT NULL,
       PRIMARY KEY (community_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS community_channel_subs (
+      channel_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      notify_level TEXT NOT NULL DEFAULT 'all',
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (channel_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS community_requests (
+      id TEXT PRIMARY KEY,
+      community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      status TEXT NOT NULL DEFAULT 'pending',
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      decided_at TEXT,
+      UNIQUE (community_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS community_items (
+      id TEXT PRIMARY KEY,
+      community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+      channel_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+      author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL DEFAULT 'post',
+      title TEXT NOT NULL DEFAULT '',
+      body TEXT NOT NULL DEFAULT '',
+      metadata_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS community_reports (
+      id TEXT PRIMARY KEY,
+      community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+      reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reason TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS conversations (
@@ -1110,6 +1154,29 @@ export function initSchema(): void {
     db.exec(`ALTER TABLE message_stars ADD COLUMN is_starred INTEGER DEFAULT 1;`);
   }
 
+  const convCols = db.prepare(`PRAGMA table_info(conversations)`).all() as Array<{ name: string }>;
+  const convSet = new Set(convCols.map((col) => col.name));
+  if (!convSet.has('channel_kind')) {
+    db.exec(`ALTER TABLE conversations ADD COLUMN channel_kind TEXT NOT NULL DEFAULT 'discussion';`);
+  }
+  if (!convSet.has('channel_position')) {
+    db.exec(`ALTER TABLE conversations ADD COLUMN channel_position INTEGER NOT NULL DEFAULT 0;`);
+  }
+  const communityCols = db.prepare(`PRAGMA table_info(communities)`).all() as Array<{ name: string }>;
+  const communitySet = new Set(communityCols.map((col) => col.name));
+  if (!communitySet.has('join_approval')) {
+    db.exec(`ALTER TABLE communities ADD COLUMN join_approval INTEGER NOT NULL DEFAULT 0;`);
+  }
+  if (!communitySet.has('brand_color')) {
+    db.exec(`ALTER TABLE communities ADD COLUMN brand_color TEXT NOT NULL DEFAULT '#2563eb';`);
+  }
+  if (!communitySet.has('deleted_at')) {
+    db.exec(`ALTER TABLE communities ADD COLUMN deleted_at TEXT;`);
+  }
+  const communityMemberCols = db.prepare(`PRAGMA table_info(community_members)`).all() as Array<{ name: string }>;
+  if (!new Set(communityMemberCols.map((col) => col.name)).has('verified')) {
+    db.exec(`ALTER TABLE community_members ADD COLUMN verified INTEGER NOT NULL DEFAULT 0;`);
+  }
   const contactCols = db.prepare(`PRAGMA table_info(contacts)`).all() as Array<{ name: string }>;
   const contactSet = new Set(contactCols.map((col) => col.name));
   if (!contactSet.has('birthday')) {
