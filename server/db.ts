@@ -51,6 +51,8 @@ export function initSchema(): void {
       app_lock_mode TEXT,
       public_key TEXT NOT NULL,
       onboarding_completed INTEGER NOT NULL DEFAULT 0,
+      presence_expires_at TEXT,
+      custom_presence TEXT NOT NULL DEFAULT '',
       timezone TEXT NOT NULL DEFAULT 'Africa/Mbabane',
       consent_json TEXT NOT NULL DEFAULT '{}',
       suspension_reason TEXT,
@@ -135,6 +137,8 @@ export function initSchema(): void {
       is_favorite INTEGER NOT NULL DEFAULT 0,
       is_pinned INTEGER NOT NULL DEFAULT 0,
       is_blocked INTEGER NOT NULL DEFAULT 0,
+      birthday TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       PRIMARY KEY (owner_id, contact_user_id)
     );
@@ -1067,6 +1071,15 @@ export function initSchema(): void {
   if (!colSet.has('app_lock_enabled')) {
     db.exec(`ALTER TABLE users ADD COLUMN app_lock_enabled INTEGER NOT NULL DEFAULT 0;`);
   }
+  if (!colSet.has('presence_expires_at')) {
+    db.exec(`ALTER TABLE users ADD COLUMN presence_expires_at TEXT;`);
+  }
+  if (!colSet.has('custom_presence')) {
+    db.exec(`ALTER TABLE users ADD COLUMN custom_presence TEXT NOT NULL DEFAULT '';`);
+  }
+  if (!colSet.has('presence_alerts_json')) {
+    db.exec(`ALTER TABLE users ADD COLUMN presence_alerts_json TEXT NOT NULL DEFAULT '{}';`);
+  }
   if (!colSet.has('timezone')) {
     db.exec(`ALTER TABLE users ADD COLUMN timezone TEXT NOT NULL DEFAULT 'Africa/Mbabane';`);
   }
@@ -1097,6 +1110,14 @@ export function initSchema(): void {
     db.exec(`ALTER TABLE message_stars ADD COLUMN is_starred INTEGER DEFAULT 1;`);
   }
 
+  const contactCols = db.prepare(`PRAGMA table_info(contacts)`).all() as Array<{ name: string }>;
+  const contactSet = new Set(contactCols.map((col) => col.name));
+  if (!contactSet.has('birthday')) {
+    db.exec(`ALTER TABLE contacts ADD COLUMN birthday TEXT;`);
+  }
+  if (!contactSet.has('sort_order')) {
+    db.exec(`ALTER TABLE contacts ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;`);
+  }
   const attCols = db.prepare(`PRAGMA table_info(attachments)`).all() as Array<{ name: string }>;
   const attSet = new Set(attCols.map((c) => c.name));
   if (!attSet.has('scan_status')) {

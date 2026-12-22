@@ -123,6 +123,38 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  activityDateRange,
+  birthdayDue,
+  contactName,
+  contactPage,
+  duplicateGroups,
+  filterContacts,
+  frequentContacts,
+  interactionCounts,
+  inviteLink,
+  invitePhoneError,
+  mergeContacts,
+  normalizeCategory,
+  normalizeContactSort,
+  parseQrPayload,
+  profileLink,
+  qrPayload,
+  recentlyAdded,
+  sortContacts,
+  type ContactRow,
+} from './src/lib/contacts';
+import {
+  PRESENCE_VALUES,
+  activePresence,
+  canNotifyPresence,
+  canShowLastSeen,
+  presenceSummary,
+  normalizePresence,
+  presenceExpiry,
+  presenceLabel,
+  presenceVisible,
+} from './src/lib/presence';
+import {
   DELETION_GRACE_DAYS,
   ONBOARDING_STEPS,
   TIMEZONES,
@@ -214,6 +246,7 @@ import {
 import {
   DISAPPEARING_CHOICES,
   blockError,
+  canSee,
   disappearingLabel,
   mergePrivacy,
   normalizeBlockList,
@@ -7892,6 +7925,198 @@ app.delete('/api/drafts/:conversationId', requireAuth, (req: AuthedRequest, res)
 });
 
 // ---------- SETTINGS, BACKUPS & STORAGE ----------
+
+// ---------- CONTACTS AND PRESENCE ----------
+
+function contactRowsFor(userId: string): ContactRow[] {
+  const rows = db
+    .prepare(
+      `SELECT u.id AS contact_user_id, u.phone_e164, u.username, u.display_name, u.avatar_url, u.presence_status, u.last_seen_at,
+              c.local_alias, c.category, c.is_favorite, c.is_pinned, c.is_blocked, c.birthday, c.sort_order, c.created_at
+       FROM contacts c JOIN users u ON u.id = c.contact_user_id WHERE c.owner_id = ?`
+    )
+    .all(userId) as ContactRow[];
+  return rows.map((row) => ({ ...row, presence_status: userSockets.has(String(row.contact_user_id)) ? row.presence_status : 'offline' }));
+}
+
+app.get('/api/contacts/sorted', requireAuth, (req: AuthedRequest, res) => {
+  const rows = contactRowsFor(req.auth!.userId);
+  const filter = String(req.query.filter ?? 'all');
+  const filtered = filterContacts(rows, filter, { category: req.query.category });
+  const sorted = sortContacts(filtered, req.query.sort);
+  res.json({ sort: normalizeContactSort(req.query.sort), filter, page: contactPage(sorted, req.query.page), summary: presenceSummary(sorted) });
+});
+
+app.get('/api/contacts/duplicates', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ groups: duplicateGroups(contactRowsFor(req.auth!.userId)) });
+});
+
+app.get('/api/contacts/export', requireAuth, (req: AuthedRequest, res) => {
+  const rows = contactRowsFor(req.auth!.userId);
+  res.json({ exported_at: new Date().toISOString(), count: rows.length, contacts: rows });
+});
+
+app.post('/api/contacts/sync', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const incoming = Array.isArray((req.body ?? {}).contacts) ? ((req.body ?? {}).contacts as ContactRow[]) : [];
+  const local = contactRowsFor(userId);
+  const results: Array<{ id: string; action: string; conflict: boolean }> = [];
+  for (const item of incoming.slice(0, 500)) {
+    const id = String(item.contact_user_id ?? item.id ?? '');
+    if (!id) continue;
+    const existing = local.find((row) => String(row.contact_user_id) === id);
+    const merged = mergeContacts(existing, item);
+    if (!merged.merged) continue;
+    if (!existing) {
+      const insertUser = db.prepare('SELECT 1 FROM users WHERE id = ?').get(id);
+      if (!insertUser) {
+        results.push({ id, action: 'skipped', conflict: false });
+        continue;
+      }
+      db.prepare('INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, local_alias, category, is_favorite, is_pinned, is_blocked, birthday, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+        userId,
+        id,
+        String(merged.merged.local_alias ?? ''),
+        normalizeCategory(merged.merged.category),
+        Number(merged.merged.is_favorite) === 1 ? 1 : 0,
+        Number(merged.merged.is_pinned) === 1 ? 1 : 0,
+        Number(merged.merged.is_blocked) === 1 ? 1 : 0,
+        merged.merged.birthday ?? null,
+        Number(merged.merged.sort_order) || 0,
+        new Date().toISOString()
+      );
+      results.push({ id, action: 'added', conflict: false });
+    } else {
+      db.prepare('UPDATE contacts SET local_alias = ?, category = ?, is_favorite = ?, is_blocked = ?, birthday = ?, sort_order = ? WHERE owner_id = ? AND contact_user_id = ?').run(
+        String(merged.merged.local_alias ?? existing.local_alias ?? ''),
+        normalizeCategory(merged.merged.category ?? existing.category),
+        Number(merged.merged.is_favorite) === 1 ? 1 : 0,
+        Number(merged.merged.is_blocked) === 1 ? 1 : 0,
+        merged.merged.birthday ?? existing.birthday ?? null,
+        Number(merged.merged.sort_order) || Number(existing.sort_order) || 0,
+        userId,
+        id
+      );
+      results.push({ id, action: 'updated', conflict: merged.conflict });
+    }
+  }
+  res.json({ ok: true, processed: results.length, results });
+});
+
+app.post('/api/contacts/invite', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const phone = String(body.phone ?? '').trim();
+  const problem = phone ? invitePhoneError(phone) : null;
+  if (problem) {
+    res.status(400).json({ error: problem });
+    return;
+  }
+  const row = userRowFor(req.auth!.userId);
+  const base = body.base_url;
+  res.json({
+    ok: true,
+    phone: phone || null,
+    invite_link: inviteLink(base, row.username),
+    profile_link: profileLink(base, row.username),
+    qr: qrPayload(row.username, row.phone_e164),
+  });
+});
+
+app.get('/api/contacts/qr', requireAuth, (req: AuthedRequest, res) => {
+  const row = userRowFor(req.auth!.userId);
+  const payload = qrPayload(row.username, row.phone_e164);
+  res.json({ payload, profile_link: profileLink(req.query.base_url, row.username) });
+});
+
+app.post('/api/contacts/qr/scan', requireAuth, (req: AuthedRequest, res) => {
+  const parsed = parseQrPayload((req.body ?? {}).qr ?? (req.body ?? {}).value);
+  if (!parsed) {
+    res.status(400).json({ error: 'This is not a Messenger Pro contact code' });
+    return;
+  }
+  let target: Record<string, unknown> | undefined;
+  if (parsed.username) target = db.prepare('SELECT id, username, display_name, phone_e164 FROM users WHERE username = ?').get(parsed.username.toLowerCase()) as Record<string, unknown> | undefined;
+  if (!target && parsed.phone) target = db.prepare('SELECT id, username, display_name, phone_e164 FROM users WHERE phone_e164 = ?').get(parsed.phone) as Record<string, unknown> | undefined;
+  res.json({ parsed, found: Boolean(target), user: target ? { id: target.id, username: target.username, display_name: target.display_name } : null });
+});
+
+app.get('/api/contacts/activity', requireAuth, (req: AuthedRequest, res) => {
+  const range = activityDateRange(req.query.from, req.query.to);
+  if (range.error) {
+    res.status(400).json({ error: range.error });
+    return;
+  }
+  const rows = db
+    .prepare(
+      `SELECT sender_id AS peer_id, created_at FROM messages WHERE conversation_id IN (SELECT conversation_id FROM conversation_members WHERE user_id = ?) AND sender_id != ? ORDER BY created_at DESC LIMIT 2000`
+    )
+    .all(req.auth!.userId, req.auth!.userId) as Array<Record<string, unknown>>;
+  const filtered = rows.filter((row) => {
+    const at = String(row.created_at ?? '');
+    if (range.from && at < range.from) return false;
+    if (range.to && at > range.to) return false;
+    return true;
+  });
+  const counts = interactionCounts(filtered);
+  const contacts = contactRowsFor(req.auth!.userId);
+  res.json({ range, frequency: counts, frequent: frequentContacts(contacts, counts, 10).map((row) => contactName(row)) });
+});
+
+app.get('/api/profile/:username', requireAuth, (req: AuthedRequest, res) => {
+  const row = db.prepare('SELECT id, username, display_name, bio, avatar_url, status_text, presence_status, verified, created_at FROM users WHERE username = ?').get(String(req.params.username).toLowerCase()) as Record<string, unknown> | undefined;
+  if (!row) {
+    res.status(404).json({ error: 'Profile not found' });
+    return;
+  }
+  const isContact = Boolean(db.prepare('SELECT 1 FROM contacts WHERE owner_id = ? AND contact_user_id = ?').get(req.auth!.userId, String(row.id)));
+  const privacy = mergePrivacy(privacyRow(String(row.id)));
+  const show = canSee(privacy.last_seen, isContact);
+  res.json({
+    profile: {
+      id: row.id,
+      username: row.username,
+      display_name: row.display_name,
+      bio: row.bio,
+      avatar_url: row.avatar_url,
+      status_text: row.status_text,
+      verified: Boolean(row.verified),
+      presence: canSee(privacy.last_seen, isContact) && presenceVisible(row.presence_status) ? normalizePresence(row.presence_status) : 'offline',
+      last_seen: show ? row.last_seen_at : null,
+      created_at: row.created_at,
+    },
+    is_contact: isContact,
+  });
+});
+
+app.get('/api/presence', requireAuth, (req: AuthedRequest, res) => {
+  const row = userRowFor(req.auth!.userId);
+  res.json({
+    current: activePresence({ presence: row.presence_status, presence_expires_at: row.presence_expires_at, custom_text: row.custom_presence }),
+    choices: PRESENCE_VALUES.map((value) => ({ value, label: presenceLabel(value) })),
+    alerts: JSON.parse(String(row.presence_alerts_json ?? '{}')),
+  });
+});
+
+app.put('/api/presence', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const presence = normalizePresence(body.presence ?? body.status);
+  const expires = presenceExpiry(body.minutes);
+  const custom = String(body.custom_text ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  db.prepare('UPDATE users SET presence_status = ?, presence_expires_at = ?, custom_presence = ? WHERE id = ?').run(presence, expires, custom, req.auth!.userId);
+  res.json({ ok: true, presence, label: presenceLabel(presence), expires_at: expires, custom_text: custom });
+});
+
+app.put('/api/presence/alerts', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const alerts = {
+    on_online: body.on_online === true || body.on_online === 1,
+    on_offline: body.on_offline === true || body.on_offline === 1,
+    favorites_only: body.favorites_only === true || body.favorites_only === 1,
+  };
+  db.prepare('UPDATE users SET presence_alerts_json = ? WHERE id = ?').run(JSON.stringify(alerts), req.auth!.userId);
+  res.json({ ok: true, alerts });
+});
+
 
 // ---------- ACCOUNT ----------
 

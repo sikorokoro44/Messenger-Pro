@@ -60,6 +60,9 @@ CREATE TABLE IF NOT EXISTS public.mp_users (
   app_lock_mode TEXT,
   public_key TEXT NOT NULL,
   onboarding_completed INTEGER NOT NULL DEFAULT 0,
+  presence_expires_at TEXT,
+  custom_presence TEXT NOT NULL DEFAULT '',
+  presence_alerts_json TEXT NOT NULL DEFAULT '{}',
   timezone TEXT NOT NULL DEFAULT 'Africa/Mbabane',
   consent_json TEXT NOT NULL DEFAULT '{}',
   suspension_reason TEXT,
@@ -190,6 +193,8 @@ CREATE TABLE IF NOT EXISTS public.mp_contacts (
   is_favorite INTEGER NOT NULL DEFAULT 0,
   is_pinned INTEGER NOT NULL DEFAULT 0,
   is_blocked INTEGER NOT NULL DEFAULT 0,
+  birthday TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   PRIMARY KEY (owner_id, contact_user_id)
 );

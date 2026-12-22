@@ -113,6 +113,46 @@ import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage,
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import {
+  CONTACT_CATEGORIES,
+  PAGE_SIZE,
+  activityDateRange,
+  birthdayDue,
+  contactName,
+  contactPage,
+  duplicateGroups,
+  filterContacts,
+  frequentContacts,
+  interactionCounts,
+  inviteLink,
+  invitePhoneError,
+  isBlocked,
+  isFavorite,
+  mergeContacts,
+  normalizeCategory as normalizeContactCategory,
+  normalizeContactSort,
+  onlineNow,
+  parseQrPayload,
+  profileLink,
+  qrPayload,
+  recentlyAdded,
+  sortContacts,
+} from './contacts';
+import {
+  PRESENCE_LABELS,
+  PRESENCE_VALUES,
+  activePresence,
+  canNotifyPresence,
+  canShowLastSeen,
+  idlePresence,
+  normalizePresence,
+  presenceExpiry,
+  presenceExpired,
+  presenceLabel,
+  presenceSummary,
+  presenceVisible,
+  typingIndicator,
+} from './presence';
+import {
   ACCOUNT_STATUSES,
   DELETION_GRACE_DAYS,
   LOCKOUT_ATTEMPTS,
@@ -5584,4 +5624,140 @@ test('Account rules: roles, status, grace, sessions, lockout, consent, score', (
     assert.ok(server.includes(route), `missing route ${route}`);
   }
   assert.match(repoFile('supabase/migrations/202612220024_mp_account_rules.sql'), /ADD COLUMN IF NOT EXISTS consent_json/);
+});
+
+test('Contacts and presence helpers', () => {
+  const contacts = [
+    { contact_user_id: 'u1', display_name: 'Zoe', phone_e164: '+1', is_favorite: 1, is_pinned: 0, is_blocked: 0, presence_status: 'available', last_seen_at: '2026-12-22T10:00:00Z', last_message_at: '2026-12-22T11:00:00Z', created_at: '2026-12-20T00:00:00Z', sort_order: 2 },
+    { contact_user_id: 'u2', display_name: 'Amos', phone_e164: '+2', is_favorite: 0, is_pinned: 0, is_blocked: 0, presence_status: 'offline', last_seen_at: '2026-11-01T10:00:00Z', created_at: '2026-12-21T00:00:00Z', sort_order: 1 },
+    { contact_user_id: 'u3', display_name: 'Bea', phone_e164: '+2', is_favorite: 0, is_pinned: 0, is_blocked: 1, presence_status: 'away' },
+  ];
+  // Names and flags.
+  assert.equal(contactName({ local_alias: 'Mum', display_name: 'X' }), 'Mum');
+  assert.equal(contactName({}), 'Contact');
+  assert.equal(CONTACT_CATEGORIES.length, 5);
+  assert.equal(normalizeContactCategory('Work'), 'work');
+  assert.equal(normalizeContactCategory('zzz'), 'other');
+  assert.equal(isFavorite(contacts[0]), true);
+  assert.equal(isBlocked(contacts[2]), true);
+  assert.equal(onlineNow(contacts[0]), true);
+  assert.equal(onlineNow({ presence_status: 'busy' }), true);
+  assert.equal(onlineNow({ presence_status: 'invisible' }), false);
+
+  // Sorting and filtering.
+  assert.equal(normalizeContactSort('recent'), 'recent');
+  assert.equal(normalizeContactSort('zzz'), 'name');
+  assert.equal(sortContacts(contacts, 'name')[0].display_name, 'Amos');
+  assert.equal(sortContacts(contacts, 'favorites')[0].display_name, 'Zoe');
+  assert.equal(sortContacts(contacts, 'recent')[0].display_name, 'Zoe');
+  assert.equal(sortContacts(contacts, 'online')[0].display_name, 'Zoe');
+  assert.equal(sortContacts(contacts, 'custom')[0].display_name, 'Bea');
+  assert.equal(sortContacts(contacts, 'custom')[2].display_name, 'Zoe');
+  assert.equal(filterContacts(contacts, 'all').length, 2);
+  assert.equal(filterContacts(contacts, 'blocked').length, 1);
+  assert.equal(filterContacts(contacts, 'favorites').length, 1);
+  assert.equal(filterContacts(contacts, 'online').length, 1);
+  assert.equal(filterContacts(contacts, 'offline').length, 2);
+  assert.equal(filterContacts(contacts, 'all', { category: 'other' }).length, 2);
+  const now = new Date('2026-12-22T12:00:00Z');
+  assert.equal(filterContacts(contacts, 'today', { now }).length, 1);
+  assert.equal(filterContacts(contacts, 'week', { now }).length, 1);
+  assert.equal(filterContacts(contacts, 'month', { now }).length, 1);
+
+  // Pages and ranges.
+  assert.equal(PAGE_SIZE, 50);
+  const page = contactPage(contacts, 2, 2);
+  assert.equal(page.items.length, 1);
+  assert.equal(page.page, 2);
+  assert.equal(page.pages, 2);
+  assert.equal(contactPage(contacts, 99, 2).page, 2);
+  assert.equal(activityDateRange('2026-12-01', '2026-12-02').error, undefined);
+  assert.equal(activityDateRange('2026-12-03', '2026-12-01').error, 'End date is before the start date');
+  assert.equal(String(activityDateRange('bad', '').error), 'Start date is not a date');
+
+  // Duplicates and merge.
+  const groups = duplicateGroups(contacts);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].contacts.length, 2);
+  assert.equal(mergeContacts(null, null).merged, null);
+  assert.equal(mergeContacts({ display_name: 'A' }, null).merged?.display_name, 'A');
+  const merged = mergeContacts({ display_name: 'A', is_favorite: 1 }, { display_name: 'B', is_blocked: 1 });
+  assert.equal(merged.conflict, true);
+  assert.equal(merged.fields.includes('display_name'), true);
+  assert.equal(merged.merged?.is_favorite, 1);
+  assert.equal(merged.merged?.is_blocked, 1);
+
+  // Invites, links and QR.
+  assert.equal(invitePhoneError(''), 'Add a phone number');
+  assert.equal(invitePhoneError('76000000'), 'Use the full number with the country code');
+  assert.equal(invitePhoneError('+26876000000'), null);
+  assert.equal(inviteLink('https://example.com/', 'sipho'), 'https://example.com/invite/sipho');
+  assert.equal(inviteLink('', ''), 'https://messenger-pro-web.onrender.com/invite');
+  assert.equal(profileLink('https://example.com', 'sipho'), 'https://example.com/u/sipho');
+  const payload = qrPayload('sipho', '+26878601720');
+  const parsed = parseQrPayload(payload);
+  assert.equal(parsed?.username, 'sipho');
+  assert.equal(parsed?.phone, '+26878601720');
+  assert.equal(parseQrPayload('https://bad'), null);
+  assert.equal(qrPayload('', ''), '');
+
+  // Activity.
+  assert.equal(birthdayDue('1990-12-22', new Date('2026-12-22T10:00:00Z')), true);
+  assert.equal(birthdayDue('1990-11-22', new Date('2026-12-22T10:00:00Z')), false);
+  assert.equal(birthdayDue('bad', new Date()), false);
+  const counts = interactionCounts([{ peer_id: 'u1' }, { peer_id: 'u1' }, { peer_id: 'u2' }]);
+  assert.equal(counts.u1, 2);
+  assert.equal(frequentContacts(contacts, counts, 5)[0].contact_user_id, 'u1');
+  assert.equal(recentlyAdded(contacts, 1)[0].contact_user_id, 'u2');
+
+  // Presence.
+  assert.deepEqual(PRESENCE_VALUES, ['available', 'busy', 'away', 'dnd', 'invisible', 'offline']);
+  assert.equal(PRESENCE_LABELS.dnd, 'Do not disturb');
+  assert.equal(normalizePresence('Online'), 'available');
+  assert.equal(normalizePresence('idle'), 'away');
+  assert.equal(normalizePresence('zzz'), 'available');
+  assert.equal(presenceLabel('dnd'), 'Do not disturb');
+  assert.equal(presenceVisible('available'), true);
+  assert.equal(presenceVisible('invisible'), false);
+  assert.equal(presenceVisible('offline'), false);
+  assert.equal(canShowLastSeen('everyone', false), true);
+  assert.equal(canShowLastSeen('contacts', false), false);
+  assert.equal(canShowLastSeen('nobody', true), false);
+  assert.equal(canNotifyPresence({ on_online: true }, true), true);
+  assert.equal(canNotifyPresence({ on_online: true }, false), false);
+  const expiry = presenceExpiry(30, new Date('2026-12-22T12:00:00Z'));
+  assert.equal(expiry, '2026-12-22T12:30:00.000Z');
+  assert.equal(presenceExpiry(0), null);
+  assert.equal(presenceExpired('2026-12-22T11:00:00Z', new Date('2026-12-22T12:00:00Z')), true);
+  assert.equal(presenceExpired(null), false);
+  const active = activePresence({ presence: 'busy', presence_expires_at: '2020-01-01T00:00:00Z' }, new Date('2026-12-22T12:00:00Z'));
+  assert.equal(active.presence, 'available');
+  assert.equal(active.expired, true);
+  assert.equal(activePresence({ presence: 'busy', custom_text: ' In  a meeting ' }).text, 'In a meeting');
+  assert.equal(idlePresence('2026-12-22T11:00:00Z', new Date('2026-12-22T12:00:00Z')), 'away');
+  assert.equal(idlePresence('2026-12-22T11:59:00Z', new Date('2026-12-22T12:00:00Z')), 'available');
+  assert.equal(typingIndicator({ typing: true, last_typing_at: '2026-12-22T11:59:58Z' }, new Date('2026-12-22T12:00:00Z')).typing, true);
+  assert.equal(typingIndicator({ typing: true, last_typing_at: '2026-12-22T11:00:00Z' }, new Date('2026-12-22T12:00:00Z')).typing, false);
+  const summary = presenceSummary([{ presence_status: 'available' }, { presence_status: 'away' }, { presence_status: 'offline' }]);
+  assert.deepEqual(summary, { online: 1, away: 1, offline: 1 });
+
+  // Routes.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/contacts/sorted'",
+    "app.get('/api/contacts/duplicates'",
+    "app.get('/api/contacts/export'",
+    "app.post('/api/contacts/sync'",
+    "app.post('/api/contacts/invite'",
+    "app.get('/api/contacts/qr'",
+    "app.post('/api/contacts/qr/scan'",
+    "app.get('/api/contacts/activity'",
+    "app.get('/api/profile/:username'",
+    "app.get('/api/presence'",
+    "app.put('/api/presence'",
+    "app.put('/api/presence/alerts'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(repoFile('supabase/migrations/202612220025_mp_contacts_presence.sql'), /ADD COLUMN IF NOT EXISTS presence_expires_at/);
 });
