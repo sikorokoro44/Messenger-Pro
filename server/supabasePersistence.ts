@@ -55,6 +55,8 @@ export const APP_TABLES: readonly TableSpec[] = [
   { name: 'post_reactions', pk: ['post_id', 'user_id'] },
   { name: 'post_comments', pk: ['id'] },
   { name: 'group_permission_overrides', pk: ['conversation_id', 'user_id'] },
+  { name: 'notification_prefs', pk: ['user_id'] },
+  { name: 'notification_mutes', pk: ['user_id', 'target_id'] },
   { name: 'group_message_pins', pk: ['id'] },
   { name: 'group_announcements', pk: ['id'] },
   { name: 'poll_closures', pk: ['message_id'] },

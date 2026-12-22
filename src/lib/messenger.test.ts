@@ -112,6 +112,23 @@ import { buildContactCardBody, parseContactCard, isContactMessage, buildContactM
 import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage, skipDuplicateImports } from './whatsappImport';
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
+import {
+  NOTIFICATION_KINDS,
+  defaultNotificationPrefs,
+  groupNotifications,
+  groupOfKind,
+  inQuietHours,
+  mergeNotificationPrefs,
+  normalizeKind,
+  normalizePreview,
+  normalizeTarget,
+  previewText,
+  priorityOf,
+  shouldDeliver,
+  sortByPriority,
+  targetMuted,
+  unreadCount as unreadNotificationCount,
+} from './notificationCenter';
 import { en } from '../i18n/en';
 import { siswati } from '../i18n/siswati';
 import { t } from '../i18n/core';
@@ -1714,7 +1731,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 58);
+  assert.equal(sqlite.size, 60);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -3915,4 +3932,136 @@ test('Group extras: pins, announcements, mentions, polls, events, gallery, filte
     assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
   }
   assert.match(repoFile('supabase/migrations/202612220011_mp_group_extras.sql'), /mp_group_event_attendance/);
+});
+
+test('Notification center kinds, priority, grouping, privacy and quiet hours', () => {
+  // Kinds and groups.
+  assert.equal(NOTIFICATION_KINDS.length, 18);
+  assert.equal(normalizeKind('MESSAGES'), 'message');
+  assert.equal(normalizeKind('group'), 'group');
+  assert.equal(normalizeKind('missed-calls'), 'missed_call');
+  assert.equal(normalizeKind('something unknown'), 'account');
+  assert.equal(groupOfKind('message'), 'messages');
+  assert.equal(groupOfKind('group'), 'messages');
+  assert.equal(groupOfKind('mention'), 'messages');
+  assert.equal(groupOfKind('reaction'), 'messages');
+  assert.equal(groupOfKind('reply'), 'messages');
+  assert.equal(groupOfKind('call'), 'calls');
+  assert.equal(groupOfKind('missed_call'), 'calls');
+  assert.equal(groupOfKind('status'), 'social');
+  assert.equal(groupOfKind('contact_online'), 'social');
+  assert.equal(groupOfKind('contact_offline'), 'social');
+  assert.equal(groupOfKind('security'), 'system');
+
+  // Priority.
+  assert.ok(priorityOf('missed_call') > priorityOf('call'));
+  assert.ok(priorityOf('mention') > priorityOf('group'));
+  assert.ok(priorityOf('security') > priorityOf('message'));
+  assert.ok(priorityOf('delivery_failure') > priorityOf('account'));
+  const sorted = sortByPriority([
+    { id: 'a', category: 'account', created_at: '2026-12-22T10:00:00.000Z' },
+    { id: 'b', category: 'missed_call', created_at: '2026-12-22T09:00:00.000Z' },
+    { id: 'c', category: 'message', created_at: '2026-12-22T11:00:00.000Z' },
+    { id: 'd', category: 'message', created_at: '2026-12-22T12:00:00.000Z' },
+  ]);
+  assert.deepEqual(sorted.map((row: any) => row.id), ['b', 'd', 'c', 'a']);
+  assert.deepEqual(sortByPriority(null), []);
+
+  // Read status and unread count.
+  const rows = [
+    { id: '1', category: 'message', is_read: false, created_at: '2026-12-22T10:00:00.000Z' },
+    { id: '2', category: 'call', is_read: true, created_at: '2026-12-22T10:01:00.000Z' },
+    { id: '3', category: 'mention', is_read: 0, created_at: '2026-12-22T10:02:00.000Z' },
+    { id: '4', category: 'status', is_read: false, created_at: '2026-12-22T10:03:00.000Z' },
+    { id: '5', category: 'security', is_read: 1, created_at: '2026-12-22T10:04:00.000Z' },
+  ];
+  assert.equal(unreadNotificationCount(rows), 3);
+  const grouped = groupNotifications(rows);
+  assert.deepEqual(grouped.map((entry) => entry.group), ['calls', 'messages', 'social', 'system']);
+  assert.equal(grouped[0].items.length, 1);
+  assert.equal(grouped[0].unread, 0);
+  assert.equal(grouped[1].items.length, 2);
+  assert.equal(grouped[1].unread, 2);
+  assert.deepEqual(grouped[1].items.map((row: any) => row.id), ['3', '1']);
+  assert.equal(grouped[2].unread, 1);
+  assert.equal(grouped[3].unread, 0);
+
+  // Preview privacy.
+  assert.equal(normalizePreview('Hidden'), 'hidden');
+  assert.equal(normalizePreview('sender'), 'sender');
+  assert.equal(normalizePreview('other'), 'full');
+  assert.equal(previewText('Sipho', 'Hello there', 'full'), 'Sipho Hello there');
+  assert.equal(previewText('Sipho', 'Hello there', 'sender'), 'Sipho');
+  assert.equal(previewText('Sipho', 'Hello there', 'hidden'), 'New notification');
+  assert.equal(previewText('', '', 'full'), 'New notification');
+
+  // Quiet hours and do not disturb.
+  assert.equal(inQuietHours({ quiet_enabled: 1, quiet_start: '22:00', quiet_end: '07:00' }, '2026-12-22T23:30:00.000Z'), true);
+  assert.equal(inQuietHours({ quiet_enabled: 1, quiet_start: '22:00', quiet_end: '07:00' }, '2026-12-22T06:59:00.000Z'), true);
+  assert.equal(inQuietHours({ quiet_enabled: 1, quiet_start: '22:00', quiet_end: '07:00' }, '2026-12-22T12:00:00.000Z'), false);
+  assert.equal(inQuietHours({ quiet_enabled: 0, quiet_start: '22:00', quiet_end: '07:00' }, '2026-12-22T23:30:00.000Z'), false);
+  assert.equal(inQuietHours({ quiet_enabled: 1, quiet_start: '09:00', quiet_end: '17:00' }, '2026-12-22T10:00:00.000Z'), true);
+  assert.equal(inQuietHours({ dnd: 1 }, '2026-12-22T12:00:00.000Z'), true);
+  assert.equal(inQuietHours({ quiet_enabled: 1, quiet_start: '10:00', quiet_end: '10:00' }, '2026-12-22T10:00:00.000Z'), false);
+
+  // Preferences and delivery decision.
+  const defaults = defaultNotificationPrefs();
+  assert.equal(defaults.kind.message, true);
+  assert.equal(defaults.preview, 'full');
+  assert.equal(defaults.quiet.enabled, false);
+  const prefs = mergeNotificationPrefs({ muted_kinds: 'message, group', sound: 0, preview: 'hidden', quiet_enabled: 1, quiet_start: '21:30', quiet_end: '06:15' });
+  assert.equal(prefs.kind.message, false);
+  assert.equal(prefs.kind.group, false);
+  assert.equal(prefs.kind.call, true);
+  assert.equal(prefs.sound, false);
+  assert.equal(prefs.vibration, true);
+  assert.equal(prefs.preview, 'hidden');
+  assert.equal(prefs.quiet.start, '21:30');
+  assert.equal(prefs.quiet.end, '06:15');
+  assert.deepEqual(shouldDeliver(prefs, 'message'), { deliver: false, reason: 'muted' });
+  assert.equal(shouldDeliver(prefs, 'call').deliver, true);
+  assert.equal(shouldDeliver(prefs, 'message', { force: true }).deliver, true);
+  const quietPrefs = mergeNotificationPrefs({ quiet_enabled: 1, quiet_start: '22:00', quiet_end: '07:00' });
+  const late = new Date('2026-12-22T23:00:00.000Z');
+  assert.equal(shouldDeliver(quietPrefs, 'message', { isContact: true, now: late }).reason, 'quiet_hours');
+  assert.equal(shouldDeliver(quietPrefs, 'missed_call', { isContact: true, now: late }).deliver, true);
+  assert.equal(shouldDeliver(quietPrefs, 'message', { isContact: false, now: late }).deliver, true);
+  assert.equal(shouldDeliver(quietPrefs, 'message', { isContact: true, now: new Date('2026-12-22T12:00:00.000Z') }).deliver, true);
+
+  // Target mutes.
+  assert.deepEqual(normalizeTarget({ targetType: 'Contact', targetId: 'usr_1' }), { type: 'contact', id: 'usr_1' });
+  assert.deepEqual(normalizeTarget({ target_type: 'community', target_id: 'c1' }), { type: 'community', id: 'c1' });
+  assert.deepEqual(normalizeTarget({}), { type: 'group', id: '' });
+  assert.equal(targetMuted([{ target_id: 'group:conv_1' }], { type: 'group', id: 'conv_1' }), true);
+  assert.equal(targetMuted([{ target_id: 'conv_1' }], { type: 'group', id: 'conv_1' }), true);
+  assert.equal(targetMuted([{ target_id: 'group:conv_2' }], { type: 'group', id: 'conv_1' }), false);
+  assert.equal(targetMuted([], { type: 'group', id: 'conv_1' }), false);
+  assert.equal(targetMuted([{ target_id: 'conv_1' }], { type: 'group', id: '' }), false);
+
+  // Routes, helper wiring and tables.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/notifications'",
+    "app.get('/api/notifications/history'",
+    "app.get('/api/notifications/unread'",
+    "app.get('/api/notifications/prefs'",
+    "app.put('/api/notifications/prefs'",
+    "app.post('/api/notifications/check'",
+    "app.get('/api/notifications/mutes'",
+    "app.post('/api/notifications/mutes'",
+    "app.delete('/api/notifications/mutes/:targetId'",
+    "app.post('/api/notifications/:id/read'",
+    "app.post('/api/notifications/read-all'",
+    "app.delete('/api/notifications/:id'",
+    "app.delete('/api/notifications'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(server, /function addNotification\(/);
+  assert.match(server, /shouldDeliver\(prefs, category/);
+  assert.match(server, /targetMuted\(notificationMutesFor\(userId\)/);
+  const schema = repoFile('server/db.ts');
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS notification_prefs/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS notification_mutes/);
+  assert.match(repoFile('supabase/migrations/202612220012_mp_notification_center.sql'), /mp_notification_mutes/);
 });

@@ -51,6 +51,8 @@ DECLARE
     'mp_post_reactions',
     'mp_post_comments',
     'mp_group_permission_overrides',
+    'mp_notification_prefs',
+    'mp_notification_mutes',
     'mp_group_message_pins',
     'mp_group_announcements',
     'mp_poll_closures',

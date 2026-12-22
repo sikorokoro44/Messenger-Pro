@@ -123,6 +123,22 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  NOTIFICATION_KINDS,
+  groupNotifications,
+  groupOfKind,
+  inQuietHours,
+  mergeNotificationPrefs,
+  normalizeKind,
+  normalizePreview,
+  normalizeTarget,
+  previewText,
+  priorityOf,
+  shouldDeliver,
+  sortByPriority,
+  targetMuted,
+  unreadCount as unreadNotificationCount,
+} from './src/lib/notificationCenter';
+import {
   announcementBody,
   canAnnounce,
   canClosePoll,
@@ -1747,15 +1763,14 @@ app.post('/api/auth/device-approvals/request', (req, res) => {
     createdAt
   );
 
-  const notifId = newId('ntf');
-  db.prepare(`INSERT INTO notifications (id, user_id, category, title, body, link_target, is_read, created_at) VALUES (?, ?, 'security', ?, ?, 'settings', 0, ?)`)
-    .run(
-      notifId,
-      userRow.id,
-      `Device Approval Requested (${purpose})`,
-      `${deviceName} (${deviceOs}) requested sign-in from ${ip}. Review in Settings -> Devices. This request expires in 5 minutes and can be used once.`,
-      createdAt
-    );
+  const notifId = addNotification(
+    String(userRow.id),
+    'security',
+    `Device Approval Requested (${purpose})`,
+    `${deviceName} (${deviceOs}) requested sign-in from ${ip}. Review in Settings -> Devices. This request expires in 5 minutes and can be used once.`,
+    'settings',
+    { force: true, createdAt }
+  );
 
   broadcastToUser(String(userRow.id), 'device:approval_request', {
     id: approvalId,
@@ -3419,8 +3434,15 @@ app.post('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, re
     if (!scheduled_for) {
       const sender = db.prepare('SELECT display_name FROM users WHERE id = ?').get(userId) as { display_name: string };
       const notificationPreview = safeMessagePreview(body);
-      db.prepare(`INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at) VALUES (?, ?, 'message', ?, ?, ?, ?)`)
-        .run(newId('ntf'), p.user_id, `${sender.display_name} sent a message`, notificationPreview.slice(0, 100) || `Sent ${msg_type}`, convId, now);
+      const convType = (db.prepare('SELECT type FROM conversations WHERE id = ?').get(convId) as { type?: string } | undefined)?.type;
+      addNotification(
+        p.user_id,
+        convType === 'group' ? 'group' : 'message',
+        `${sender.display_name} sent a message`,
+        notificationPreview.slice(0, 100) || `Sent ${msg_type}`,
+        convId,
+        { targetType: convType === 'group' ? 'group' : 'contact', targetId: convId, isContact: true, createdAt: now }
+      );
     }
   }
 
@@ -5913,26 +5935,10 @@ app.post('/api/social/follow/:userId', requireAuth, (req: AuthedRequest, res) =>
     | undefined;
   if (needsApproval) {
     const note = socialNotification('follow_request', actor?.display_name, 'asked to follow you');
-    db.prepare('INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-      newId('ntf'),
-      targetId,
-      'follow_request',
-      note.title,
-      note.body,
-      `/u/${req.auth!.userId}`,
-      new Date().toISOString()
-    );
+    addNotification(targetId, 'follow_request', note.title, note.body, `/u/${req.auth!.userId}`, { targetType: 'contact', targetId: req.auth!.userId });
   } else {
     const note = socialNotification('follow', actor?.display_name, 'started following you');
-    db.prepare('INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-      newId('ntf'),
-      targetId,
-      'follow',
-      note.title,
-      note.body,
-      `/u/${req.auth!.userId}`,
-      new Date().toISOString()
-    );
+    addNotification(targetId, 'follow', note.title, note.body, `/u/${req.auth!.userId}`, { targetType: 'contact', targetId: req.auth!.userId });
   }
   res.json({ ...followResult(status) });
 });
@@ -5970,15 +5976,7 @@ app.post('/api/social/follow-requests/:userId/:decision', requireAuth, (req: Aut
       req.auth!.userId
     );
     const note = socialNotification('follow', 'Someone', 'accepted your follow request');
-    db.prepare('INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-      newId('ntf'),
-      req.params.userId,
-      'follow',
-      note.title,
-      note.body,
-      `/u/${req.auth!.userId}`,
-      new Date().toISOString()
-    );
+    addNotification(req.params.userId, 'follow', note.title, note.body, `/u/${req.auth!.userId}`, { targetType: 'contact', targetId: req.auth!.userId });
     res.json({ status: 'approved' });
     return;
   }
@@ -6178,15 +6176,7 @@ app.post('/api/admin/social/posts/:id/remove', requireAuth, requireAdmin, (req: 
   db.prepare('DELETE FROM post_reactions WHERE post_id = ?').run(req.params.id);
   db.prepare('DELETE FROM post_bookmarks WHERE post_id = ?').run(req.params.id);
   const note = socialNotification('moderation', 'Messenger Pro', 'removed a post after a report');
-  db.prepare('INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-    newId('ntf'),
-    String(post.author_id),
-    'moderation',
-    note.title,
-    note.body,
-    '/feed',
-    new Date().toISOString()
-  );
+  addNotification(String(post.author_id), 'moderation', note.title, note.body, '/feed');
   res.json({ removed: true });
 });
 
@@ -6240,15 +6230,7 @@ app.post('/api/social/posts', requireAuth, (req: AuthedRequest, res) => {
       | { display_name: string }
       | undefined;
     const note = mentionNotification(author?.display_name, 'a post');
-    db.prepare('INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-      newId('ntf'),
-      mentioned.id,
-      'mention',
-      note.title,
-      note.body,
-      `/feed/${id}`,
-      new Date().toISOString()
-    );
+    addNotification(mentioned.id, 'mention', note.title, note.body, `/feed/${id}`, { targetType: 'contact', targetId: req.auth!.userId, isContact: true });
   }
   res.status(201).json({ id, kind: postKind, privacy: postPrivacy, audience_list: audience, mentions });
 });
@@ -6471,11 +6453,196 @@ app.delete('/api/social/comments/:id', requireAuth, (req: AuthedRequest, res) =>
 
 // ---------- NOTIFICATIONS, SEARCH & PRODUCTIVITY ----------
 
+function notificationPrefsFor(userId: string) {
+  const row = db.prepare('SELECT * FROM notification_prefs WHERE user_id = ?').get(userId);
+  return mergeNotificationPrefs(row ?? {});
+}
+
+function notificationMutesFor(userId: string): Array<{ target_id: string }> {
+  return db.prepare('SELECT target_id FROM notification_mutes WHERE user_id = ?').all(userId) as Array<{ target_id: string }>;
+}
+
+function addNotification(
+  userId: string,
+  category: string,
+  title: string,
+  body: string,
+  linkTarget: string | null,
+  options: { force?: boolean; isContact?: boolean; targetType?: string; targetId?: string; createdAt?: string } = {}
+): string | null {
+  const prefs = notificationPrefsFor(userId);
+  const decision = shouldDeliver(prefs, category, { force: options.force, isContact: options.isContact });
+  if (!decision.deliver) return null;
+  const target = normalizeTarget({ targetType: options.targetType, targetId: options.targetId });
+  if (target.id && targetMuted(notificationMutesFor(userId), target)) return null;
+  const id = newId('ntf');
+  db.prepare('INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    id,
+    userId,
+    category,
+    title,
+    body,
+    linkTarget,
+    options.createdAt ?? new Date().toISOString()
+  );
+  return id;
+}
+
 app.get('/api/notifications', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const prefs = notificationPrefsFor(userId);
   const rows = db
     .prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 60')
-    .all(req.auth!.userId) as Array<Record<string, unknown>>;
-  res.json({ notifications: rows.map((r) => ({ ...r, is_read: Boolean(r.is_read) })) });
+    .all(userId) as Array<Record<string, unknown>>;
+  const mapped = rows.map((r) => ({
+    ...r,
+    is_read: Boolean(r.is_read),
+    kind: normalizeKind(r.category),
+    group: groupOfKind(r.category),
+    priority: priorityOf(r.category),
+    preview: previewText(r.title, r.body, prefs.preview),
+  }));
+  const group = String(req.query.group ?? 'all').trim().toLowerCase();
+  const kind = String(req.query.kind ?? '').trim().toLowerCase();
+  const unreadOnly = req.query.unread === '1' || req.query.unread === 'true';
+  let filtered = mapped;
+  if (group && group !== 'all') filtered = filtered.filter((n) => n.group === group);
+  if (kind) filtered = filtered.filter((n) => n.kind === normalizeKind(kind));
+  if (unreadOnly) filtered = filtered.filter((n) => !n.is_read);
+  res.json({
+    notifications: sortByPriority(filtered),
+    unread: unreadNotificationCount(mapped),
+    total: mapped.length,
+    groups: groupNotifications(mapped).map((entry) => ({ group: entry.group, count: entry.items.length, unread: entry.unread })),
+    quiet: inQuietHours(prefs.quiet),
+    preview: prefs.preview,
+  });
+});
+
+app.get('/api/notifications/history', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const prefs = notificationPrefsFor(userId);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 50) || 50));
+  const before = String(req.query.before ?? '').trim();
+  const q = String(req.query.q ?? '').trim().toLowerCase();
+  const rows = (
+    before
+      ? db.prepare('SELECT * FROM notifications WHERE user_id = ? AND created_at < ? ORDER BY created_at DESC LIMIT ?').all(userId, before, limit + 1)
+      : db.prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT ?').all(userId, limit + 1)
+  ) as Array<Record<string, unknown>>;
+  const matched = q
+    ? rows.filter((r) => `${String(r.title ?? '')} ${String(r.body ?? '')}`.toLowerCase().includes(q))
+    : rows;
+  const page = matched.slice(0, limit).map((r) => ({
+    ...r,
+    is_read: Boolean(r.is_read),
+    group: groupOfKind(r.category),
+    priority: priorityOf(r.category),
+    preview: previewText(r.title, r.body, prefs.preview),
+  }));
+  res.json({
+    notifications: page,
+    has_more: matched.length > limit,
+    next_cursor: matched.length > limit ? String((page[page.length - 1] as Record<string, unknown> | undefined)?.created_at ?? '') : null,
+  });
+});
+
+app.get('/api/notifications/unread', requireAuth, (req: AuthedRequest, res) => {
+  const row = db.prepare('SELECT COUNT(*) as cnt FROM notifications WHERE user_id = ? AND is_read = 0').get(req.auth!.userId) as { cnt: number };
+  res.json({ unread: Number(row?.cnt ?? 0) });
+});
+
+app.get('/api/notifications/prefs', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const sub = db.prepare('SELECT COUNT(*) as cnt FROM push_subscriptions WHERE user_id = ?').get(userId) as { cnt: number };
+  res.json({
+    prefs: notificationPrefsFor(userId),
+    kinds: NOTIFICATION_KINDS,
+    mutes: notificationMutesFor(userId).map((row) => row.target_id),
+    push: { subscribed: Number(sub?.cnt ?? 0) > 0, count: Number(sub?.cnt ?? 0) },
+    quiet_now: inQuietHours(notificationPrefsFor(userId).quiet),
+  });
+});
+
+app.put('/api/notifications/prefs', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const current = notificationPrefsFor(userId);
+  const mutedRaw = body.mutedKinds ?? body.muted_kinds;
+  let muted: string[];
+  if (Array.isArray(mutedRaw)) muted = mutedRaw.map((k) => normalizeKind(k)).filter((k) => (NOTIFICATION_KINDS as readonly string[]).includes(k));
+  else if (typeof mutedRaw === 'string') muted = mutedRaw.split(',').map((k) => normalizeKind(k)).filter((k) => (NOTIFICATION_KINDS as readonly string[]).includes(k));
+  else if (body.kind && typeof body.kind === 'object') {
+    muted = NOTIFICATION_KINDS.filter((k) => (body.kind as Record<string, unknown>)[k] === false);
+  } else muted = NOTIFICATION_KINDS.filter((k) => !current.kind[k]);
+  const flag = (value: unknown, fallback: boolean): boolean => (value === undefined || value === null ? fallback : value === true || value === 1 || value === 'true');
+  const quietRaw = (body.quiet && typeof body.quiet === 'object' ? body.quiet : body) as Record<string, unknown>;
+  const merged = mergeNotificationPrefs({
+    muted_kinds: [...new Set(muted)].join(','),
+    sound: flag(body.sound, current.sound),
+    vibration: flag(body.vibration, current.vibration),
+    preview: normalizePreview(body.preview ?? current.preview),
+    quiet_enabled: flag(quietRaw.quietEnabled ?? quietRaw.enabled ?? quietRaw.quiet_enabled, current.quiet.enabled),
+    quiet_start: typeof quietRaw.quiet_start === 'string' ? quietRaw.quiet_start : current.quiet.start,
+    quiet_end: typeof quietRaw.quiet_end === 'string' ? quietRaw.quiet_end : current.quiet.end,
+    dnd: flag(quietRaw.dnd ?? quietRaw.do_not_disturb, current.quiet.dnd),
+  });
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO notification_prefs (user_id, muted_kinds, sound, vibration, preview, quiet_enabled, quiet_start, quiet_end, dnd, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      muted_kinds = excluded.muted_kinds, sound = excluded.sound, vibration = excluded.vibration,
+      preview = excluded.preview, quiet_enabled = excluded.quiet_enabled, quiet_start = excluded.quiet_start,
+      quiet_end = excluded.quiet_end, dnd = excluded.dnd, updated_at = excluded.updated_at
+  `).run(
+    userId,
+    merged.kind ? NOTIFICATION_KINDS.filter((k) => !merged.kind[k]).join(',') : '',
+    merged.sound ? 1 : 0,
+    merged.vibration ? 1 : 0,
+    merged.preview,
+    merged.quiet.enabled ? 1 : 0,
+    merged.quiet.start,
+    merged.quiet.end,
+    merged.quiet.dnd ? 1 : 0,
+    now
+  );
+  res.json({ prefs: merged, quiet_now: inQuietHours(merged.quiet) });
+});
+
+app.post('/api/notifications/check', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const prefs = notificationPrefsFor(req.auth!.userId);
+  const target = normalizeTarget({ targetType: body.targetType, targetId: body.targetId });
+  const decision = shouldDeliver(prefs, body.kind, { isContact: body.isContact === true });
+  const muted = target.id ? targetMuted(notificationMutesFor(req.auth!.userId), target) : false;
+  res.json({ deliver: decision.deliver && !muted, reason: muted ? 'muted_target' : decision.reason, kind: normalizeKind(body.kind), priority: priorityOf(body.kind) });
+});
+
+app.get('/api/notifications/mutes', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ mutes: notificationMutesFor(req.auth!.userId) });
+});
+
+app.post('/api/notifications/mutes', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const target = normalizeTarget({ targetType: body.targetType, targetId: body.targetId });
+  if (!target.id) {
+    res.status(400).json({ error: 'Choose a chat or person to mute' });
+    return;
+  }
+  const targetId = `${target.type}:${target.id}`;
+  db.prepare('INSERT OR IGNORE INTO notification_mutes (user_id, target_id, created_at) VALUES (?, ?, ?)').run(req.auth!.userId, targetId, new Date().toISOString());
+  res.status(201).json({ muted: targetId, mutes: notificationMutesFor(req.auth!.userId) });
+});
+
+app.delete('/api/notifications/mutes/:targetId', requireAuth, (req: AuthedRequest, res) => {
+  const targetId = String(req.params.targetId ?? '');
+  db.prepare('DELETE FROM notification_mutes WHERE user_id = ? AND (target_id = ? OR target_id LIKE ?)').run(
+    req.auth!.userId,
+    targetId,
+    `%:${targetId}`
+  );
+  res.json({ ok: true, mutes: notificationMutesFor(req.auth!.userId) });
 });
 
 app.post('/api/notifications/:id/read', requireAuth, (req: AuthedRequest, res) => {
@@ -6485,6 +6652,11 @@ app.post('/api/notifications/:id/read', requireAuth, (req: AuthedRequest, res) =
 
 app.post('/api/notifications/read-all', requireAuth, (req: AuthedRequest, res) => {
   db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?').run(req.auth!.userId);
+  res.json({ ok: true });
+});
+
+app.delete('/api/notifications', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM notifications WHERE user_id = ?').run(req.auth!.userId);
   res.json({ ok: true });
 });
 
