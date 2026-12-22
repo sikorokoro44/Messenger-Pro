@@ -123,6 +123,26 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  addLabel,
+  bulkPatch,
+  bulkSummary,
+  chatPriority,
+  chatsInFolder,
+  cleanIds,
+  folderCounts,
+  importantMessages,
+  labeledChats,
+  normalizeChatBulkAction,
+  normalizeChatFolder,
+  normalizeLabel,
+  normalizeMessageBulkAction,
+  normalizePriority,
+  parseLabels,
+  removeLabel,
+  sortChats,
+  unreadSummary,
+} from './src/lib/chatOrganization';
+import {
   calendarMonthRange,
   draftBody,
   eventInviteState,
@@ -3114,7 +3134,7 @@ app.post('/api/conversations/:id/members', requireAuth, (req: AuthedRequest, res
 });
 
 app.patch('/api/conversations/:id', requireAuth, (req: AuthedRequest, res) => {
-  const { muted, archived, pinned, folder, disappearing_ttl } = req.body as Record<string, unknown>;
+  const { muted, archived, pinned, folder, disappearing_ttl, labels, chat_priority } = req.body as Record<string, unknown>;
   const member = db
     .prepare('SELECT * FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
     .get(req.params.id, req.auth!.userId) as Record<string, unknown> | undefined;
@@ -3122,15 +3142,18 @@ app.patch('/api/conversations/:id', requireAuth, (req: AuthedRequest, res) => {
     res.status(404).json({ error: 'Conversation membership not found' });
     return;
   }
+  const nextLabels = labels !== undefined ? JSON.stringify(parseLabels(labels)) : String(member.labels_json ?? '[]');
   db.prepare(`
     UPDATE conversation_members
-    SET muted = ?, archived = ?, pinned = ?, folder = ?
+    SET muted = ?, archived = ?, pinned = ?, folder = ?, labels_json = ?, chat_priority = ?
     WHERE conversation_id = ? AND user_id = ?
   `).run(
     muted !== undefined ? (muted ? 1 : 0) : member.muted,
     archived !== undefined ? (archived ? 1 : 0) : member.archived,
     pinned !== undefined ? (pinned ? 1 : 0) : member.pinned,
     folder !== undefined ? String(folder) : member.folder,
+    nextLabels,
+    chat_priority !== undefined ? normalizePriority(chat_priority) : member.chat_priority,
     req.params.id,
     req.auth!.userId
   );
@@ -3138,6 +3161,189 @@ app.patch('/api/conversations/:id', requireAuth, (req: AuthedRequest, res) => {
     db.prepare('UPDATE conversations SET disappearing_ttl = ? WHERE id = ?').run(Number(disappearing_ttl), req.params.id);
   }
   res.json({ ok: true });
+});
+
+function organizedChatsFor(userId: string): Array<Record<string, unknown>> {
+  return db
+    .prepare(
+      `SELECT c.id, c.type, c.title, c.description, c.avatar_url, c.community_id,
+         cm.muted, cm.archived, cm.pinned, cm.folder, cm.labels_json, cm.chat_priority, cm.last_read_at,
+         (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id AND m.created_at > cm.last_read_at
+           AND m.sender_id != ? AND m.deleted_for_everyone = 0) as unread_count,
+         (SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id = c.id AND m.deleted_for_everyone = 0) as last_message_at
+       FROM conversations c JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = ?
+       WHERE cm.deleted_at IS NULL`
+    )
+    .all(userId, userId) as Array<Record<string, unknown>>;
+}
+
+app.get('/api/chats/organized', requireAuth, (req: AuthedRequest, res) => {
+  const rows = organizedChatsFor(req.auth!.userId).map((row) => ({
+    ...row,
+    muted: Boolean(row.muted),
+    archived: Boolean(row.archived),
+    pinned: Boolean(row.pinned),
+    labels: parseLabels(row.labels_json),
+    priority: chatPriority(row),
+    unread_count: Number(row.unread_count ?? 0),
+  }));
+  const folder = String(req.query.folder ?? 'All');
+  const label = String(req.query.label ?? '');
+  const sort = String(req.query.sort ?? 'recent');
+  const filtered = sortChats(label ? labeledChats(rows, label) : chatsInFolder(rows, folder), sort);
+  res.json({
+    chats: filtered,
+    folders: folderCounts(rows),
+    labels: [...new Set(rows.flatMap((row) => parseLabels((row as Record<string, unknown>).labels_json)))].sort(),
+    unread: unreadSummary(rows),
+    folder,
+    sort,
+  });
+});
+
+app.get('/api/chats/labels', requireAuth, (req: AuthedRequest, res) => {
+  const rows = organizedChatsFor(req.auth!.userId);
+  const labels = [...new Set(rows.flatMap((row) => parseLabels(row.labels_json)))].sort();
+  res.json({ labels, folders: folderCounts(rows), unread: unreadSummary(rows) });
+});
+
+app.post('/api/conversations/:id/labels', requireAuth, (req: AuthedRequest, res) => {
+  const member = db.prepare('SELECT labels_json FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(req.params.id, req.auth!.userId) as
+    | { labels_json?: string }
+    | undefined;
+  if (!member) {
+    res.status(404).json({ error: 'Conversation membership not found' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  let labels = parseLabels(member.labels_json ?? '[]');
+  const add = Array.isArray(body.add) ? body.add : body.add !== undefined ? [body.add] : [];
+  const remove = Array.isArray(body.remove) ? body.remove : body.remove !== undefined ? [body.remove] : [];
+  for (const item of add) labels = addLabel(labels, item);
+  for (const item of remove) labels = removeLabel(labels, item);
+  if (body.set !== undefined) labels = parseLabels(body.set);
+  db.prepare('UPDATE conversation_members SET labels_json = ? WHERE conversation_id = ? AND user_id = ?').run(
+    JSON.stringify(labels),
+    req.params.id,
+    req.auth!.userId
+  );
+  res.json({ labels });
+});
+
+app.post('/api/conversations/bulk', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const action = normalizeChatBulkAction(body.action);
+  if (!action) {
+    res.status(400).json({ error: 'Choose a bulk action' });
+    return;
+  }
+  const ids = cleanIds(body.conversationIds ?? body.conversation_ids);
+  if (!ids.length) {
+    res.status(400).json({ error: 'Select at least one chat' });
+    return;
+  }
+  const now = new Date().toISOString();
+  let changed = 0;
+  const touched: Array<Record<string, unknown>> = [];
+  for (const id of ids) {
+    const member = db.prepare('SELECT * FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(id, userId) as
+      | Record<string, unknown>
+      | undefined;
+    if (!member) continue;
+    touched.push(member);
+    if (action === 'delete') {
+      db.prepare('UPDATE conversation_members SET deleted_at = ?, cleared_at = ? WHERE conversation_id = ? AND user_id = ?').run(now, now, id, userId);
+      changed += 1;
+      continue;
+    }
+    if (action === 'read') {
+      db.prepare('UPDATE conversation_members SET last_read_at = ? WHERE conversation_id = ? AND user_id = ?').run(now, id, userId);
+      changed += 1;
+      continue;
+    }
+    if (action === 'label') {
+      const labels = parseLabels(body.label !== undefined ? [body.label] : body.value ? [body.value] : []);
+      if (!labels.length) continue;
+      const next = labels.reduce<string[]>((list, label) => addLabel(list, label), parseLabels(member.labels_json ?? '[]'));
+      db.prepare('UPDATE conversation_members SET labels_json = ? WHERE conversation_id = ? AND user_id = ?').run(JSON.stringify(next), id, userId);
+      changed += 1;
+      continue;
+    }
+    const patch = bulkPatch(action, body.value ?? body.folder);
+    if (!patch) continue;
+    const keys = Object.keys(patch);
+    const sets = keys.map((key) => `${key} = ?`).join(', ');
+    db.prepare(`UPDATE conversation_members SET ${sets} WHERE conversation_id = ? AND user_id = ?`).run(
+      ...keys.map((key) => patch[key] as string | number),
+      id,
+      userId
+    );
+    changed += 1;
+  }
+  res.json({ ok: true, changed, summary: bulkSummary(action, touched) });
+});
+
+app.post('/api/messages/bulk', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const action = normalizeMessageBulkAction(body.action);
+  if (!action) {
+    res.status(400).json({ error: 'Choose a bulk action' });
+    return;
+  }
+  const ids = cleanIds(body.messageIds ?? body.message_ids);
+  if (!ids.length) {
+    res.status(400).json({ error: 'Select at least one message' });
+    return;
+  }
+  const now = new Date().toISOString();
+  let changed = 0;
+  for (const id of ids) {
+    const message = db
+      .prepare(
+        `SELECT m.id, m.conversation_id FROM messages m
+         JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = ?
+         WHERE m.id = ? AND m.deleted_for_everyone = 0`
+      )
+      .get(userId, id) as { id: string; conversation_id: string } | undefined;
+    if (!message) continue;
+    if (action === 'delete') {
+      db.prepare('INSERT OR IGNORE INTO message_hides (message_id, user_id, created_at) VALUES (?, ?, ?)').run(id, userId, now);
+      changed += 1;
+      continue;
+    }
+    if (action === 'read') {
+      db.prepare('UPDATE conversation_members SET last_read_at = ? WHERE conversation_id = ? AND user_id = ?').run(now, message.conversation_id, userId);
+      changed += 1;
+      continue;
+    }
+    if (action === 'star') {
+      db.prepare(
+        `INSERT INTO message_stars (user_id, message_id, is_pinned, is_starred, folder, created_at)
+         VALUES (?, ?, 0, 1, 'Saved', ?)
+         ON CONFLICT(user_id, message_id) DO UPDATE SET is_starred = 1`
+      ).run(userId, id, now);
+      changed += 1;
+      continue;
+    }
+    db.prepare('DELETE FROM message_stars WHERE user_id = ? AND message_id = ?').run(userId, id);
+    changed += 1;
+  }
+  res.json({ ok: true, changed, action });
+});
+
+app.get('/api/messages/important', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare(
+      `SELECT m.*, u.display_name as sender_name, u.avatar_url as sender_avatar, ms.folder, ms.is_pinned, ms.is_starred
+       FROM message_stars ms JOIN messages m ON m.id = ms.message_id JOIN users u ON u.id = m.sender_id
+       WHERE ms.user_id = ? AND m.deleted_for_everyone = 0
+       ORDER BY ms.created_at DESC LIMIT 100`
+    )
+    .all(req.auth!.userId) as Array<Record<string, unknown>>;
+  const important = importantMessages(rows).map((row) => ({ ...row, body: safeMessagePreview(row.body) }));
+  res.json({ messages: important, total: important.length });
 });
 
 app.post('/api/conversations/:id/clear', requireAuth, (req: AuthedRequest, res) => {

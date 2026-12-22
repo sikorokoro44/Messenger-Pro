@@ -176,6 +176,8 @@ export function initSchema(): void {
       archived INTEGER NOT NULL DEFAULT 0,
       pinned INTEGER NOT NULL DEFAULT 0,
       folder TEXT NOT NULL DEFAULT 'All',
+      labels_json TEXT NOT NULL DEFAULT '[]',
+      chat_priority INTEGER NOT NULL DEFAULT 0,
       last_read_at TEXT NOT NULL,
       joined_at TEXT NOT NULL,
       cleared_at TEXT,
@@ -384,6 +386,12 @@ export function initSchema(): void {
     if (!eventSet.has('reminder_minutes')) db.exec(`ALTER TABLE calendar_events ADD COLUMN reminder_minutes INTEGER NOT NULL DEFAULT 15;`);
     if (!eventSet.has('reminded')) db.exec(`ALTER TABLE calendar_events ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0;`);
     if (!eventSet.has('notes')) db.exec(`ALTER TABLE calendar_events ADD COLUMN notes TEXT NOT NULL DEFAULT '';`);
+  }
+  const memberCols = db.prepare(`PRAGMA table_info(conversation_members)`).all() as Array<{ name: string }>;
+  const memberSet = new Set(memberCols.map((c) => c.name));
+  if (memberSet.size > 0) {
+    if (!memberSet.has('labels_json')) db.exec(`ALTER TABLE conversation_members ADD COLUMN labels_json TEXT NOT NULL DEFAULT '[]';`);
+    if (!memberSet.has('chat_priority')) db.exec(`ALTER TABLE conversation_members ADD COLUMN chat_priority INTEGER NOT NULL DEFAULT 0;`);
   }
 
   db.exec(`

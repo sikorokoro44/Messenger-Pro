@@ -231,6 +231,8 @@ CREATE TABLE IF NOT EXISTS public.mp_conversation_members (
   archived INTEGER NOT NULL DEFAULT 0,
   pinned INTEGER NOT NULL DEFAULT 0,
   folder TEXT NOT NULL DEFAULT 'All',
+  labels_json TEXT NOT NULL DEFAULT '[]',
+  chat_priority INTEGER NOT NULL DEFAULT 0,
   last_read_at TEXT NOT NULL,
   joined_at TEXT NOT NULL,
   cleared_at TEXT,

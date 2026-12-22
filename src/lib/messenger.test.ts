@@ -113,6 +113,26 @@ import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage,
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import {
+  addLabel,
+  bulkPatch,
+  bulkSummary,
+  chatPriority,
+  chatsInFolder,
+  cleanIds,
+  folderCounts,
+  importantMessages,
+  labeledChats,
+  normalizeChatBulkAction,
+  normalizeChatFolder,
+  normalizeLabel,
+  normalizeMessageBulkAction,
+  normalizePriority,
+  parseLabels,
+  removeLabel,
+  sortChats,
+  unreadSummary,
+} from './chatOrganization';
+import {
   calendarMonthRange,
   draftBody,
   draftPreview,
@@ -4548,4 +4568,95 @@ test('Scheduling: calendar events, reminders, invitations, meeting links, schedu
     assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
   }
   assert.match(repoFile('supabase/migrations/202612220016_mp_calendar_scheduling.sql'), /mp_message_drafts/);
+});
+
+test('Chat organization: folders, labels, priority, important messages and bulk actions', () => {
+  // Labels.
+  assert.equal(normalizeLabel('  Work Stuff! '), 'work-stuff');
+  assert.equal(normalizeLabel('a  b__c'), 'a-b-c');
+  assert.equal(normalizeLabel('!!!'), '');
+  assert.deepEqual(parseLabels('["Work","work","  Family  "]'), ['work', 'family']);
+  assert.deepEqual(parseLabels('a,b'), ['a', 'b']);
+  assert.deepEqual(parseLabels(null), []);
+  assert.deepEqual(addLabel(['work'], 'family'), ['work', 'family']);
+  assert.deepEqual(addLabel(['work'], 'WORK'), ['work']);
+  assert.deepEqual(removeLabel(['work', 'family'], 'work'), ['family']);
+  assert.equal(parseLabels(Array.from({ length: 12 }, (_, index) => `l${index}`)).length, 8);
+
+  // Folders and priority.
+  assert.equal(normalizeChatFolder('  Work  '), 'Work');
+  assert.equal(normalizeChatFolder(''), 'All');
+  assert.equal(normalizePriority(9), 3);
+  assert.equal(normalizePriority(-2), 0);
+  assert.equal(normalizePriority('bad'), 0);
+  assert.equal(chatPriority({ pinned: 1 }), 1);
+  assert.equal(chatPriority({ labels_json: '["favorite"]' }), 1);
+  assert.equal(chatPriority({ pinned: 1, labels_json: '["favorite"]', chat_priority: 3 }), 3);
+  assert.equal(chatPriority({ chat_priority: 3 }), 3);
+
+  const chats = [
+    { id: 'a', type: 'group', folder: 'Groups', unread_count: 0, labels_json: '[]', last_message_at: '2026-12-22T10:00:00.000Z' },
+    { id: 'b', type: 'direct', folder: 'All', unread_count: 3, labels_json: '["work"]', last_message_at: '2026-12-22T12:00:00.000Z' },
+    { id: 'c', type: 'direct', folder: 'All', unread_count: 1, labels_json: '["favorite"]', pinned: 1, last_message_at: '2026-12-22T11:00:00.000Z' },
+    { id: 'd', type: 'group', folder: 'Groups', unread_count: 0, archived: 1, labels_json: '[]', last_message_at: '2026-12-21T10:00:00.000Z' },
+  ];
+  assert.deepEqual(chatsInFolder(chats, 'All').map((row) => row.id), ['a', 'b', 'c']);
+  assert.deepEqual(chatsInFolder(chats, 'Archived').map((row) => row.id), ['d']);
+  assert.deepEqual(chatsInFolder(chats, 'Unread').map((row) => row.id), ['b', 'c']);
+  assert.deepEqual(chatsInFolder(chats, 'Groups').map((row) => row.id), ['a', 'd']);
+  assert.deepEqual(chatsInFolder(chats, 'Favorites').map((row) => row.id), ['c']);
+  assert.deepEqual(chatsInFolder(chats, '').map((row) => row.id), ['a', 'b', 'c']);
+  assert.deepEqual(labeledChats(chats, 'work').map((row) => row.id), ['b']);
+  assert.deepEqual(labeledChats(chats, '').length, 4);
+  assert.deepEqual(sortChats(chats.slice(0, 3), 'recent').map((row) => row.id), ['b', 'c', 'a']);
+  assert.deepEqual(sortChats(chats.slice(0, 3), 'unread').map((row) => row.id), ['b', 'c', 'a']);
+  assert.deepEqual(sortChats(chats.slice(0, 3), 'priority').map((row) => row.id), ['c', 'b', 'a']);
+  const counts = folderCounts(chats);
+  assert.equal(counts.All, 3);
+  assert.equal(counts.Unread, 2);
+  assert.equal(counts.Groups, 1);
+  assert.equal(counts.Favorites, 1);
+  assert.equal(counts.Archived, 1);
+
+  // Important messages and unread.
+  const starred = [
+    { id: 'm1', is_pinned: 1 },
+    { id: 'm2', is_starred: 1 },
+    { id: 'm3', is_pinned: 0, is_starred: 0 },
+  ];
+  assert.deepEqual(importantMessages(starred).map((row) => row.id), ['m1', 'm2']);
+  assert.deepEqual(unreadSummary(chats), { chats: 2, messages: 4 });
+
+  // Bulk actions.
+  assert.equal(normalizeChatBulkAction('Archive'), 'archive');
+  assert.equal(normalizeChatBulkAction('mute'), 'mute');
+  assert.equal(normalizeChatBulkAction('nonsense'), null);
+  assert.equal(normalizeMessageBulkAction('DELETE'), 'delete');
+  assert.equal(normalizeMessageBulkAction('star'), 'star');
+  assert.equal(normalizeMessageBulkAction('nonsense'), null);
+  assert.deepEqual(cleanIds(['a', 'a', 'b', '']), ['a', 'b']);
+  assert.deepEqual(cleanIds('not-array'), []);
+  assert.deepEqual(bulkPatch('archive'), { archived: 1 });
+  assert.deepEqual(bulkPatch('unmute'), { muted: 0 });
+  assert.deepEqual(bulkPatch('folder', 'Work'), { folder: 'Work' });
+  assert.equal(bulkPatch('delete'), null);
+  assert.equal(bulkPatch('nonsense'), null);
+  assert.deepEqual(bulkSummary('mute', chats), { action: 'mute', chats: 4, messages: 4 });
+
+  // Routes and columns.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/chats/organized'",
+    "app.get('/api/chats/labels'",
+    "app.post('/api/conversations/:id/labels'",
+    "app.post('/api/conversations/bulk'",
+    "app.post('/api/messages/bulk'",
+    "app.get('/api/messages/important'",
+    "app.post('/api/messages/forward'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(server, /labels_json/);
+  assert.match(repoFile('server/db.ts'), /labels_json TEXT NOT NULL DEFAULT '\[\]'/);
+  assert.match(repoFile('supabase/migrations/202612220017_mp_chat_organization.sql'), /ADD COLUMN IF NOT EXISTS chat_priority/);
 });
