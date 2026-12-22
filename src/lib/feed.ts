@@ -215,3 +215,85 @@ export function sharePostText(body: unknown, authorName: unknown): string {
   if (!text) return 'Shared a post';
   return author ? `${author}: ${text}`.slice(0, 4000) : text.slice(0, 4000);
 }
+
+// ---------- Mentions, hashtags, follows and follow requests ----------
+
+export function extractMentions(body: unknown): string[] {
+  const text = String(body ?? '');
+  const names = new Set<string>();
+  for (const match of text.matchAll(/@([a-zA-Z0-9_.]{2,32})/g)) {
+    names.add(match[1].toLowerCase());
+  }
+  return [...names];
+}
+
+export function filterPostsByHashtag<T = FeedPostLike>(posts: readonly T[] | null | undefined, tag: unknown): T[] {
+  const needle = String(tag ?? '').replace(/^#/, '').trim().toLowerCase();
+  if (!needle) return [...(posts || [])];
+  return (posts || []).filter((post) => {
+    const record = (post && typeof post === 'object' ? post : {}) as FeedPostLike & { hashtags_json?: unknown };
+    const tags = toStringList(record.hashtags_json);
+    const list = tags.length > 0 ? tags : extractPostHashtags(record.body);
+    return list.includes(needle);
+  });
+}
+
+export type FollowStatus = 'approved' | 'pending' | 'rejected';
+
+export function normalizeFollowStatus(value: unknown): FollowStatus {
+  const raw = String(value ?? '').trim().toLowerCase();
+  if (raw === 'pending') return 'pending';
+  if (raw === 'rejected' || raw === 'declined') return 'rejected';
+  return 'approved';
+}
+
+export function normalizeFollowDecision(value: unknown): 'approve' | 'reject' {
+  const raw = String(value ?? '').trim().toLowerCase();
+  return raw === 'reject' || raw === 'decline' || raw === 'no' ? 'reject' : 'approve';
+}
+
+export function shouldAskForApproval(privacySettings: unknown): boolean {
+  if (typeof privacySettings === 'string') {
+    try {
+      const parsed = JSON.parse(privacySettings);
+      return Boolean((parsed as Record<string, unknown>)?.follow_approval);
+    } catch {
+      return false;
+    }
+  }
+  const record = (privacySettings && typeof privacySettings === 'object' ? privacySettings : {}) as Record<string, unknown>;
+  return Boolean(record.follow_approval);
+}
+
+export function followResult(status: unknown): { following: boolean; status: FollowStatus } {
+  const normalized = normalizeFollowStatus(status);
+  return { following: normalized === 'approved', status: normalized };
+}
+
+export function splitFollowLists(rows: readonly unknown[] | null | undefined): {
+  approved: string[];
+  pending: string[];
+} {
+  const approved: string[] = [];
+  const pending: string[] = [];
+  for (const row of rows || []) {
+    const record = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
+    const id = String(record.follower_id ?? record.user_id ?? record.id ?? '');
+    if (!id) continue;
+    if (normalizeFollowStatus(record.status) === 'pending') pending.push(id);
+    else approved.push(id);
+  }
+  return { approved, pending };
+}
+
+export function socialNotification(category: unknown, actorName: unknown, action: unknown): { title: string; body: string } {
+  const who = String(actorName ?? 'Someone').trim() || 'Someone';
+  const what = String(action ?? 'followed you').trim();
+  const kind = String(category ?? 'social');
+  return { title: who, body: `${who} ${what}`.slice(0, 200) };
+}
+
+export function mentionNotification(actorName: unknown, where: unknown = 'a post'): { title: string; body: string } {
+  const who = String(actorName ?? 'Someone').trim() || 'Someone';
+  return { title: who, body: `${who} mentioned you in ${String(where)}`.slice(0, 200) };
+}

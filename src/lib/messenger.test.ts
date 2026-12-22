@@ -3244,3 +3244,53 @@ test('Social feed backend stores kinds, audiences, edits, bookmarks, reports and
   assert.match(repoFile('supabase/migrations/202612220006_mp_feed.sql'), /mp_post_bookmarks/);
   assert.match(repoFile('server/supabasePersistence.ts'), /name: 'post_bookmarks'/);
 });
+
+test('Social extras: search, paging, trending, follows, requests, mentions, hashtags and notices', async () => {
+  const feed = await import('./feed');
+
+  // Mentions.
+  assert.deepEqual(feed.extractMentions('Hi @Sipho and @thandi, look'), ['sipho', 'thandi']);
+  assert.deepEqual(feed.extractMentions('no names here'), []);
+
+  // Hashtag search and trending tags.
+  const posts = [
+    { id: 'a', body: 'Mbabane market', hashtags_json: ['mbabane'] },
+    { id: 'b', body: 'Other words', hashtags_json: ['mbabane', 'market'] },
+    { id: 'c', body: 'Nothing', hashtags_json: [] },
+  ];
+  assert.deepEqual(feed.filterPostsByHashtag(posts, '#mbabane').map((p: any) => p.id), ['a', 'b']);
+  assert.deepEqual(feed.filterPostsByHashtag(posts, 'market').map((p: any) => p.id), ['b']);
+  assert.equal(feed.filterPostsByHashtag(posts, '').length, 3);
+
+  // Follow state and approval.
+  assert.deepEqual(feed.followResult('approved'), { following: true, status: 'approved' });
+  assert.deepEqual(feed.followResult('pending'), { following: false, status: 'pending' });
+  assert.equal(feed.normalizeFollowStatus('declined'), 'rejected');
+  assert.equal(feed.normalizeFollowDecision('reject'), 'reject');
+  assert.equal(feed.normalizeFollowDecision('yes'), 'approve');
+  assert.equal(feed.shouldAskForApproval('{"follow_approval":true}'), true);
+  assert.equal(feed.shouldAskForApproval('{"follow_approval":false}'), false);
+  assert.equal(feed.shouldAskForApproval('not json'), false);
+  assert.deepEqual(feed.splitFollowLists([
+    { follower_id: 'usr_a', status: 'approved' },
+    { follower_id: 'usr_b', status: 'pending' },
+  ]), { approved: ['usr_a'], pending: ['usr_b'] });
+
+  // Quiet notices.
+  assert.match(feed.socialNotification('follow', 'Sipho', 'started following you').body, /Sipho started following you/);
+  assert.match(feed.mentionNotification('Sipho', 'a comment').body, /mentioned you in a comment/);
+});
+
+test('Social extras backend: follow requests, follower lists, trending and hashtag routes', () => {
+  const server = repoFile('server.ts');
+  assert.match(server, /app\.delete\('\/api\/social\/follow\/:userId'/);
+  assert.match(server, /app\.get\('\/api\/social\/follow-requests'/);
+  assert.match(server, /app\.post\('\/api\/social\/follow-requests\/:userId\/:decision'/);
+  assert.match(server, /app\.get\('\/api\/social\/users\/:userId\/followers'/);
+  assert.match(server, /app\.get\('\/api\/social\/users\/:userId\/following'/);
+  assert.match(server, /app\.get\('\/api\/social\/trending'/);
+  assert.match(server, /app\.get\('\/api\/social\/hashtags\/trending'/);
+  assert.match(server, /shouldAskForApproval/);
+  assert.match(server, /INSERT INTO notifications/);
+  assert.match(server, /req\.query\.hashtag/);
+});

@@ -99,12 +99,20 @@ import {
   canDeletePost,
   canEditPost,
   canSeePost,
+  extractMentions,
+  filterPostsByHashtag,
+  followResult,
+  mentionNotification,
+  normalizeFollowDecision,
   normalizePostKind,
   normalizePostPrivacy,
   normalizePostReportReason,
   paginateFeed,
   sharePostText,
+  shouldAskForApproval,
+  socialNotification,
   sortFeed,
+  trendingHashtags,
 } from './src/lib/feed';
 import { FEATURE_REGISTRY, PHASE_SUMMARIES } from './src/lib/featureRegistry';
 import { canDirectMessage, parseDeleteScope, resolveStarMutation, validateReportInput } from './server/chatEssentials';
@@ -4402,9 +4410,11 @@ app.get('/api/social/posts', requireAuth, (req: AuthedRequest, res) => {
     }>).map((row) => row.contact_user_id)
   );
 
+  const hashtag = String(req.query.hashtag ?? '').trim();
   const posts = rows
     .filter((p) => canSeePost(p, req.auth!.userId, viewerContacts.has(String(p.author_id))))
     .filter((p) => (search ? String(p.body ?? '').toLowerCase().includes(search.toLowerCase()) : true))
+    .filter((p) => (hashtag ? filterPostsByHashtag([p], hashtag).length > 0 : true))
     .map((p) => {
       const pid = String(p.id);
       const authorId = String(p.author_id);
@@ -4444,19 +4454,147 @@ app.post('/api/social/follow/:userId', requireAuth, (req: AuthedRequest, res) =>
     res.status(400).json({ error: 'Cannot follow your own account.' });
     return;
   }
-  const existing = db.prepare('SELECT 1 FROM user_follows WHERE follower_id = ? AND following_id = ?').get(req.auth!.userId, targetId);
+  const existing = db.prepare('SELECT status FROM user_follows WHERE follower_id = ? AND following_id = ?').get(
+    req.auth!.userId,
+    targetId
+  ) as { status: string } | undefined;
   if (existing) {
     db.prepare('DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?').run(req.auth!.userId, targetId);
-    res.json({ following: false });
-  } else {
-    db.prepare('INSERT INTO user_follows (follower_id, following_id, status, created_at) VALUES (?, ?, ?, ?)').run(
-      req.auth!.userId,
+    res.json({ following: false, status: 'none' });
+    return;
+  }
+  const settings = db.prepare('SELECT privacy_json FROM user_settings WHERE user_id = ?').get(targetId) as
+    | { privacy_json: string }
+    | undefined;
+  const needsApproval = shouldAskForApproval(settings?.privacy_json);
+  const status = needsApproval ? 'pending' : 'approved';
+  db.prepare('INSERT INTO user_follows (follower_id, following_id, status, created_at) VALUES (?, ?, ?, ?)').run(
+    req.auth!.userId,
+    targetId,
+    status,
+    new Date().toISOString()
+  );
+  const actor = db.prepare('SELECT display_name FROM users WHERE id = ?').get(req.auth!.userId) as
+    | { display_name: string }
+    | undefined;
+  if (needsApproval) {
+    const note = socialNotification('follow_request', actor?.display_name, 'asked to follow you');
+    db.prepare('INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      newId('ntf'),
       targetId,
-      'approved',
+      'follow_request',
+      note.title,
+      note.body,
+      `/u/${req.auth!.userId}`,
       new Date().toISOString()
     );
-    res.json({ following: true });
+  } else {
+    const note = socialNotification('follow', actor?.display_name, 'started following you');
+    db.prepare('INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      newId('ntf'),
+      targetId,
+      'follow',
+      note.title,
+      note.body,
+      `/u/${req.auth!.userId}`,
+      new Date().toISOString()
+    );
   }
+  res.json({ ...followResult(status) });
+});
+
+app.delete('/api/social/follow/:userId', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?').run(req.auth!.userId, req.params.userId);
+  res.json({ following: false, status: 'none' });
+});
+
+app.get('/api/social/follow-requests', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare(
+      `SELECT f.follower_id, f.created_at, u.display_name, u.username, u.avatar_url
+       FROM user_follows f JOIN users u ON u.id = f.follower_id
+       WHERE f.following_id = ? AND f.status = 'pending'
+       ORDER BY f.created_at DESC`
+    )
+    .all(req.auth!.userId);
+  res.json({ requests: rows });
+});
+
+app.post('/api/social/follow-requests/:userId/:decision', requireAuth, (req: AuthedRequest, res) => {
+  const decision = normalizeFollowDecision(req.params.decision);
+  const request = db
+    .prepare('SELECT 1 FROM user_follows WHERE follower_id = ? AND following_id = ? AND status = ?')
+    .get(req.params.userId, req.auth!.userId, 'pending');
+  if (!request) {
+    res.status(404).json({ error: 'Follow request not found' });
+    return;
+  }
+  if (decision === 'approve') {
+    db.prepare('UPDATE user_follows SET status = ? WHERE follower_id = ? AND following_id = ?').run(
+      'approved',
+      req.params.userId,
+      req.auth!.userId
+    );
+    const note = socialNotification('follow', 'Someone', 'accepted your follow request');
+    db.prepare('INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      newId('ntf'),
+      req.params.userId,
+      'follow',
+      note.title,
+      note.body,
+      `/u/${req.auth!.userId}`,
+      new Date().toISOString()
+    );
+    res.json({ status: 'approved' });
+    return;
+  }
+  db.prepare('DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?').run(req.params.userId, req.auth!.userId);
+  res.json({ status: 'rejected' });
+});
+
+app.get('/api/social/users/:userId/followers', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare(
+      `SELECT f.follower_id, f.status, f.created_at, u.display_name, u.username, u.avatar_url
+       FROM user_follows f JOIN users u ON u.id = f.follower_id
+       WHERE f.following_id = ? AND f.status = 'approved'
+       ORDER BY f.created_at DESC LIMIT 200`
+    )
+    .all(req.params.userId);
+  res.json({ followers: rows });
+});
+
+app.get('/api/social/users/:userId/following', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare(
+      `SELECT f.following_id, f.status, f.created_at, u.display_name, u.username, u.avatar_url
+       FROM user_follows f JOIN users u ON u.id = f.following_id
+       WHERE f.follower_id = ? AND f.status = 'approved'
+       ORDER BY f.created_at DESC LIMIT 200`
+    )
+    .all(req.params.userId);
+  res.json({ following: rows });
+});
+
+app.get('/api/social/trending', requireAuth, (req: AuthedRequest, res) => {
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 20) || 20));
+  const rows = db
+    .prepare(
+      `SELECT p.*, u.display_name as author_name,
+         (SELECT COUNT(*) FROM post_reactions r WHERE r.post_id = p.id) as likes_count,
+         (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) as comments_count
+       FROM social_posts p JOIN users u ON u.id = p.author_id
+       WHERE p.privacy = 'public'
+       ORDER BY p.created_at DESC LIMIT 200`
+    )
+    .all();
+  res.json({ posts: paginateFeed(sortFeed(rows, 'top'), { page: 0, pageSize: limit }).items });
+});
+
+app.get('/api/social/hashtags/trending', requireAuth, (req: AuthedRequest, res) => {
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 10) || 10));
+  const rows = db.prepare(`SELECT body, hashtags_json FROM social_posts ORDER BY created_at DESC LIMIT 500`).all();
+  res.json({ hashtags: trendingHashtags(rows, limit) });
 });
 
 app.post('/api/social/posts', requireAuth, (req: AuthedRequest, res) => {
@@ -4501,7 +4639,25 @@ app.post('/api/social/posts', requireAuth, (req: AuthedRequest, res) => {
     JSON.stringify(hashtags),
     new Date().toISOString()
   );
-  res.status(201).json({ id, kind: postKind, privacy: postPrivacy, audience_list: audience });
+  const mentions = extractMentions(body);
+  for (const name of mentions) {
+    const mentioned = db.prepare('SELECT id FROM users WHERE lower(username) = ?').get(name) as { id: string } | undefined;
+    if (!mentioned || mentioned.id === req.auth!.userId) continue;
+    const author = db.prepare('SELECT display_name FROM users WHERE id = ?').get(req.auth!.userId) as
+      | { display_name: string }
+      | undefined;
+    const note = mentionNotification(author?.display_name, 'a post');
+    db.prepare('INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      newId('ntf'),
+      mentioned.id,
+      'mention',
+      note.title,
+      note.body,
+      `/feed/${id}`,
+      new Date().toISOString()
+    );
+  }
+  res.status(201).json({ id, kind: postKind, privacy: postPrivacy, audience_list: audience, mentions });
 });
 
 app.patch('/api/social/posts/:id', requireAuth, (req: AuthedRequest, res) => {
