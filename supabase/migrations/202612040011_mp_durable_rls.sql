@@ -45,6 +45,8 @@ DECLARE
     'mp_call_links',
     'mp_statuses',
     'mp_status_views',
+    'mp_status_reactions',
+    'mp_status_reports',
     'mp_social_posts',
     'mp_post_reactions',
     'mp_post_comments',
