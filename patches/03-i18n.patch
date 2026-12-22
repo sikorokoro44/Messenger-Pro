@@ -1,12 +1,11 @@
 diff --git a/src/i18n/en.ts b/src/i18n/en.ts
-index 0e88c56..7eec444 100644
+index 0e88c56..ffc257f 100644
 --- a/src/i18n/en.ts
 +++ b/src/i18n/en.ts
-@@ -1042,5 +1042,33 @@ export const en: Dictionary = {
+@@ -1042,5 +1042,34 @@ export const en: Dictionary = {
    'Read aloud': 'Read aloud',
    'Stop': 'Stop',
    'Reading aloud…': 'Reading aloud…',
--  'This phone cannot speak this language.': 'This phone cannot speak this language.',
 +  'Move from WhatsApp': 'Move from WhatsApp',
 +  'Move from WhatsApp (import chats)': 'Move from WhatsApp (import chats)',
 +  'Import WhatsApp chat': 'Import WhatsApp chat',
@@ -36,6 +35,7 @@ index 0e88c56..7eec444 100644
 +  'Choose a contact first.': 'Choose a contact first.',
 +  'Importing…': 'Importing…',
 +  'Paste WhatsApp export text here': 'Paste WhatsApp export text here',
+   'This phone cannot speak this language.': 'This phone cannot speak this language.',
  };
 diff --git a/src/i18n/siswati.ts b/src/i18n/siswati.ts
 index c972a4a..1458ec5 100644
