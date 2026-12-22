@@ -79,6 +79,8 @@ DECLARE
     'mp_message_reminders',
     'mp_notes',
     'mp_calendar_events',
+    'mp_event_invites',
+    'mp_message_drafts',
     'mp_notifications',
     'mp_user_settings',
     'mp_backups',

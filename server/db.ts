@@ -377,6 +377,14 @@ export function initSchema(): void {
     if (!taskColumnSet.has('remind_at')) db.exec(`ALTER TABLE tasks ADD COLUMN remind_at TEXT;`);
     if (!taskColumnSet.has('remind_done')) db.exec(`ALTER TABLE tasks ADD COLUMN remind_done INTEGER NOT NULL DEFAULT 0;`);
   }
+  const eventCols = db.prepare(`PRAGMA table_info(calendar_events)`).all() as Array<{ name: string }>;
+  const eventSet = new Set(eventCols.map((c) => c.name));
+  if (eventSet.size > 0) {
+    if (!eventSet.has('ends_at')) db.exec(`ALTER TABLE calendar_events ADD COLUMN ends_at TEXT;`);
+    if (!eventSet.has('reminder_minutes')) db.exec(`ALTER TABLE calendar_events ADD COLUMN reminder_minutes INTEGER NOT NULL DEFAULT 15;`);
+    if (!eventSet.has('reminded')) db.exec(`ALTER TABLE calendar_events ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0;`);
+    if (!eventSet.has('notes')) db.exec(`ALTER TABLE calendar_events ADD COLUMN notes TEXT NOT NULL DEFAULT '';`);
+  }
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS social_posts (
@@ -684,8 +692,28 @@ export function initSchema(): void {
       title TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
       starts_at TEXT NOT NULL,
+      ends_at TEXT,
       meeting_link TEXT NOT NULL,
+      reminder_minutes INTEGER NOT NULL DEFAULT 15,
+      reminded INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS event_invites (
+      id TEXT PRIMARY KEY,
+      event_id TEXT NOT NULL REFERENCES calendar_events(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      status TEXT NOT NULL DEFAULT 'invited',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS message_drafts (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      conversation_id TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
     );
 
 

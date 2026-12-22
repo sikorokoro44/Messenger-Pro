@@ -123,6 +123,24 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  calendarMonthRange,
+  draftBody,
+  eventInviteState,
+  eventReminderAt,
+  eventReminderDue as eventReminderIsDue,
+  eventsInRange,
+  meetingLinkFor,
+  mergeDrafts,
+  normalizeEventInput,
+  normalizeMeetingLink,
+  normalizeMeetingNotes,
+  removeDraft,
+  scheduleError as messageScheduleError,
+  scheduledState,
+  sortScheduled,
+  upcomingEvents,
+} from './src/lib/scheduling';
+import {
   canEditTask,
   canSeeTask,
   groupSaved,
@@ -3406,6 +3424,13 @@ app.post('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, re
   }
 
   const { body = '', msg_type = 'text', reply_to_id = null, forwarded_from_id = null, attachment_id = null, metadata = {}, scheduled_for = null, view_once = false, client_id = null, clientId = null, clientMessageId = null } = req.body as Record<string, unknown>;
+  if (scheduled_for) {
+    const scheduleIssue = messageScheduleError(scheduled_for, String(body ?? '').trim() || attachment_id);
+    if (scheduleIssue) {
+      res.status(400).json({ error: scheduleIssue });
+      return;
+    }
+  }
   const clientMessageIdValue = client_id || clientId || clientMessageId ? String(client_id || clientId || clientMessageId) : null;
   if (clientMessageIdValue) {
     const existingRows = db
@@ -3693,7 +3718,9 @@ app.get('/api/messages/scheduled', requireAuth, (req: AuthedRequest, res) => {
       ORDER BY m.scheduled_for ASC
     `)
     .all(req.auth!.userId, new Date().toISOString()) as Array<Record<string, unknown>>;
-  res.json({ messages: hydrateMessages(rows, req.auth!.userId) });
+  const now = Date.now();
+  const hydrated = hydrateMessages(sortScheduled(rows), req.auth!.userId);
+  res.json({ messages: hydrated.map((row: Record<string, unknown>) => ({ ...row, state: scheduledState(row, now) })) });
 });
 
 app.post('/api/messages/forward', requireAuth, (req: AuthedRequest, res) => {
@@ -7297,22 +7324,222 @@ app.delete('/api/notes/:id', requireAuth, (req: AuthedRequest, res) => {
   res.json({ ok: true });
 });
 
+function eventRowsFor(userId: string): Array<Record<string, unknown>> {
+  return db
+    .prepare(
+      `SELECT e.*, u.display_name as creator_name FROM calendar_events e JOIN users u ON u.id = e.creator_id
+       WHERE e.creator_id = ? OR EXISTS (SELECT 1 FROM event_invites i WHERE i.event_id = e.id AND i.user_id = ?)
+       ORDER BY e.starts_at ASC`
+    )
+    .all(userId, userId) as Array<Record<string, unknown>>;
+}
+
+function eventInvitesFor(eventId: string): Array<Record<string, unknown>> {
+  return db
+    .prepare(
+      `SELECT i.*, u.display_name FROM event_invites i JOIN users u ON u.id = i.user_id WHERE i.event_id = ? ORDER BY i.created_at ASC`
+    )
+    .all(eventId) as Array<Record<string, unknown>>;
+}
+
 app.get('/api/events', requireAuth, (req: AuthedRequest, res) => {
-  const events = db.prepare('SELECT * FROM calendar_events ORDER BY starts_at ASC LIMIT 30').all();
-  res.json({ events });
+  const userId = req.auth!.userId;
+  const rows = eventRowsFor(userId).map((row) => ({
+    ...row,
+    reminded: Boolean(row.reminded),
+    remind_at: eventReminderAt(row.starts_at, row.reminder_minutes),
+  }));
+  const month = String(req.query.month ?? '').trim();
+  const range = month ? calendarMonthRange(month) : null;
+  const from = range?.from ?? String(req.query.from ?? '');
+  const to = range?.to ?? String(req.query.to ?? '');
+  const events = from && to ? eventsInRange(rows, from, to) : rows;
+  res.json({ events, upcoming: upcomingEvents(rows, Date.now(), 10), range: range ?? { from, to } });
+});
+
+app.get('/api/events/reminders/due', requireAuth, (req: AuthedRequest, res) => {
+  const rows = eventRowsFor(req.auth!.userId).map((row) => ({ ...row, remind_at: eventReminderAt(row.starts_at, row.reminder_minutes) }));
+  res.json({ reminders: rows.filter((row) => eventReminderIsDue(row, Date.now())) });
+});
+
+app.get('/api/events/:id', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const row = db.prepare('SELECT * FROM calendar_events WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  const invited = db.prepare('SELECT 1 FROM event_invites WHERE event_id = ? AND user_id = ?').get(req.params.id, userId);
+  if (!row || (String(row.creator_id) !== userId && !invited)) {
+    res.status(404).json({ error: 'Event not found' });
+    return;
+  }
+  res.json({
+    event: { ...row, reminded: Boolean(row.reminded), remind_at: eventReminderAt(row.starts_at, row.reminder_minutes) },
+    invites: eventInvitesFor(req.params.id),
+    my_status: eventInviteState((db.prepare('SELECT status FROM event_invites WHERE event_id = ? AND user_id = ?').get(req.params.id, userId) as { status?: string } | undefined)?.status),
+  });
 });
 
 app.post('/api/events', requireAuth, (req: AuthedRequest, res) => {
-  const { title, description = '', starts_at, conversation_id = null } = req.body as Record<string, unknown>;
-  if (!String(title ?? '').trim() || !starts_at) {
-    res.status(400).json({ error: 'Event title and start time required' });
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const check = normalizeEventInput(body, Date.now());
+  if (!check.ok) {
+    res.status(400).json({ error: check.error });
     return;
   }
+  const value = check.value;
   const id = newId('evt');
-  const meetingLink = `https://messenger.pro/call/${id}`;
-  db.prepare(`INSERT INTO calendar_events (id, conversation_id, creator_id, title, description, starts_at, meeting_link, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(id, conversation_id ? String(conversation_id) : null, req.auth!.userId, String(title).trim(), String(description), String(starts_at), meetingLink, new Date().toISOString());
-  res.status(201).json({ id, meetingLink });
+  const meetingLink = normalizeMeetingLink(body.meeting_link, id) ?? meetingLinkFor(id);
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO calendar_events (id, conversation_id, creator_id, title, description, starts_at, ends_at, meeting_link, reminder_minutes, reminded, notes, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
+  ).run(
+    id,
+    body.conversation_id ? String(body.conversation_id) : null,
+    req.auth!.userId,
+    value.title,
+    value.description,
+    value.starts_at,
+    value.ends_at,
+    meetingLink,
+    value.show_reminder,
+    value.notes,
+    now
+  );
+  for (const invitee of value.invitees) {
+    if (invitee === req.auth!.userId) continue;
+    db.prepare('INSERT INTO event_invites (id, event_id, user_id, status, created_at) VALUES (?, ?, ?, \'invited\', ?)').run(newId('evi'), id, invitee, now);
+  }
+  res.status(201).json({ id, meetingLink, remind_at: eventReminderAt(value.starts_at, value.show_reminder), invites: value.invitees.length });
+});
+
+app.patch('/api/events/:id', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const row = db.prepare('SELECT * FROM calendar_events WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!row || String(row.creator_id) !== userId) {
+    res.status(404).json({ error: 'Event not found' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const merged = {
+    title: body.title ?? row.title,
+    description: body.description ?? row.description,
+    starts_at: body.starts_at ?? row.starts_at,
+    ends_at: body.ends_at ?? row.ends_at,
+    reminder_minutes: body.reminder_minutes ?? row.reminder_minutes,
+    notes: body.notes ?? row.notes,
+    allow_past: body.allow_past === true,
+  };
+  const check = normalizeEventInput(merged, body.allow_past === true ? 0 : Date.now());
+  if (!check.ok) {
+    res.status(400).json({ error: check.error });
+    return;
+  }
+  const value = check.value;
+  const link = body.meeting_link !== undefined ? normalizeMeetingLink(body.meeting_link, row.id) : String(row.meeting_link);
+  if (link === null) {
+    res.status(400).json({ error: 'Choose an https meeting link' });
+    return;
+  }
+  db.prepare(
+    `UPDATE calendar_events SET title = ?, description = ?, starts_at = ?, ends_at = ?, meeting_link = ?, reminder_minutes = ?, notes = ?, reminded = 0 WHERE id = ?`
+  ).run(value.title, value.description, value.starts_at, value.ends_at, link, value.show_reminder, value.notes, req.params.id);
+  res.json({ ok: true, remind_at: eventReminderAt(value.starts_at, value.show_reminder), meeting_link: link });
+});
+
+app.post('/api/events/:id/invite', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const row = db.prepare('SELECT creator_id FROM calendar_events WHERE id = ?').get(req.params.id) as { creator_id?: string } | undefined;
+  if (!row || String(row.creator_id) !== userId) {
+    res.status(404).json({ error: 'Event not found' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const invitees = Array.isArray(body.userIds) ? [...new Set(body.userIds.map(String).filter(Boolean))] : [];
+  if (!invitees.length) {
+    res.status(400).json({ error: 'Choose at least one person' });
+    return;
+  }
+  const now = new Date().toISOString();
+  let added = 0;
+  for (const invitee of invitees.slice(0, 100)) {
+    const exists = db.prepare('SELECT 1 FROM event_invites WHERE event_id = ? AND user_id = ?').get(req.params.id, invitee);
+    if (exists) continue;
+    db.prepare('INSERT INTO event_invites (id, event_id, user_id, status, created_at) VALUES (?, ?, ?, \'invited\', ?)').run(newId('evi'), req.params.id, invitee, now);
+    added += 1;
+  }
+  res.status(201).json({ added, invites: eventInvitesFor(req.params.id) });
+});
+
+app.post('/api/events/:id/rsvp', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const invite = db.prepare('SELECT id FROM event_invites WHERE event_id = ? AND user_id = ?').get(req.params.id, userId) as { id: string } | undefined;
+  if (!invite) {
+    res.status(404).json({ error: 'Invitation not found' });
+    return;
+  }
+  const status = eventInviteState((req.body as Record<string, unknown>)?.status);
+  db.prepare('UPDATE event_invites SET status = ? WHERE id = ?').run(status, invite.id);
+  res.json({ status });
+});
+
+app.post('/api/events/:id/reminded', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const row = db.prepare('SELECT creator_id FROM calendar_events WHERE id = ?').get(req.params.id) as { creator_id?: string } | undefined;
+  if (!row || String(row.creator_id) !== userId) {
+    res.status(404).json({ error: 'Event not found' });
+    return;
+  }
+  db.prepare('UPDATE calendar_events SET reminded = 1 WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/events/:id', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const row = db.prepare('SELECT creator_id FROM calendar_events WHERE id = ?').get(req.params.id) as { creator_id?: string } | undefined;
+  if (!row || String(row.creator_id) !== userId) {
+    res.status(404).json({ error: 'Event not found' });
+    return;
+  }
+  db.prepare('DELETE FROM event_invites WHERE event_id = ?').run(req.params.id);
+  db.prepare('DELETE FROM calendar_events WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+// ---------- MESSAGE DRAFTS ----------
+
+app.get('/api/drafts', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT * FROM message_drafts WHERE user_id = ?').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({ drafts: mergeDrafts(rows) });
+});
+
+app.put('/api/drafts/:conversationId', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const conversationId = req.params.conversationId;
+  const member = db.prepare('SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(conversationId, userId);
+  if (!member) {
+    res.status(404).json({ error: 'Chat not found' });
+    return;
+  }
+  const body = draftBody((req.body as Record<string, unknown>)?.body);
+  const now = new Date().toISOString();
+  if (!body.trim()) {
+    db.prepare('DELETE FROM message_drafts WHERE user_id = ? AND conversation_id = ?').run(userId, conversationId);
+    res.json({ draft: null, cleared: true });
+    return;
+  }
+  const existing = db.prepare('SELECT id FROM message_drafts WHERE user_id = ? AND conversation_id = ?').get(userId, conversationId) as { id: string } | undefined;
+  if (existing) {
+    db.prepare('UPDATE message_drafts SET body = ?, updated_at = ? WHERE id = ?').run(body, now, existing.id);
+    res.json({ draft: { id: existing.id, conversation_id: conversationId, body, updated_at: now } });
+    return;
+  }
+  const id = newId('drf');
+  db.prepare('INSERT INTO message_drafts (id, user_id, conversation_id, body, updated_at) VALUES (?, ?, ?, ?, ?)').run(id, userId, conversationId, body, now);
+  res.status(201).json({ draft: { id, conversation_id: conversationId, body, updated_at: now } });
+});
+
+app.delete('/api/drafts/:conversationId', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM message_drafts WHERE user_id = ? AND conversation_id = ?').run(req.auth!.userId, req.params.conversationId);
+  res.json({ ok: true, cleared: true });
 });
 
 // ---------- SETTINGS, BACKUPS & STORAGE ----------

@@ -113,6 +113,25 @@ import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage,
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import {
+  calendarMonthRange,
+  draftBody,
+  draftPreview,
+  eventInviteState,
+  eventReminderAt,
+  eventReminderDue as eventReminderIsDue,
+  eventsInRange,
+  meetingLinkFor,
+  mergeDrafts,
+  normalizeEventInput,
+  normalizeMeetingLink,
+  normalizeMeetingNotes,
+  removeDraft,
+  scheduleError as messageScheduleError,
+  scheduledState,
+  sortScheduled,
+  upcomingEvents,
+} from './scheduling';
+import {
   canEditTask,
   canSeeTask,
   groupSaved,
@@ -1767,7 +1786,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 64);
+  assert.equal(sqlite.size, 66);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -4423,4 +4442,110 @@ test('Productivity: saved messages, reminders, notes and tasks', () => {
     assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
   }
   assert.match(repoFile('supabase/migrations/202612220015_mp_productivity.sql'), /mp_message_reminders/);
+});
+
+test('Scheduling: calendar events, reminders, invitations, meeting links, scheduled messages and drafts', () => {
+  const now = Date.parse('2026-12-22T12:00:00.000Z');
+  // Event input.
+  const good = normalizeEventInput({ title: '  Team  sync ', starts_at: '2026-12-23T10:00:00.000Z', ends_at: '2026-12-23T11:00:00.000Z', reminder_minutes: 30, notes: ' Agenda ', invitees: ['usr_1', 'usr_1', 'usr_2'] }, now);
+  assert.ok(good.ok);
+  if (good.ok) {
+    assert.equal(good.value.title, 'Team sync');
+    assert.equal(good.value.starts_at, '2026-12-23T10:00:00.000Z');
+    assert.equal(good.value.ends_at, '2026-12-23T11:00:00.000Z');
+    assert.equal(good.value.show_reminder, 30);
+    assert.deepEqual(good.value.invitees, ['usr_1', 'usr_2']);
+  }
+  assert.deepEqual(normalizeEventInput({ title: '', starts_at: '2026-12-23T10:00:00.000Z' }, now), { ok: false, error: 'Event title required' });
+  assert.deepEqual(normalizeEventInput({ title: 'x' }, now), { ok: false, error: 'Choose a start time' });
+  assert.deepEqual(normalizeEventInput({ title: 'x', starts_at: 'bad' }, now), { ok: false, error: 'Choose a valid start time' });
+  assert.deepEqual(normalizeEventInput({ title: 'x', starts_at: '2026-12-23T10:00:00.000Z', ends_at: '2026-12-23T09:00:00.000Z' }, now), { ok: false, error: 'The end time must be after the start' });
+  assert.deepEqual(normalizeEventInput({ title: 'x', starts_at: '2026-12-01T10:00:00.000Z' }, now), { ok: false, error: 'Choose a time in the future' });
+  assert.ok(normalizeEventInput({ title: 'x', starts_at: '2026-12-01T10:00:00.000Z', allow_past: true }, now).ok);
+
+  // Reminders.
+  assert.equal(eventReminderAt('2026-12-23T10:00:00.000Z', 15), '2026-12-23T09:45:00.000Z');
+  assert.equal(eventReminderAt('2026-12-23T10:00:00.000Z', 0), '2026-12-23T10:00:00.000Z');
+  assert.equal(eventReminderAt('bad', 15), null);
+  assert.equal(eventReminderIsDue({ starts_at: '2026-12-23T10:00:00.000Z', reminder_minutes: 30, reminded: 0 }, now), false);
+  assert.equal(eventReminderIsDue({ starts_at: '2026-12-22T12:10:00.000Z', reminder_minutes: 15, reminded: 0 }, now), true);
+  assert.equal(eventReminderIsDue({ starts_at: '2026-12-22T12:10:00.000Z', reminder_minutes: 15, reminded: 1 }, now), false);
+  assert.equal(eventReminderIsDue({ starts_at: '2026-12-22T12:10:00.000Z', reminder_minutes: 15, remind_at: '2026-12-22T13:00:00.000Z' }, now), false);
+
+  // Meeting links and notes.
+  assert.equal(meetingLinkFor('evt_abc'), 'https://messenger.pro/call/evt_abc');
+  assert.equal(meetingLinkFor(''), '');
+  assert.equal(normalizeMeetingLink('https://meet.example.test/room-1'), 'https://meet.example.test/room-1');
+  assert.equal(normalizeMeetingLink('http://insecure.test/x'), null);
+  assert.equal(normalizeMeetingLink('not a link'), null);
+  assert.equal(normalizeMeetingLink('', 'evt_1'), 'https://messenger.pro/call/evt_1');
+  assert.equal(normalizeMeetingNotes('  line one\r\nline two  '), 'line one\nline two');
+  assert.equal(normalizeMeetingNotes('x'.repeat(5000)).length, 4000);
+
+  // Invitations.
+  assert.equal(eventInviteState('Yes'), 'going');
+  assert.equal(eventInviteState('maybe'), 'maybe');
+  assert.equal(eventInviteState('declined'), 'not_going');
+  assert.equal(eventInviteState('nonsense'), 'invited');
+
+  // Calendar ranges, ranges and upcoming.
+  assert.deepEqual(calendarMonthRange('2026-12'), { from: '2026-12-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' });
+  const events = [
+    { id: 'a', starts_at: '2026-12-25T10:00:00.000Z' },
+    { id: 'b', starts_at: '2026-12-23T10:00:00.000Z' },
+    { id: 'c', starts_at: '2027-02-01T10:00:00.000Z' },
+  ];
+  assert.deepEqual(eventsInRange(events, '2026-12-22T00:00:00.000Z', '2026-12-31T00:00:00.000Z').map((row) => row.id), ['b', 'a']);
+  assert.deepEqual(eventsInRange(events, 'bad', 'bad').map((row) => row.id), ['b', 'a', 'c']);
+  assert.deepEqual(upcomingEvents(events, now, 1).map((row) => row.id), ['b']);
+
+  // Scheduled messages.
+  assert.equal(messageScheduleError(null, 'hi', now), 'Choose a time to send');
+  assert.equal(messageScheduleError('2026-12-22T11:00:00.000Z', 'hi', now), 'Choose a time in the future');
+  assert.equal(messageScheduleError('2026-12-23T10:00:00.000Z', '', now), 'Write the message first');
+  assert.equal(messageScheduleError('2026-12-23T10:00:00.000Z', 'hi', now), null);
+  assert.equal(scheduledState({ scheduled_for: '2026-12-23T10:00:00.000Z' }, now), 'scheduled');
+  assert.equal(scheduledState({ scheduled_for: '2026-12-22T11:00:00.000Z' }, now), 'due');
+  assert.equal(scheduledState({}, now), 'sent');
+  assert.deepEqual(sortScheduled([{ id: '2', scheduled_for: '2026-12-24T10:00:00.000Z' }, { id: '1', scheduled_for: '2026-12-23T10:00:00.000Z' }]).map((row) => row.id), ['1', '2']);
+
+  // Drafts.
+  assert.equal(draftBody('hello\r\nworld'), 'hello\nworld');
+  assert.equal(draftPreview('  hello   world  '), 'hello world');
+  assert.equal(draftPreview('x'.repeat(100), 10), 'xxxxxxx...');
+  assert.equal(draftPreview(''), '');
+  const drafts = mergeDrafts([
+    { conversation_id: 'c1', body: 'old', updated_at: '2026-12-22T10:00:00.000Z' },
+    { conversation_id: 'c1', body: 'new', updated_at: '2026-12-22T11:00:00.000Z' },
+    { conversation_id: 'c2', body: '   ', updated_at: '2026-12-22T11:00:00.000Z' },
+    { conversation_id: 'c3', body: 'third', updated_at: '2026-12-22T09:00:00.000Z' },
+  ]);
+  assert.deepEqual(drafts.map((draft) => draft.body), ['new', 'third']);
+  assert.deepEqual(removeDraft(drafts, 'c1').map((draft) => draft.conversation_id), ['c3']);
+
+  // Routes and tables.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/events'",
+    "app.get('/api/events/reminders/due'",
+    "app.get('/api/events/:id'",
+    "app.post('/api/events'",
+    "app.patch('/api/events/:id'",
+    "app.post('/api/events/:id/invite'",
+    "app.post('/api/events/:id/rsvp'",
+    "app.post('/api/events/:id/reminded'",
+    "app.delete('/api/events/:id'",
+    "app.get('/api/drafts'",
+    "app.put('/api/drafts/:conversationId'",
+    "app.delete('/api/drafts/:conversationId'",
+    "app.get('/api/messages/scheduled'",
+    "app.delete('/api/messages/scheduled/:id'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  const schema = repoFile('server/db.ts');
+  for (const table of ['event_invites', 'message_drafts']) {
+    assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
+  }
+  assert.match(repoFile('supabase/migrations/202612220016_mp_calendar_scheduling.sql'), /mp_message_drafts/);
 });

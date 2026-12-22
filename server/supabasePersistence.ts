@@ -83,6 +83,8 @@ export const APP_TABLES: readonly TableSpec[] = [
   { name: 'message_reminders', pk: ['id'] },
   { name: 'notes', pk: ['id'] },
   { name: 'calendar_events', pk: ['id'] },
+  { name: 'event_invites', pk: ['id'] },
+  { name: 'message_drafts', pk: ['id'] },
   { name: 'notifications', pk: ['id'] },
   { name: 'user_settings', pk: ['user_id'] },
   { name: 'backups', pk: ['id'] },

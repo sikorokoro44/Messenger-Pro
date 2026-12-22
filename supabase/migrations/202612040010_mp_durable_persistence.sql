@@ -705,8 +705,28 @@ CREATE TABLE IF NOT EXISTS public.mp_calendar_events (
   title TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   starts_at TEXT NOT NULL,
+  ends_at TEXT,
   meeting_link TEXT NOT NULL,
+  reminder_minutes INTEGER NOT NULL DEFAULT 15,
+  reminded INTEGER NOT NULL DEFAULT 0,
+  notes TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_event_invites (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES public.mp_calendar_events(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'invited',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_message_drafts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  conversation_id TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.mp_notification_prefs (
