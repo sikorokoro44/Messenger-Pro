@@ -32,6 +32,7 @@ import {
   shouldSuggestDataSaver,
 } from '../lib/dataSaver';
 import { PatternPad } from './PatternPad';
+import { WhatsAppImportView } from './WhatsAppImportView';
 import type { BackupRecord, DeviceApprovalRequest, PresenceStatus, PrivacyScope, SessionInfo, UserProfile, UserSettings } from '../lib/types';
 
 interface SettingsViewProps {
@@ -43,7 +44,7 @@ interface SettingsViewProps {
   onLogoutAll: () => void;
 }
 
-type SettingsTab = 'account' | 'privacy' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help';
+type SettingsTab = 'account' | 'privacy' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUser,
@@ -240,6 +241,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { id: 'language', label: t('settings.language'), icon: Globe },
     { id: 'accessibility', label: t('settings.accessibility'), icon: Accessibility },
     { id: 'help', label: t('settings.help'), icon: HelpCircle },
+    { id: 'whatsapp', label: t('Move from WhatsApp'), icon: Download },
   ];
 
   return (
@@ -1447,6 +1449,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               )}
             </div>
+          )}
+
+          {tab === 'whatsapp' && (
+            <WhatsAppImportView currentUser={currentUser} />
           )}
         </div>
       </div>
