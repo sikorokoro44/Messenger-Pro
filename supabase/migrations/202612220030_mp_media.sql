@@ -21,6 +21,7 @@ ALTER TABLE public.mp_attachments ADD COLUMN IF NOT EXISTS edit_json TEXT;
 ALTER TABLE public.mp_attachments ADD COLUMN IF NOT EXISTS metadata_stripped INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE public.mp_attachments ADD COLUMN IF NOT EXISTS trim_json TEXT;
 ALTER TABLE public.mp_attachments ADD COLUMN IF NOT EXISTS captions_url TEXT;
+ALTER TABLE public.mp_attachments ADD COLUMN IF NOT EXISTS poster_url TEXT;
 
 ALTER TABLE public.mp_media_jobs ENABLE ROW LEVEL SECURITY;
 GRANT ALL ON public.mp_media_jobs TO service_role;

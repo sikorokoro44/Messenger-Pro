@@ -95,6 +95,39 @@ import {
   runAiWebSearch,
 } from './server/ai';
 import {
+  MEDIA_SOURCES,
+  accountControlSummary,
+  accountLinkError,
+  activityIndicator,
+  backupManifest,
+  birthdayReminderText,
+  birthdaysToday,
+  contactListVersion,
+  conversationDigest,
+  dropCheck,
+  encryptedBackupEnvelope,
+  forwardSecrecyInfo,
+  keyRotationDue,
+  mentionHandles,
+  mentionNoticeText,
+  mutualContacts,
+  newerMessages,
+  nextKeyVersion,
+  normalizeMediaSource,
+  plainCopyText,
+  recoverySteps,
+  refreshAllowed,
+  replaySafe,
+  replyNoticeText,
+  retryPlan,
+  returnOnlineNotice,
+  statusChangeNotice,
+  suggestContacts as suggestContactsV2,
+  syncCursor,
+  timeText,
+  videoPlayback,
+} from './src/lib/social';
+import {
   ALLOWED_EXT,
   ARCHIVE_EXT,
   AUDIO_BITRATES,
@@ -5222,6 +5255,388 @@ app.get('/api/attachments/:id/audit', requireAuth, (req: AuthedRequest, res) => 
   res.json({ audits: rows });
 });
 
+// ---------- FINAL FEATURES ----------
+
+app.get('/api/contacts/suggested', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const rows = db
+    .prepare(
+      `SELECT u.id AS user_id, u.display_name,
+        (SELECT COUNT(*) FROM conversation_members mine JOIN conversation_members theirs ON theirs.conversation_id = mine.conversation_id AND theirs.user_id = u.id WHERE mine.user_id = ?) AS mutual_groups,
+        (SELECT COUNT(*) FROM contacts c1 JOIN contacts c2 ON c2.contact_user_id = c1.contact_user_id WHERE c1.owner_id = ? AND c2.owner_id = u.id) AS mutual_contacts,
+        (SELECT COUNT(*) FROM contacts c WHERE c.owner_id = ? AND c.contact_user_id = u.id) AS is_contact
+       FROM users u WHERE u.id <> ? LIMIT 300`
+    )
+    .all(userId, userId, userId, userId) as Array<Record<string, unknown>>;
+  const suggestions = suggestContactsV2(
+    rows.map((row) => ({
+      user_id: String(row.user_id),
+      display_name: String(row.display_name ?? ''),
+      mutual_groups: Number(row.mutual_groups ?? 0),
+      mutual_contacts: Number(row.mutual_contacts ?? 0),
+      already_contact: Number(row.is_contact ?? 0) > 0,
+    }))
+  );
+  res.json({ suggestions: suggestions.slice(0, 30) });
+});
+
+app.get('/api/contacts/mutual/:userId', requireAuth, (req: AuthedRequest, res) => {
+  const mine = db.prepare('SELECT contact_user_id FROM contacts WHERE owner_id = ?').all(req.auth!.userId) as Array<{ contact_user_id: string }>;
+  const theirs = db.prepare('SELECT contact_user_id FROM contacts WHERE owner_id = ?').all(req.params.userId) as Array<{ contact_user_id: string }>;
+  const ids = mutualContacts(mine.map((row) => row.contact_user_id), theirs.map((row) => row.contact_user_id));
+  const people = ids.length
+    ? (db.prepare(`SELECT id, display_name, username FROM users WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids) as Array<Record<string, unknown>>)
+    : [];
+  res.json({ count: ids.length, people });
+});
+
+app.get('/api/contacts/version', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT id, updated_at FROM contacts WHERE owner_id = ? ORDER BY id ASC').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({ version: contactListVersion(rows), count: rows.length });
+});
+
+app.get('/api/contacts/refresh', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const settings = db.prepare('SELECT updated_at FROM user_settings WHERE user_id = ?').get(userId) as { updated_at?: string } | undefined;
+  if (!refreshAllowed(settings?.updated_at)) {
+    res.status(429).json({ error: 'Wait a few seconds before you refresh again' });
+    return;
+  }
+  const rows = db.prepare('SELECT * FROM contacts WHERE owner_id = ? ORDER BY is_pinned DESC, sort_order ASC, created_at ASC').all(userId);
+  res.json({ contacts: rows, version: contactListVersion(rows as Array<Record<string, unknown>>) });
+});
+
+app.get('/api/chats/:id/messages/after/:messageId', requireAuth, (req: AuthedRequest, res) => {
+  const member = db.prepare('SELECT 1 AS ok FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(req.params.id, req.auth!.userId);
+  if (!member) {
+    res.status(403).json({ error: 'You are not in this chat' });
+    return;
+  }
+  const rows = db.prepare('SELECT id, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC LIMIT 500').all(req.params.id) as Array<Record<string, unknown>>;
+  const ids = newerMessages(rows, req.params.messageId).map((row) => row.id);
+  if (ids.length === 0) {
+    res.json({ messages: [] });
+    return;
+  }
+  const messages = db.prepare(`SELECT * FROM messages WHERE id IN (${ids.map(() => '?').join(',')}) ORDER BY created_at ASC`).all(...ids);
+  res.json({ messages });
+});
+
+app.get('/api/messages/:id/text', requireAuth, (req: AuthedRequest, res) => {
+  const message = db.prepare('SELECT id, conversation_id, body FROM messages WHERE id = ?').get(req.params.id) as { id: string; conversation_id: string; body: string } | undefined;
+  if (!message) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+  const member = db.prepare('SELECT 1 AS ok FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(message.conversation_id, req.auth!.userId);
+  if (!member) {
+    res.status(403).json({ error: 'You are not in this chat' });
+    return;
+  }
+  res.json({ text: plainCopyText(message.body), selectable: true });
+});
+
+function retryFailedMessage(req: AuthedRequest, res: express.Response): void {
+  const message = db.prepare('SELECT * FROM messages WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!message) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+  if (String(message.sender_id) !== req.auth!.userId) {
+    res.status(403).json({ error: 'You can retry only your own message' });
+    return;
+  }
+  const plan = retryPlan(message.retry_count ?? message.failed_attempts ?? 0);
+  if (!plan.canRetry) {
+    res.status(400).json({ error: plan.reason, attempts: plan.attempts });
+    return;
+  }
+  db.prepare("UPDATE messages SET delivery_status = 'sending', retry_count = ? WHERE id = ?").run(plan.attempts, req.params.id);
+  res.json({ ok: true, status: 'sending', next_delay_seconds: plan.nextDelaySeconds, attempts: plan.attempts });
+}
+
+app.post('/api/messages/:id/resend', requireAuth, (req: AuthedRequest, res) => retryFailedMessage(req, res));
+app.post('/api/messages/:id/retry', requireAuth, (req: AuthedRequest, res) => retryFailedMessage(req, res));
+
+app.put('/api/presence/alerts', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const current = db.prepare('SELECT presence_alerts_json FROM users WHERE id = ?').get(req.auth!.userId) as { presence_alerts_json?: string } | undefined;
+  let alerts: Record<string, unknown> = {};
+  try {
+    alerts = JSON.parse(String(current?.presence_alerts_json ?? '{}')) as Record<string, unknown>;
+  } catch {
+    alerts = {};
+  }
+  if (body.return_online !== undefined) alerts.return_online = body.return_online === true || body.return_online === 1;
+  if (body.status_change !== undefined) alerts.status_change = body.status_change === true || body.status_change === 1;
+  db.prepare('UPDATE users SET presence_alerts_json = ? WHERE id = ?').run(JSON.stringify(alerts), req.auth!.userId);
+  res.json({ ok: true, alerts });
+});
+
+app.get('/api/presence/notice/:userId', requireAuth, (req: AuthedRequest, res) => {
+  const target = db.prepare('SELECT presence_status, presence_alerts_json, last_seen_at FROM users WHERE id = ?').get(req.params.userId) as
+    | { presence_status?: string | null; presence_alerts_json?: string | null; last_seen_at?: string | null }
+    | undefined;
+  if (!target) {
+    res.status(404).json({ error: 'Person not found' });
+    return;
+  }
+  let alerts: Record<string, unknown> = {};
+  try {
+    alerts = JSON.parse(String(target.presence_alerts_json ?? '{}')) as Record<string, unknown>;
+  } catch {
+    alerts = {};
+  }
+  const online = String(target.presence_status ?? '') === 'available';
+  res.json({
+    online,
+    activity: activityIndicator({ typing: Boolean(req.query.typing), recording: Boolean(req.query.recording), uploading: Boolean(req.query.uploading) }),
+    notice: returnOnlineNotice(alerts, target.last_seen_at, online),
+    status_notice: statusChangeNotice(alerts, req.query.old_status, target.presence_status),
+  });
+});
+
+app.put('/api/profile/background', requireAuth, (req: AuthedRequest, res) => {
+  const url = cleanText((req.body ?? {}).url, 500);
+  db.prepare('UPDATE users SET profile_background_url = ? WHERE id = ?').run(url || null, req.auth!.userId);
+  res.json({ ok: true, profile_background_url: url || null });
+});
+
+const chatActivity = new Map<string, { user_id: string; typing: boolean; recording: boolean; uploading: boolean; until: number }>();
+
+app.get('/api/chats/:id/activity', requireAuth, (req: AuthedRequest, res) => {
+  const now = Date.now();
+  const rows = Array.from(chatActivity.values()).filter((row) => row.until > now);
+  res.json({
+    activity: rows.map((row) => ({ user_id: row.user_id, indicator: activityIndicator(row) })),
+    indicator: activityIndicator({ typing: rows.some((row) => row.typing), recording: rows.some((row) => row.recording), uploading: rows.some((row) => row.uploading) }),
+  });
+});
+
+app.post('/api/chats/:id/activity', requireAuth, (req: AuthedRequest, res) => {
+  const member = db.prepare('SELECT 1 AS ok FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(req.params.id, req.auth!.userId);
+  if (!member) {
+    res.status(403).json({ error: 'You are not in this chat' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const entry = {
+    user_id: req.auth!.userId,
+    typing: body.typing === true,
+    recording: body.recording === true,
+    uploading: body.uploading === true,
+    until: Date.now() + 15000,
+  };
+  const key = `${req.params.id}:${req.auth!.userId}`;
+  if (!entry.typing && !entry.recording && !entry.uploading) chatActivity.delete(key);
+  else chatActivity.set(key, entry);
+  res.json({ ok: true, indicator: activityIndicator(entry) });
+});
+
+app.get('/api/chats/:id/integrity', requireAuth, (req: AuthedRequest, res) => {
+  const member = db.prepare('SELECT 1 AS ok FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(req.params.id, req.auth!.userId);
+  if (!member) {
+    res.status(403).json({ error: 'You are not in this chat' });
+    return;
+  }
+  const rows = db.prepare('SELECT id FROM messages WHERE conversation_id = ? ORDER BY created_at ASC').all(req.params.id) as Array<{ id: string }>;
+  res.json({ count: rows.length, digest: conversationDigest(rows.map((row) => row.id)), algorithm: 'djb2 over ordered message ids' });
+});
+
+app.post('/api/e2ee/rotate-keys', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const deviceId = cleanText(body.device_id, 80) || 'this-device';
+  const last = db.prepare('SELECT version, rotated_at FROM e2ee_key_rotations WHERE user_id = ? AND device_id = ? ORDER BY rotated_at DESC LIMIT 1').get(userId, deviceId) as
+    | { version: number; rotated_at: string }
+    | undefined;
+  if (last && !keyRotationDue(last.rotated_at)) {
+    res.json({ rotated: false, version: last.version, due_at: new Date(Date.parse(last.rotated_at) + 30 * 86400000).toISOString() });
+    return;
+  }
+  const version = nextKeyVersion(last?.version);
+  db.prepare('INSERT INTO e2ee_key_rotations (id, user_id, device_id, version, rotated_at) VALUES (?, ?, ?, ?, ?)').run(newId('keyrot'), userId, deviceId, version, new Date().toISOString());
+  logSecurityEvent(userId, 'password_changed', `encryption key version ${version}`, 'info');
+  res.json({ rotated: true, version });
+});
+
+app.post('/api/e2ee/revoke-device', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const deviceId = cleanText((req.body ?? {}).device_id, 80);
+  if (!deviceId) {
+    res.status(400).json({ error: 'Choose the device key to revoke' });
+    return;
+  }
+  const removed = db.prepare('DELETE FROM e2ee_devices WHERE user_id = ? AND device_id = ?').run(userId, deviceId);
+  db.prepare('DELETE FROM webauthn_credentials WHERE user_id = ? AND credential_id = ?').run(userId, deviceId);
+  logSecurityEvent(userId, 'device_removed', `device key ${deviceId}`, 'warning');
+  res.json({ ok: true, revoked: Number(removed.changes), remaining: db.prepare('SELECT COUNT(*) AS cnt FROM e2ee_devices WHERE user_id = ?').get(userId) });
+});
+
+app.get('/api/e2ee/recovery', requireAuth, (_req: AuthedRequest, res) => {
+  res.json({ steps: recoverySteps(), forward_secrecy: forwardSecrecyInfo() });
+});
+
+app.post('/api/e2ee/nonce', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const conversationId = String(body.conversation_id ?? '');
+  const nonce = cleanText(body.nonce, 120);
+  const member = db.prepare('SELECT 1 AS ok FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(conversationId, req.auth!.userId);
+  if (!member) {
+    res.status(403).json({ error: 'You are not in this chat' });
+    return;
+  }
+  const seen = db.prepare('SELECT nonce FROM message_nonces WHERE conversation_id = ? LIMIT 5000').all(conversationId) as Array<{ nonce: string }>;
+  const check = replaySafe(seen.map((row) => row.nonce), nonce);
+  if (!check.ok) {
+    logSecurityEvent(req.auth!.userId, 'login_failed', 'replayed message refused', 'warning');
+    res.status(409).json({ error: check.reason });
+    return;
+  }
+  db.prepare('INSERT INTO message_nonces (id, conversation_id, nonce, created_at) VALUES (?, ?, ?, ?)').run(newId('nonce'), conversationId, nonce, new Date().toISOString());
+  res.json({ ok: true });
+});
+
+app.post('/api/media/source', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const source = normalizeMediaSource(body.source);
+  if (!source) {
+    res.status(400).json({ error: 'Choose gallery, camera or drop' });
+    return;
+  }
+  if (source === 'drop') {
+    const files = Array.isArray(body.files) ? (body.files as Array<Record<string, unknown>>) : [];
+    const check = dropCheck(files.map((file) => ({ name: file.name, size: file.size })));
+    res.status(check.ok ? 200 : 400).json({ source, ...check });
+    return;
+  }
+  res.json({ source, ok: true, hint: source === 'camera' ? 'Open the camera and take the photo' : 'Pick photos from the gallery' });
+});
+
+app.post('/api/media/video/message', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const conversationId = String(body.conversation_id ?? '');
+  const member = db.prepare('SELECT 1 AS ok FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(conversationId, req.auth!.userId);
+  if (!member) {
+    res.status(403).json({ error: 'You are not in this chat' });
+    return;
+  }
+  const att = db.prepare('SELECT id, filename, size_bytes FROM attachments WHERE id = ? AND uploader_id = ?').get(String(body.attachment_id ?? ''), req.auth!.userId) as
+    | { id: string; filename: string; size_bytes: number }
+    | undefined;
+  if (!att || detectKind(att.filename) !== 'video') {
+    res.status(400).json({ error: 'Choose a video you uploaded' });
+    return;
+  }
+  const trim = trimWindow(body.start, body.end, body.duration);
+  if (!trim.ok) {
+    res.status(400).json({ error: trim.reason });
+    return;
+  }
+  const id = newId('msg');
+  db.prepare("INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, attachment_id, created_at) VALUES (?, ?, ?, '', 'video', ?, ?)").run(
+    id,
+    conversationId,
+    req.auth!.userId,
+    att.id,
+    new Date().toISOString()
+  );
+  res.status(201).json({ ok: true, message_id: id, playback: videoPlayback(trim.end - trim.start, 0) });
+});
+
+app.get('/api/media/video/info/:id', requireAuth, (req: AuthedRequest, res) => {
+  const att = db.prepare('SELECT id, filename, size_bytes, captions_url, poster_url FROM attachments WHERE id = ?').get(req.params.id) as
+    | { id: string; filename: string; size_bytes: number; captions_url?: string | null; poster_url?: string | null }
+    | undefined;
+  if (!att || detectKind(att.filename) !== 'video') {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+  res.json({
+    id: att.id,
+    size_text: sizeText(att.size_bytes),
+    captions: att.captions_url ?? null,
+    poster_url: att.poster_url ?? null,
+    speeds: PLAYBACK_SPEEDS,
+    plan: videoCompressionPlan('360p', 30),
+    playback: videoPlayback(30, 0),
+    time: timeText(30),
+  });
+});
+
+app.post('/api/backup/media', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const rows = db.prepare('SELECT size_bytes, created_at FROM attachments WHERE uploader_id = ?').all(userId) as Array<{ size_bytes: number; created_at: string }>;
+  const manifest = backupManifest(rows);
+  const id = newId('bak');
+  const cursor = syncCursor(rows);
+  db.prepare('INSERT INTO backup_runs (id, user_id, kind, encrypted, count, bytes_total, cursor, created_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?)').run(
+    id,
+    userId,
+    'media',
+    manifest.count,
+    Math.round(manifest.totalMb * 1024 * 1024),
+    cursor,
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, manifest, cursor, envelope: encryptedBackupEnvelope({ user_id: userId, created_at: new Date().toISOString().slice(0, 10) }) });
+});
+
+app.get('/api/backup/runs', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT id, kind, encrypted, count, bytes_total, cursor, created_at FROM backup_runs WHERE user_id = ? ORDER BY created_at DESC LIMIT 20').all(req.auth!.userId);
+  res.json({ runs: rows });
+});
+
+app.post('/api/media/sync', requireAuth, (req: AuthedRequest, res) => {
+  const since = String((req.body ?? {}).since ?? '');
+  const rows = since
+    ? (db.prepare('SELECT id, created_at, size_bytes FROM attachments WHERE uploader_id = ? AND created_at > ? ORDER BY created_at ASC LIMIT 200').all(req.auth!.userId, since) as Array<Record<string, unknown>>)
+    : (db.prepare('SELECT id, created_at, size_bytes FROM attachments WHERE uploader_id = ? ORDER BY created_at ASC LIMIT 200').all(req.auth!.userId) as Array<Record<string, unknown>>);
+  res.json({ changed: rows, cursor: syncCursor(rows) });
+});
+
+app.get('/api/birthdays/today', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT u.display_name, c.birthday FROM contacts c JOIN users u ON u.id = c.contact_user_id WHERE c.owner_id = ? AND c.birthday IS NOT NULL').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  const names = birthdaysToday(rows.map((row) => ({ display_name: row.display_name, birthday: row.birthday })));
+  res.json({ names, reminder: birthdayReminderText(names) });
+});
+
+app.post('/api/birthdays/notify', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT u.display_name, c.birthday FROM contacts c JOIN users u ON u.id = c.contact_user_id WHERE c.owner_id = ? AND c.birthday IS NOT NULL').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  const names = birthdaysToday(rows.map((row) => ({ display_name: row.display_name, birthday: row.birthday })));
+  const text = birthdayReminderText(names);
+  if (!text) {
+    res.json({ notified: false });
+    return;
+  }
+  db.prepare('INSERT INTO notifications (id, user_id, category, title, body, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)').run(newId('ntf'), req.auth!.userId, 'birthday', 'Birthday today', text, new Date().toISOString());
+  res.json({ notified: true, text });
+});
+
+app.get('/api/accounts/links', requireAuth, (req: AuthedRequest, res) => {
+  const links = db.prepare('SELECT id, provider, handle, linked_at FROM linked_accounts WHERE user_id = ? ORDER BY linked_at ASC').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({ links, summary: accountControlSummary(links) });
+});
+
+app.post('/api/accounts/links', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const provider = cleanText(body.provider, 40).toLowerCase();
+  const exists = db.prepare('SELECT 1 AS ok FROM linked_accounts WHERE user_id = ? AND provider = ?').get(req.auth!.userId, provider);
+  const error = accountLinkError(provider, Boolean(exists));
+  if (error) {
+    res.status(400).json({ error });
+    return;
+  }
+  const id = newId('link');
+  db.prepare('INSERT INTO linked_accounts (id, user_id, provider, handle, linked_at) VALUES (?, ?, ?, ?, ?)').run(id, req.auth!.userId, provider, cleanText(body.handle, 80), new Date().toISOString());
+  res.status(201).json({ id });
+});
+
+app.delete('/api/accounts/links/:id', requireAuth, (req: AuthedRequest, res) => {
+  const result = db.prepare('DELETE FROM linked_accounts WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true, removed: Number(result.changes) });
+});
+
 // ---------- MEDIA PIPELINE ----------
 
 function mediaJobRow(id: string, userId: string): Record<string, unknown> | undefined {
@@ -5348,6 +5763,21 @@ app.put('/api/attachments/:id/captions', requireAuth, (req: AuthedRequest, res) 
   }
   db.prepare('UPDATE attachments SET captions_url = ? WHERE id = ?').run(cleanText((req.body ?? {}).url, 500), req.params.id);
   res.json({ ok: true, format: check.format });
+});
+
+app.put('/api/attachments/:id/poster', requireAuth, (req: AuthedRequest, res) => {
+  const att = db.prepare('SELECT id, uploader_id FROM attachments WHERE id = ?').get(req.params.id) as { id: string; uploader_id: string } | undefined;
+  if (!att || att.uploader_id !== req.auth!.userId) {
+    res.status(404).json({ error: 'Attachment not found' });
+    return;
+  }
+  const url = cleanText((req.body ?? {}).url, 500);
+  if (!url) {
+    res.status(400).json({ error: 'Add a poster image link' });
+    return;
+  }
+  db.prepare('UPDATE attachments SET poster_url = ? WHERE id = ?').run(url, req.params.id);
+  res.json({ ok: true, poster_url: url });
 });
 
 app.get('/api/media/audio/options', requireAuth, (_req: AuthedRequest, res) => {

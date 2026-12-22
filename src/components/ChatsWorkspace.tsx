@@ -83,6 +83,7 @@ import { analyzeScamRisk } from '../lib/scamShield';
 import { lockChat, unlockChat, isChatLocked, getLockedChatIds, hideLockedChatPreview, canOpenLockedChat } from '../lib/chatLock';
 import { getBroadcastLists, createBroadcastList, renameBroadcastList, deleteBroadcastList, getBroadcastContacts, sendBroadcast, retryFailedBroadcast } from '../lib/broadcastList';
 import { buildContactCardBody, parseContactCard, buildContactMessage, isContactMessage, saveContactToPhone } from '../lib/contactCard';
+import { Camera } from 'lucide-react';
 import { compressImageFile, formatSavedBytes } from '../lib/imageCompression';
 import { addSessionSavedBytes, imageQualityForDataSaver, readSessionSavedBytes } from '../lib/dataSaver';
 import { messageCacheKey, readCachedJson, writeCachedJson } from '../lib/offlineCache';
@@ -339,6 +340,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [activeEmojiMsgId, setActiveEmojiMsgId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const composerInputRef = useRef<HTMLInputElement | null>(null);
   const typingTimeoutRef = useRef<number | null>(null);
   const flushOfflineQueueRef = useRef<() => Promise<void>>(async () => {});
@@ -2368,6 +2370,29 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                   loading="lazy"
                                   className="rounded-xl max-h-72 w-auto max-w-full object-cover -mx-1.5 -mt-1.5 mb-1 sm:-mx-0 sm:mt-0"
                                 />
+                              ) : m.attachment.mime_type.startsWith('video/') ? (
+                                <div className="mb-1 relative">
+                                  <video
+                                    src={m.attachment.download_url}
+                                    poster={(m.attachment as { poster_url?: string }).poster_url}
+                                    controls
+                                    playsInline
+                                    preload="metadata"
+                                    className="rounded-xl max-h-72 w-auto max-w-full bg-black"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      const video = e.currentTarget.previousElementSibling as HTMLVideoElement | null;
+                                      if (!video) return;
+                                      if (document.fullscreenElement) void document.exitFullscreen();
+                                      else void video.requestFullscreen?.();
+                                    }}
+                                    className="absolute top-2 right-2 px-2 py-1 rounded-lg bg-black/60 text-white text-xs"
+                                  >
+                                    {t('Full screen')}
+                                  </button>
+                                </div>
                               ) : m.attachment.mime_type.startsWith('audio/') && isVoiceMessage(m) ? (
                                 <div className="mb-2 rounded-2xl border border-line bg-[var(--surface-2)] p-2">
                                   <audio
@@ -3003,6 +3028,18 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     if (f) handleSelectedFile(f);
                   }}
                 />
+                <input
+                  ref={cameraInputRef}
+                  type="file"
+                  accept="image/*,video/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) handleSelectedFile(f);
+                  }}
+                />
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
@@ -3011,6 +3048,15 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   className="icon-btn surface-2 shrink-0 mb-0.5 sm:mb-0"
                 >
                   {uploading ? <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden="true" /> : <Paperclip className="w-[18px] h-[18px]" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => cameraInputRef.current?.click()}
+                  aria-label={t("Take a photo or video")}
+                  disabled={uploading}
+                  className="icon-btn surface-2 shrink-0 mb-0.5 sm:mb-0"
+                >
+                  <Camera className="w-[18px] h-[18px]" />
                 </button>
                 {recording && (
                   <div className="flex items-center gap-2 px-2 py-1 rounded-full bg-red-600 text-white text-xs">

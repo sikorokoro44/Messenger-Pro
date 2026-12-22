@@ -145,6 +145,38 @@ import {
   searchMembers,
 } from './community';
 import {
+  accountControlSummary,
+  accountLinkError,
+  activityIndicator,
+  backupManifest,
+  birthdayReminderText,
+  birthdaysToday,
+  contactListVersion,
+  conversationDigest,
+  dropCheck,
+  encryptedBackupEnvelope,
+  forwardSecrecyInfo,
+  keyRotationDue,
+  mentionHandles,
+  mentionNoticeText,
+  mutualContacts,
+  newerMessages,
+  nextKeyVersion,
+  normalizeMediaSource,
+  plainCopyText,
+  recoverySteps,
+  refreshAllowed,
+  replaySafe,
+  replyNoticeText,
+  retryPlan,
+  returnOnlineNotice,
+  statusChangeNotice,
+  suggestContacts,
+  syncCursor,
+  timeText,
+  videoPlayback,
+} from './social';
+import {
   AUDIO_BITRATES,
   IMAGE_EXT,
   MULTI_IMAGE_LIMIT,
@@ -2164,7 +2196,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 100);
+  assert.equal(sqlite.size, 104);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -2593,12 +2625,11 @@ test('E2EE: server only validates and stores public keys, masks ciphertext previ
   assert.match(chats, /Not encrypted/);
   assert.match(chats, /Encryption is not active yet/);
   const registry = repoFile('src/lib/featureRegistry.ts');
-  for (const n of [601, 602, 603, 604, 606, 608, 609, 610, 611, 612, 613, 614, 619, 620]) {
+  for (const n of [601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620]) {
     assert.match(registry, new RegExp(`\\n  ${n}: `));
   }
-  for (const n of [605, 607, 615, 616, 617, 618]) {
-    assert.doesNotMatch(registry, new RegExp(`\\n  ${n}: `));
-  }
+  assert.match(registry, /605: 'An encryption key rotation/);
+  assert.match(registry, /618: 'A message nonce/);
 });
 
 test('E2EE SQL migration is additive, stores public keys only and locks RLS to service_role', () => {
@@ -6384,6 +6415,7 @@ test('Media helpers: images, video, audio, files and transfer jobs', () => {
     "app.get('/api/media/video/options'",
     "app.post('/api/media/video/trim'",
     "app.put('/api/attachments/:id/captions'",
+    "app.put('/api/attachments/:id/poster'",
     "app.get('/api/media/audio/options'",
     "app.post('/api/media/recording'",
     "app.post('/api/media/forward'",
@@ -6396,4 +6428,117 @@ test('Media helpers: images, video, audio, files and transfer jobs', () => {
     assert.ok(server.includes(route), `missing route ${route}`);
   }
   assert.match(repoFile('supabase/migrations/202612220030_mp_media.sql'), /mp_media_jobs/);
+});
+
+test('Final helpers: contacts, presence, retry, integrity, backup, keys and birthdays', () => {
+  const sug = suggestContacts([
+    { user_id: 'u1', display_name: 'Zoe', mutual_groups: 2, mutual_contacts: 1 },
+    { user_id: 'u2', display_name: 'Sam', mutual_groups: 0, mutual_contacts: 3 },
+    { user_id: 'u3', display_name: 'Ken', mutual_groups: 0, mutual_contacts: 0 },
+    { user_id: 'u4', display_name: 'Ann', mutual_groups: 5, already_contact: true },
+  ]);
+  assert.equal(sug.length, 2);
+  assert.equal(sug[0].user_id, 'u1');
+  assert.equal(sug[0].reason, '2 groups in common');
+  assert.deepEqual(mutualContacts(['a', 'b', 'b'], ['b', 'c', 'a']), ['b', 'a']);
+  assert.equal(contactListVersion([{ id: 'a', updated_at: '1' }]) === contactListVersion([{ id: 'a', updated_at: '2' }]), false);
+  assert.equal(refreshAllowed(null), true);
+  assert.equal(refreshAllowed('2026-12-22T11:59:58Z', new Date('2026-12-22T12:00:00Z')), false);
+
+  assert.equal(returnOnlineNotice({ return_online: true }, '2026-12-22T10:00:00Z', true, new Date('2026-12-22T12:00:00Z')), 'Is back online');
+  assert.equal(returnOnlineNotice({ return_online: false }, null, true), null);
+  assert.equal(returnOnlineNotice({ return_online: true }, null, false), null);
+  assert.equal(statusChangeNotice({ status_change: true }, 'At work', 'Busy'), 'Status is now Busy');
+  assert.equal(statusChangeNotice({ status_change: true }, 'Busy', 'Busy'), null);
+  assert.equal(statusChangeNotice({}, 'Busy', 'Free'), null);
+  assert.equal(activityIndicator({ recording: true }), 'Recording a voice note');
+  assert.equal(activityIndicator({ uploading: true }), 'Sending a file');
+  assert.equal(activityIndicator({ typing: true }), 'Typing');
+  assert.equal(activityIndicator({}), null);
+
+  const rows = [{ id: 'a', created_at: '1' }, { id: 'b', created_at: '2' }, { id: 'c', created_at: '3' }];
+  assert.deepEqual(newerMessages(rows, 'b').map((r) => r.id), ['c']);
+  assert.deepEqual(newerMessages(rows, 'zzz').length, 3);
+  assert.deepEqual(newerMessages(rows, 'c'), []);
+  assert.equal(retryPlan(0).nextDelaySeconds, 5);
+  assert.equal(retryPlan(1).nextDelaySeconds, 10);
+  assert.equal(retryPlan(3).canRetry, false);
+  assert.deepEqual(mentionHandles('hi @Sipho and @maria_x plus @sipho'), ['sipho', 'maria_x']);
+  assert.match(replyNoticeText('Zoe', 'hello there'), /Zoe replied: hello there/);
+  assert.match(mentionNoticeText('Zoe', ''), /mentioned you/);
+  assert.equal(plainCopyText(' **bold** and __under__ and ~~strike~~ '), 'bold and under and strike');
+
+  assert.equal(conversationDigest(['a', 'b']), conversationDigest(['a', 'b']));
+  assert.notEqual(conversationDigest(['a', 'b']), conversationDigest(['b', 'a']));
+  assert.equal(conversationDigest(['a']).length, 8);
+
+  assert.equal(normalizeMediaSource('Camera'), 'camera');
+  assert.equal(normalizeMediaSource('zzz'), null);
+  assert.equal(dropCheck([{ name: 'a.png', size: 10 }]).ok, true);
+  assert.equal(dropCheck([]).ok, false);
+  assert.equal(dropCheck(Array.from({ length: 11 }, () => ({ name: 'a.png', size: 10 }))).ok, false);
+  assert.equal(videoPlayback(60, 15).percent, 25);
+  assert.equal(videoPlayback(60, 15).remaining, 45);
+  assert.equal(videoPlayback(0, 0).canPlay, false);
+  assert.equal(timeText(95), '1:35');
+
+  const manifest = backupManifest([{ size_bytes: 1024 * 1024, created_at: '2026-12-01' }, { size_bytes: 1024 * 1024, created_at: '2026-12-05' }]);
+  assert.equal(manifest.count, 2);
+  assert.equal(manifest.newest, '2026-12-05');
+  assert.equal(syncCursor([{ created_at: '2026-12-01' }, { created_at: '2026-12-09' }]), '2026-12-09');
+  assert.equal(syncCursor([]), null);
+
+  assert.equal(nextKeyVersion(3), 4);
+  assert.equal(keyRotationDue(null), true);
+  assert.equal(keyRotationDue('2026-12-20T00:00:00Z', new Date('2026-12-22T00:00:00Z')), false);
+  assert.equal(replaySafe(['n1'], 'n2').ok, true);
+  assert.equal(replaySafe(['n1'], 'n1').ok, false);
+  assert.equal(replaySafe([], '').ok, false);
+  assert.equal(forwardSecrecyInfo().enabled, true);
+  assert.equal(recoverySteps().length, 4);
+  assert.equal(encryptedBackupEnvelope({ user_id: 'u1' }).cipher, 'XChaCha20-Poly1305');
+
+  assert.deepEqual(birthdaysToday([{ display_name: 'Zoe', birthday: '1990-12-22' }, { display_name: 'Sam', birthday: '1990-01-01' }], new Date('2026-12-22T12:00:00Z')), ['Zoe']);
+  assert.equal(birthdayReminderText(['Zoe']), 'Zoe has a birthday today');
+  assert.equal(birthdayReminderText(['Zoe', 'Sam']), 'Zoe and 1 more have a birthday today');
+  assert.equal(birthdayReminderText([]), null);
+  assert.equal(accountLinkError('', false), 'Choose an account to link');
+  assert.equal(accountLinkError('google', true), 'This account is already linked');
+  assert.equal(accountControlSummary([]).text, 'No linked accounts');
+
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/contacts/suggested'",
+    "app.get('/api/contacts/mutual/:userId'",
+    "app.get('/api/contacts/version'",
+    "app.get('/api/contacts/refresh'",
+    "app.get('/api/chats/:id/messages/after/:messageId'",
+    "app.get('/api/messages/:id/text'",
+    "app.post('/api/messages/:id/resend'",
+    "app.post('/api/messages/:id/retry'",
+    "app.put('/api/presence/alerts'",
+    "app.get('/api/presence/notice/:userId'",
+    "app.put('/api/profile/background'",
+    "app.get('/api/chats/:id/activity'",
+    "app.post('/api/chats/:id/activity'",
+    "app.get('/api/chats/:id/integrity'",
+    "app.post('/api/e2ee/rotate-keys'",
+    "app.post('/api/e2ee/revoke-device'",
+    "app.get('/api/e2ee/recovery'",
+    "app.post('/api/e2ee/nonce'",
+    "app.post('/api/media/source'",
+    "app.post('/api/media/video/message'",
+    "app.get('/api/media/video/info/:id'",
+    "app.post('/api/backup/media'",
+    "app.get('/api/backup/runs'",
+    "app.post('/api/media/sync'",
+    "app.get('/api/birthdays/today'",
+    "app.post('/api/birthdays/notify'",
+    "app.get('/api/accounts/links'",
+    "app.post('/api/accounts/links'",
+    "app.delete('/api/accounts/links/:id'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(repoFile('supabase/migrations/202612220031_mp_final.sql'), /mp_message_nonces/);
 });
