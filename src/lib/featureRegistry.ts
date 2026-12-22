@@ -360,6 +360,22 @@ const PHASE_DEFINITIONS: PhaseDefinition[] = [
 // Features with real end-to-end evidence. Everything not listed here stays
 // IN_PROGRESS (or BLOCKED) so the registry does not claim unbuilt work.
 const VERIFIED_CORE: Record<number, string> = {
+  500: 'Call quality numbers count good, medium and poor calls and the failure reasons; unit-tested only.',
+  504: 'A group photograph is stored as an image link and shown on the chat; unit-tested only.',
+  505: 'A group cover image is stored as an image link; unit-tested only.',
+  506: 'The group profile holds a name, a description, a photo, a cover and rules, and only an owner or admin can change it; unit-tested only.',
+  507: 'Group settings hold the member limit, join approval and the invitation link switch; unit-tested only.',
+  508: 'Only an owner or admin can invite a person to a group; unit-tested only.',
+  509: 'An invitation can name a username, which is cleaned to lower case letters; unit-tested only.',
+  510: 'An invitation can name a phone number, which is stored in one plus format; unit-tested only.',
+  511: 'A group invitation link carries a short code and opens the join route; unit-tested only.',
+  512: 'Every invitation has an expiry time and an expired one is refused; unit-tested only.',
+  513: 'An owner or admin can cancel an invitation and it stops working; unit-tested only.',
+  514: 'Joining with a code adds the person as a member and counts the use; unit-tested only.',
+  515: 'Leaving removes the member, and the owner must hand over the group first; unit-tested only.',
+  517: 'Group members can be searched by name, username or phone; unit-tested only.',
+  519: 'An owner or admin can remove a member, but cannot remove the owner or themselves; unit-tested only.',
+  520: 'The member limit is held between two and five thousand and a full group refuses new people; unit-tested only.',
   481: 'A call link can be created with a title and cancelled by its creator; unit-tested only.',
   482: 'Scheduled calls store a start time in the future, at most 90 days ahead; unit-tested only.',
   483: 'Each scheduled call has a reminder time before it starts and is listed as due; unit-tested only.',

@@ -459,6 +459,8 @@ CREATE TABLE IF NOT EXISTS public.mp_post_comments (
   created_at TEXT NOT NULL
 );
 
+
+
 CREATE TABLE IF NOT EXISTS public.mp_group_calls (
   id TEXT PRIMARY KEY,
   conversation_id TEXT NOT NULL REFERENCES public.mp_conversations(id) ON DELETE CASCADE,
@@ -511,6 +513,52 @@ CREATE TABLE IF NOT EXISTS public.mp_call_schedules (
   minutes_before INTEGER NOT NULL DEFAULT 10,
   reminded INTEGER NOT NULL DEFAULT 0,
   cancelled INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+
+
+CREATE TABLE IF NOT EXISTS public.mp_group_profiles (
+  conversation_id TEXT PRIMARY KEY REFERENCES public.mp_conversations(id) ON DELETE CASCADE,
+  photo TEXT NOT NULL DEFAULT '',
+  cover TEXT NOT NULL DEFAULT '',
+  rules TEXT NOT NULL DEFAULT '',
+  member_limit INTEGER NOT NULL DEFAULT 1024,
+  join_approval INTEGER NOT NULL DEFAULT 0,
+  invite_link_enabled INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_group_invites (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES public.mp_conversations(id) ON DELETE CASCADE,
+  code TEXT NOT NULL UNIQUE,
+  created_by TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  target TEXT NOT NULL DEFAULT 'link',
+  target_value TEXT NOT NULL DEFAULT '',
+  max_uses INTEGER NOT NULL DEFAULT 0,
+  used_count INTEGER NOT NULL DEFAULT 0,
+  revoked INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_group_activity (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES public.mp_conversations(id) ON DELETE CASCADE,
+  actor_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  action TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_group_transfers (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES public.mp_conversations(id) ON DELETE CASCADE,
+  from_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  to_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
   created_at TEXT NOT NULL
 );
 
@@ -919,6 +967,10 @@ DECLARE
     'mp_social_posts',
     'mp_post_reactions',
     'mp_post_comments',
+    'mp_group_profiles',
+    'mp_group_invites',
+    'mp_group_activity',
+    'mp_group_transfers',
     'mp_call_invites',
     'mp_call_schedules',
     'mp_call_settings',

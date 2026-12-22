@@ -1714,7 +1714,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 47);
+  assert.equal(sqlite.size, 51);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -3606,4 +3606,116 @@ test('Call extras routes and tables exist', () => {
     assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
   }
   assert.match(repoFile('supabase/migrations/202612220008_mp_call_extras.sql'), /mp_call_schedules/);
+});
+
+test('Group admin: profile, invites, members, roles, ownership and activity', async () => {
+  const g = await import('./groupAdmin');
+
+  // Roles.
+  assert.equal(g.normalizeGroupRole('administrator'), 'admin');
+  assert.equal(g.normalizeGroupRole('creator'), 'owner');
+  assert.equal(g.normalizeGroupRole(''), 'member');
+  assert.equal(g.roleRank('owner'), 3);
+  assert.equal(g.roleRank('moderator'), 1);
+  assert.equal(g.canManageGroup('admin'), true);
+  assert.equal(g.canManageGroup('moderator'), false);
+  assert.equal(g.canModerate('moderator'), true);
+  assert.equal(g.canModerate('member'), false);
+  assert.equal(g.canAssignRole('admin', 'member', 'moderator'), true);
+  assert.equal(g.canAssignRole('admin', 'admin', 'moderator'), false);
+  assert.equal(g.canAssignRole('admin', 'member', 'owner'), false);
+  assert.equal(g.canAssignRole('member', 'member', 'moderator'), false);
+  assert.equal(g.canRemoveMember('owner', 'admin'), true);
+  assert.equal(g.canRemoveMember('admin', 'owner'), false);
+  assert.equal(g.canRemoveMember('admin', 'member', true), false);
+  assert.equal(g.canTransferOwnership('owner', 'member'), true);
+  assert.equal(g.canTransferOwnership('admin', 'member'), false);
+  assert.equal(g.adminCount([{ role: 'owner' }, { role: 'admin' }, { role: 'member' }]), 2);
+
+  // Profile.
+  const profile = g.normalizeGroupProfile({
+    title: '  Family  ',
+    description: 'Us',
+    photo: 'https://cdn.test/p.png',
+    cover: 'javascript:bad()',
+    rules: 'Be kind',
+    memberLimit: 1,
+    joinApproval: true,
+  });
+  assert.equal(profile.title, 'Family');
+  assert.equal(profile.photo, 'https://cdn.test/p.png');
+  assert.equal(profile.cover, '');
+  assert.equal(profile.memberLimit, 2);
+  assert.equal(profile.joinApproval, true);
+  assert.equal(g.normalizeGroupProfile({ memberLimit: 99999 }).memberLimit, g.MAX_MEMBER_LIMIT);
+  assert.equal(g.normalizeGroupProfile({ title: '' }).title, 'Group');
+  assert.equal(g.normalizeGroupProfile({ photo_url: 'https://x.test/a.png' }).photo, 'https://x.test/a.png');
+
+  // Invite targets.
+  assert.deepEqual(g.inviteTarget({ username: '@Thabo_M' }), { target: 'username', value: 'thabo_m' });
+  assert.deepEqual(g.inviteTarget({ phone: '+268 7860 1720' }), { target: 'phone', value: '+26878601720' });
+  assert.deepEqual(g.inviteTarget({ phone: '78601720' }), { target: 'phone', value: '+78601720' });
+  assert.deepEqual(g.inviteTarget({ link: true }), { target: 'link', value: '' });
+  assert.deepEqual(g.inviteTarget({}), { error: 'Add a username or a phone number' });
+  assert.equal(g.normalizeUsername('!!!'), '');
+  assert.equal(g.inviteExpiry(1, Date.parse('2026-12-22T12:00:00.000Z')), '2026-12-22T13:00:00.000Z');
+
+  // Invitation state.
+  const now = Date.parse('2026-12-22T12:00:00.000Z');
+  assert.equal(g.inviteUsable({ expires_at: '2026-12-23T12:00:00.000Z' }, now).usable, true);
+  assert.equal(g.inviteUsable({ expires_at: '2026-12-21T12:00:00.000Z' }, now).usable, false);
+  assert.equal(g.inviteUsable({ expires_at: '2026-12-23T12:00:00.000Z', revoked: true }, now).usable, false);
+  assert.equal(g.inviteUsable({ expires_at: '2026-12-23T12:00:00.000Z', max_uses: 1, used_count: 1 }, now).usable, false);
+
+  // Members.
+  assert.equal(g.memberFits(10, 20), true);
+  assert.equal(g.memberFits(20, 20), false);
+  const members = [
+    { user_id: '1', display_name: 'Thabo Maseko', role: 'owner' },
+    { user_id: '2', display_name: 'Nomsa', phone: '+26878601720', role: 'member' },
+  ];
+  assert.deepEqual(g.searchMembers(members, 'thabo').map((m: any) => m.user_id), ['1']);
+  assert.deepEqual(g.searchMembers(members, '7860').map((m: any) => m.user_id), ['2']);
+  assert.equal(g.searchMembers(members, '').length, 2);
+
+  // Ownership transfer.
+  const code = g.transferCode('seed-1');
+  assert.match(code, /^\d{6}$/);
+  assert.equal(g.verifyTransfer(code, code), true);
+  assert.equal(g.verifyTransfer(code, '000000' === code ? '111111' : '000000'), false);
+  assert.equal(g.verifyTransfer('', ''), false);
+
+  // Activity log.
+  assert.deepEqual(g.activityEntry('u1', 'member_removed', 'u2'), {
+    actor_id: 'u1',
+    action: 'member_removed',
+    detail: 'u2',
+  });
+  assert.equal(g.activityEntry('u1', 'nonsense').action, 'profile_updated');
+  assert.equal(g.activityText({ actor_name: 'Thabo', action: 'member_joined' }), 'Thabo joined the group');
+  assert.match(g.activityText({ actor_name: 'Thabo', action: 'role_changed', detail: 'moderator' }), /moderator/);
+  assert.match(g.activityText({ action: 'group_created' }), /created this group/);
+});
+
+test('Group admin routes and tables exist', () => {
+  const server = repoFile('server.ts');
+  for (const route of [
+    "/api/groups/:id/profile",
+    "/api/groups/:id/settings",
+    "/api/groups/:id/invites",
+    "/api/groups/join/:code",
+    "/api/groups/:id/leave",
+    "/api/groups/:id/members",
+    "/api/groups/:id/members/:userId/remove",
+    "/api/groups/:id/members/:userId/role",
+    "/api/groups/:id/transfer",
+    "/api/groups/:id/activity",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  const schema = repoFile('server/db.ts');
+  for (const table of ['group_profiles', 'group_invites', 'group_activity', 'group_transfers']) {
+    assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
+  }
+  assert.match(repoFile('supabase/migrations/202612220009_mp_group_admin.sql'), /mp_group_transfers/);
 });

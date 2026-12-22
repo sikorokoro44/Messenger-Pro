@@ -123,6 +123,23 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  activityEntry,
+  activityText,
+  canAssignRole,
+  canManageGroup,
+  canRemoveMember,
+  canTransferOwnership,
+  inviteExpiry as groupInviteExpiry,
+  inviteTarget,
+  inviteUsable,
+  memberFits,
+  normalizeGroupProfile,
+  normalizeGroupRole,
+  searchMembers,
+  transferCode,
+  verifyTransfer,
+} from './src/lib/groupAdmin';
+import {
   buildDiagnostics,
   blockFromCall,
   callQualityAnalytics,
@@ -4435,6 +4452,354 @@ app.get('/api/statuses/:id/save', requireAuth, (req: AuthedRequest, res) => {
     return;
   }
   res.json({ ok: true, media_path: status.media_path ?? null });
+});
+
+// ---------- GROUP PROFILES, INVITES, MEMBERS AND OWNERS ----------
+
+function groupProfile(conversationId: string): ReturnType<typeof normalizeGroupProfile> {
+  const conv = db.prepare('SELECT title, description, avatar_url FROM conversations WHERE id = ?').get(conversationId) as
+    | { title: string; description: string; avatar_url: string | null }
+    | undefined;
+  const row = db.prepare('SELECT * FROM group_profiles WHERE conversation_id = ?').get(conversationId) as
+    | Record<string, unknown>
+    | undefined;
+  const base = normalizeGroupProfile({
+    ...(row || {}),
+    title: conv?.title || (row && row.title) || 'Group',
+    description: conv?.description || (row && row.description) || '',
+  });
+  return base;
+}
+
+function groupMemberCount(conversationId: string): number {
+  return (db.prepare('SELECT COUNT(*) as cnt FROM conversation_members WHERE conversation_id = ?').get(conversationId) as { cnt: number }).cnt;
+}
+
+function logGroupActivity(conversationId: string, actorId: string, action: string, detail = '') {
+  const entry = activityEntry(actorId, action, detail);
+  db.prepare('INSERT INTO group_activity (id, conversation_id, actor_id, action, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+    newId('gact'),
+    conversationId,
+    entry.actor_id,
+    entry.action,
+    entry.detail,
+    new Date().toISOString()
+  );
+}
+
+function myGroupRole(conversationId: string, userId: string): string {
+  const row = db
+    .prepare('SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+    .get(conversationId, userId) as { role: string } | undefined;
+  return row?.role ?? '';
+}
+
+app.get('/api/groups/:id/profile', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can see this group' });
+    return;
+  }
+  res.json({ profile: groupProfile(req.params.id), members: groupMemberCount(req.params.id) });
+});
+
+app.patch('/api/groups/:id/profile', requireAuth, (req: AuthedRequest, res) => {
+  const role = myGroupRole(req.params.id, req.auth!.userId);
+  if (!canManageGroup(role)) {
+    res.status(403).json({ error: 'Only an owner or admin can change the group profile' });
+    return;
+  }
+  const body = (req.body || {}) as Record<string, unknown>;
+  const current = groupProfile(req.params.id);
+  const next = normalizeGroupProfile({ ...current, ...body });
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO group_profiles (conversation_id, photo, cover, rules, member_limit, join_approval, invite_link_enabled, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(conversation_id) DO UPDATE SET photo = excluded.photo, cover = excluded.cover, rules = excluded.rules,
+       member_limit = excluded.member_limit, join_approval = excluded.join_approval,
+       invite_link_enabled = excluded.invite_link_enabled, updated_at = excluded.updated_at`
+  ).run(
+    req.params.id,
+    next.photo,
+    next.cover,
+    next.rules,
+    next.memberLimit,
+    next.joinApproval ? 1 : 0,
+    next.inviteLinkEnabled ? 1 : 0,
+    now
+  );
+  db.prepare('UPDATE conversations SET title = ?, description = ?, avatar_url = ? WHERE id = ?').run(
+    next.title,
+    next.description,
+    next.photo || null,
+    req.params.id
+  );
+  logGroupActivity(req.params.id, req.auth!.userId, 'profile_updated');
+  res.json({ profile: next });
+});
+
+app.patch('/api/groups/:id/settings', requireAuth, (req: AuthedRequest, res) => {
+  const role = myGroupRole(req.params.id, req.auth!.userId);
+  if (!canManageGroup(role)) {
+    res.status(403).json({ error: 'Only an owner or admin can change group settings' });
+    return;
+  }
+  const current = groupProfile(req.params.id);
+  const next = normalizeGroupProfile({ ...current, ...((req.body || {}) as object) });
+  db.prepare(
+    `INSERT INTO group_profiles (conversation_id, photo, cover, rules, member_limit, join_approval, invite_link_enabled, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(conversation_id) DO UPDATE SET member_limit = excluded.member_limit,
+       join_approval = excluded.join_approval, invite_link_enabled = excluded.invite_link_enabled,
+       updated_at = excluded.updated_at`
+  ).run(
+    req.params.id,
+    next.photo,
+    next.cover,
+    next.rules,
+    next.memberLimit,
+    next.joinApproval ? 1 : 0,
+    next.inviteLinkEnabled ? 1 : 0,
+    new Date().toISOString()
+  );
+  logGroupActivity(req.params.id, req.auth!.userId, 'settings_updated');
+  res.json({ settings: { memberLimit: next.memberLimit, joinApproval: next.joinApproval, inviteLinkEnabled: next.inviteLinkEnabled } });
+});
+
+app.post('/api/groups/:id/invites', requireAuth, (req: AuthedRequest, res) => {
+  const role = myGroupRole(req.params.id, req.auth!.userId);
+  if (!canManageGroup(role)) {
+    res.status(403).json({ error: 'Only an owner or admin can invite people' });
+    return;
+  }
+  const target = inviteTarget(req.body);
+  if ('error' in target) {
+    res.status(400).json({ error: target.error });
+    return;
+  }
+  if (target.target === 'link' && !groupProfile(req.params.id).inviteLinkEnabled) {
+    res.status(403).json({ error: 'Invitation links are off for this group' });
+    return;
+  }
+  const body = (req.body || {}) as Record<string, unknown>;
+  const id = newId('ginvite');
+  const code = id.replace(/[^a-z0-9]/gi, '').slice(-12).toLowerCase();
+  const now = new Date().toISOString();
+  const expiresAt = groupInviteExpiry(body.hours);
+  db.prepare(
+    `INSERT INTO group_invites (id, conversation_id, code, created_by, target, target_value, max_uses, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    req.params.id,
+    code,
+    req.auth!.userId,
+    target.target,
+    target.value,
+    target.target === 'link' ? 0 : 1,
+    now,
+    expiresAt
+  );
+  logGroupActivity(req.params.id, req.auth!.userId, 'member_invited', target.value || 'link');
+  res.status(201).json({ invite: { id, code, target: target.target, value: target.value, expires_at: expiresAt } });
+});
+
+app.get('/api/groups/:id/invites', requireAuth, (req: AuthedRequest, res) => {
+  const role = myGroupRole(req.params.id, req.auth!.userId);
+  if (!canManageGroup(role)) {
+    res.status(403).json({ error: 'Only an owner or admin can see invitations' });
+    return;
+  }
+  const invites = db
+    .prepare('SELECT * FROM group_invites WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 50')
+    .all(req.params.id);
+  res.json({ invites });
+});
+
+app.post('/api/groups/:id/invites/:inviteId/revoke', requireAuth, (req: AuthedRequest, res) => {
+  const role = myGroupRole(req.params.id, req.auth!.userId);
+  if (!canManageGroup(role)) {
+    res.status(403).json({ error: 'Only an owner or admin can cancel invitations' });
+    return;
+  }
+  db.prepare('UPDATE group_invites SET revoked = 1 WHERE id = ? AND conversation_id = ?').run(
+    req.params.inviteId,
+    req.params.id
+  );
+  logGroupActivity(req.params.id, req.auth!.userId, 'invite_revoked');
+  res.json({ revoked: true });
+});
+
+app.post('/api/groups/join/:code', requireAuth, (req: AuthedRequest, res) => {
+  const invite = db.prepare('SELECT * FROM group_invites WHERE code = ?').get(req.params.code) as
+    | Record<string, unknown>
+    | undefined;
+  if (!invite) {
+    res.status(404).json({ error: 'This invitation does not work' });
+    return;
+  }
+  const usable = inviteUsable(invite);
+  if (!usable.usable) {
+    res.status(410).json({ error: usable.reason });
+    return;
+  }
+  const conversationId = String(invite.conversation_id);
+  const profile = groupProfile(conversationId);
+  const existing = myGroupRole(conversationId, req.auth!.userId);
+  if (existing) {
+    res.json({ joined: true, already_member: true, conversationId });
+    return;
+  }
+  if (!memberFits(groupMemberCount(conversationId), profile.memberLimit)) {
+    res.status(409).json({ error: 'This group is full' });
+    return;
+  }
+  if (profile.joinApproval && invite.target === 'link') {
+    res.status(202).json({ pending: true, conversationId });
+    return;
+  }
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, folder, last_read_at, joined_at)
+     VALUES (?, ?, 'member', 'Groups', ?, ?)`
+  ).run(conversationId, req.auth!.userId, now, now);
+  db.prepare('UPDATE group_invites SET used_count = used_count + 1 WHERE id = ?').run(String(invite.id));
+  logGroupActivity(conversationId, req.auth!.userId, 'member_joined');
+  res.json({ joined: true, conversationId });
+});
+
+app.post('/api/groups/:id/leave', requireAuth, (req: AuthedRequest, res) => {
+  const role = myGroupRole(req.params.id, req.auth!.userId);
+  if (!role) {
+    res.status(404).json({ error: 'You are not in this group' });
+    return;
+  }
+  if (normalizeGroupRole(role) === 'owner') {
+    res.status(409).json({ error: 'Hand the group to someone else before you leave' });
+    return;
+  }
+  db.prepare('DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?').run(
+    req.params.id,
+    req.auth!.userId
+  );
+  logGroupActivity(req.params.id, req.auth!.userId, 'member_left');
+  res.json({ left: true });
+});
+
+app.get('/api/groups/:id/members', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can see the member list' });
+    return;
+  }
+  const rows = db
+    .prepare(
+      `SELECT u.id as user_id, u.display_name, u.phone, m.role, m.joined_at
+       FROM conversation_members m JOIN users u ON u.id = m.user_id
+       WHERE m.conversation_id = ? ORDER BY m.joined_at ASC`
+    )
+    .all(req.params.id) as Array<Record<string, unknown>>;
+  res.json({ members: searchMembers(rows, req.query.q), total: rows.length });
+});
+
+app.post('/api/groups/:id/members/:userId/remove', requireAuth, (req: AuthedRequest, res) => {
+  const role = myGroupRole(req.params.id, req.auth!.userId);
+  const targetRole = myGroupRole(req.params.id, req.params.userId);
+  if (!targetRole) {
+    res.status(404).json({ error: 'That person is not in this group' });
+    return;
+  }
+  if (!canRemoveMember(role, targetRole, req.params.userId === req.auth!.userId)) {
+    res.status(403).json({ error: 'You cannot remove this member' });
+    return;
+  }
+  db.prepare('DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?').run(
+    req.params.id,
+    req.params.userId
+  );
+  logGroupActivity(req.params.id, req.auth!.userId, 'member_removed', req.params.userId);
+  broadcastToUser(req.params.userId, 'group:removed', { conversationId: req.params.id });
+  res.json({ removed: true });
+});
+
+app.patch('/api/groups/:id/members/:userId/role', requireAuth, (req: AuthedRequest, res) => {
+  const role = myGroupRole(req.params.id, req.auth!.userId);
+  const targetRole = myGroupRole(req.params.id, req.params.userId);
+  if (!targetRole) {
+    res.status(404).json({ error: 'That person is not in this group' });
+    return;
+  }
+  const nextRole = normalizeGroupRole((req.body as Record<string, unknown>)?.role);
+  if (!canAssignRole(role, targetRole, nextRole)) {
+    res.status(403).json({ error: 'You cannot give this role' });
+    return;
+  }
+  db.prepare('UPDATE conversation_members SET role = ? WHERE conversation_id = ? AND user_id = ?').run(
+    nextRole,
+    req.params.id,
+    req.params.userId
+  );
+  logGroupActivity(req.params.id, req.auth!.userId, 'role_changed', nextRole);
+  broadcastToUser(req.params.userId, 'group:role', { conversationId: req.params.id, role: nextRole });
+  res.json({ role: nextRole });
+});
+
+app.post('/api/groups/:id/transfer', requireAuth, (req: AuthedRequest, res) => {
+  const role = myGroupRole(req.params.id, req.auth!.userId);
+  const targetId = String((req.body as Record<string, unknown>)?.userId ?? '');
+  const targetRole = myGroupRole(req.params.id, targetId);
+  if (!canTransferOwnership(role, targetRole, targetId === req.auth!.userId)) {
+    res.status(403).json({ error: 'Only the owner can hand over the group' });
+    return;
+  }
+  const id = newId('gtransfer');
+  const code = transferCode(`${id}${req.params.id}${targetId}`);
+  db.prepare(
+    `INSERT INTO group_transfers (id, conversation_id, from_id, to_id, code, created_at) VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(id, req.params.id, req.auth!.userId, targetId, code, new Date().toISOString());
+  res.status(201).json({ transfer: { id, to: targetId }, verification_required: true });
+});
+
+app.post('/api/groups/:id/transfer/:transferId/verify', requireAuth, (req: AuthedRequest, res) => {
+  const transfer = db
+    .prepare('SELECT * FROM group_transfers WHERE id = ? AND conversation_id = ?')
+    .get(req.params.transferId, req.params.id) as Record<string, unknown> | undefined;
+  if (!transfer || String(transfer.status) !== 'pending') {
+    res.status(404).json({ error: 'No transfer is waiting' });
+    return;
+  }
+  if (String(transfer.from_id) !== req.auth!.userId) {
+    res.status(403).json({ error: 'Only the owner can confirm this' });
+    return;
+  }
+  if (!verifyTransfer(transfer.code, (req.body as Record<string, unknown>)?.code)) {
+    res.status(400).json({ error: 'That code is not correct' });
+    return;
+  }
+  db.prepare("UPDATE conversation_members SET role = 'admin' WHERE conversation_id = ? AND user_id = ?").run(
+    req.params.id,
+    String(transfer.from_id)
+  );
+  db.prepare("UPDATE conversation_members SET role = 'owner' WHERE conversation_id = ? AND user_id = ?").run(
+    req.params.id,
+    String(transfer.to_id)
+  );
+  db.prepare("UPDATE group_transfers SET status = 'done' WHERE id = ?").run(String(transfer.id));
+  logGroupActivity(req.params.id, req.auth!.userId, 'owner_transferred', String(transfer.to_id));
+  res.json({ owner: String(transfer.to_id) });
+});
+
+app.get('/api/groups/:id/activity', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can see group activity' });
+    return;
+  }
+  const rows = db
+    .prepare(
+      `SELECT a.*, u.display_name as actor_name FROM group_activity a JOIN users u ON u.id = a.actor_id
+       WHERE a.conversation_id = ? ORDER BY a.created_at DESC LIMIT 100`
+    )
+    .all(req.params.id) as Array<Record<string, unknown>>;
+  res.json({ activity: rows.map((row) => ({ ...row, text: activityText(row) })) });
 });
 
 // ---------- CALL EXTRAS: links, invites, schedules, settings, reports ----------
