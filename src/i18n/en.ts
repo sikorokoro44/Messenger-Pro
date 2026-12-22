@@ -110,6 +110,26 @@ export const en: Dictionary = {
   'Wrong PIN': 'Wrong PIN',
   'Unlock': 'Unlock',
 
+  // broadcast lists
+  'Broadcast lists': 'Broadcast lists',
+  'Broadcast list': 'Broadcast list',
+  'New broadcast': 'New broadcast',
+  'New broadcast list': 'New broadcast list',
+  'Create broadcast list': 'Create broadcast list',
+  'Rename broadcast list': 'Rename broadcast list',
+  'Delete broadcast list': 'Delete broadcast list',
+  'Broadcast list name': 'Broadcast list name',
+  'Pick contacts': 'Pick contacts',
+  'No broadcast lists yet': 'No broadcast lists yet',
+  'Send broadcast': 'Send broadcast',
+  'Sending broadcast': 'Sending broadcast',
+  'Sent {sent} of {total}': 'Sent {sent} of {total}',
+  'Retry failed': 'Retry failed',
+  'Broadcast sent': 'Broadcast sent',
+  'Broadcast failed for some contacts': 'Broadcast failed for some contacts',
+  'No contacts selected': 'No contacts selected',
+  'Message': 'Message',
+
   // settings
   'settings.title': 'Settings',
   'settings.account': 'Account & Profile',

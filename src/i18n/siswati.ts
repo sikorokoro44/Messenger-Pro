@@ -110,6 +110,26 @@ export const siswati: Dictionary = {
   'Wrong PIN': 'PIN lelingakalungi',
   'Unlock': 'Vula',
 
+  // broadcast lists
+  'Broadcast lists': 'Luhlu lwekubikela',
+  'Broadcast list': 'Luhlu lwekubikela',
+  'New broadcast': 'Kubikela lokusha',
+  'New broadcast list': 'Luhlu lokubikela lokusha',
+  'Create broadcast list': 'Yakha luhlu lokubikela',
+  'Rename broadcast list': 'Gucula libito leluhlu',
+  'Delete broadcast list': 'Susa luhlu lokubikela',
+  'Broadcast list name': 'Libito leluhlu lokubikela',
+  'Pick contacts': 'Khetsa batintsanga',
+  'No broadcast lists yet': 'Akunilogue luhlu lokubikela',
+  'Send broadcast': 'Tfumela kubikela',
+  'Sending broadcast': 'Kutfumela kubikela',
+  'Sent {sent} of {total}': 'Kutfunyelwe {sent} kwe {total}',
+  'Retry failed': 'Zama futsi lokwehlulekile',
+  'Broadcast sent': 'Kubikela kutfunyelwe',
+  'Broadcast failed for some contacts': 'Kubikela kwehlulekele batintsanga labanye',
+  'No contacts selected': 'Akukho batintsanga labakhetsiwe',
+  'Message': 'Umbiko',
+
   // settings
   'settings.title': 'Tilungiselelo',
   'settings.account': 'I-akhawunti neprofayili',
