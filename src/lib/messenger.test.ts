@@ -113,6 +113,23 @@ import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage,
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import {
+  WALLPAPER_PRESETS,
+  contrastText,
+  densityGap,
+  fontSizePx,
+  isDarkTheme,
+  mergeAppearance,
+  normalizeAccentColor,
+  normalizeCustomTheme,
+  normalizeDensity,
+  normalizeFontSize,
+  normalizeFontStyle,
+  normalizeTheme,
+  normalizeWallpaper,
+  resolveWallpaper,
+  themeTokens,
+} from './appearance';
+import {
   RULE_LIMIT,
   exportScheduleDue,
   firstMatchingRule,
@@ -4779,4 +4796,88 @@ test('Workflow: export schedules, activity reports, dashboard and automation rul
     assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
   }
   assert.match(repoFile('supabase/migrations/202612220018_mp_export_automation.sql'), /mp_automation_rules/);
+});
+
+test('Appearance: themes, accent, fonts, density and wallpapers', () => {
+  // Themes.
+  assert.equal(normalizeTheme('Dark'), 'dark');
+  assert.equal(normalizeTheme('auto'), 'system');
+  assert.equal(normalizeTheme('nonsense'), 'light');
+  assert.equal(isDarkTheme('dark'), true);
+  assert.equal(isDarkTheme('light'), false);
+  assert.equal(isDarkTheme('system', true), true);
+  assert.equal(isDarkTheme('system', false), false);
+
+  // Accent colours.
+  assert.equal(normalizeAccentColor('#ABC'), '#aabbcc');
+  assert.equal(normalizeAccentColor('#123456'), '#123456');
+  assert.equal(normalizeAccentColor('blue'), '#2563eb');
+  assert.equal(normalizeAccentColor('', '#000000'), '#000000');
+  assert.equal(contrastText('#ffffff'), '#111111');
+  assert.equal(contrastText('#000000'), '#ffffff');
+
+  // Fonts and density.
+  assert.equal(normalizeFontSize('large'), 'lg');
+  assert.equal(normalizeFontSize('extra_large'), 'xl');
+  assert.equal(normalizeFontSize('other'), 'md');
+  assert.equal(fontSizePx('sm'), 14);
+  assert.equal(fontSizePx('xl'), 20);
+  assert.equal(normalizeFontStyle('Serif'), 'serif');
+  assert.equal(normalizeFontStyle('monospace'), 'mono');
+  assert.equal(normalizeFontStyle('weird'), 'sans');
+  assert.equal(normalizeDensity('dense'), 'compact');
+  assert.equal(normalizeDensity('relaxed'), 'spacious');
+  assert.equal(normalizeDensity('other'), 'comfortable');
+  assert.equal(densityGap('compact'), 4);
+  assert.equal(densityGap('spacious'), 14);
+
+  // Wallpapers.
+  assert.equal(WALLPAPER_PRESETS.length, 8);
+  assert.equal(normalizeWallpaper('Waves'), 'waves');
+  assert.equal(normalizeWallpaper('#aabbcc'), '#aabbcc');
+  assert.equal(normalizeWallpaper('/api/uploads/photo.jpg'), '/api/uploads/photo.jpg');
+  assert.equal(normalizeWallpaper('javascript:bad'), 'default');
+  assert.equal(resolveWallpaper('waves', ''), 'waves');
+  assert.equal(resolveWallpaper('waves', 'mountains'), 'mountains');
+  assert.equal(resolveWallpaper('waves', '#112233'), '#112233');
+
+  // Tokens and settings merge.
+  const light = themeTokens('light', '#2563eb');
+  assert.equal(light.background, '#ffffff');
+  assert.equal(light.text, '#0f172a');
+  const dark = themeTokens('dark', '#ff0000');
+  assert.equal(dark.background, '#0b1220');
+  assert.equal(dark.accent, '#ff0000');
+  assert.equal(dark.accentText, '#ffffff');
+  const custom = themeTokens('custom', '#2563eb', { background: '#101010', surface: '#202020' });
+  assert.equal(custom.background, '#101010');
+  assert.equal(custom.surface, '#202020');
+  assert.equal(normalizeCustomTheme({ background: 'bad' }).background, '#bbaadd');
+  assert.equal(normalizeCustomTheme({ background: 'not-a-color' }).background, '#0b1220');
+  const merged = mergeAppearance({ theme: 'system', accent_color: '#abc', font_size: 'large', font_style: 'serif', density: 'compact', chat_wallpaper: 'dots' });
+  assert.equal(merged.theme, 'system');
+  assert.equal(merged.accent, '#aabbcc');
+  assert.equal(merged.font_size, 'lg');
+  assert.equal(merged.font_style, 'serif');
+  assert.equal(merged.density, 'compact');
+  assert.equal(merged.wallpaper, 'dots');
+
+  // Routes and columns.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/appearance'",
+    "app.get('/api/appearance/wallpapers'",
+    "app.put('/api/appearance'",
+    "app.patch('/api/conversations/:id/wallpaper'",
+    "app.patch('/api/settings'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(server, /normalizeTheme\(body\.theme/);
+  assert.match(server, /themeTokens\(merged\.theme/);
+  const schema = repoFile('server/db.ts');
+  assert.match(schema, /font_style TEXT NOT NULL DEFAULT 'sans'/);
+  assert.match(schema, /custom_theme_json TEXT NOT NULL DEFAULT '\{\}'/);
+  assert.match(schema, /wallpaper TEXT NOT NULL DEFAULT ''/);
+  assert.match(repoFile('supabase/migrations/202612220019_mp_appearance.sql'), /ADD COLUMN IF NOT EXISTS custom_theme_json/);
 });

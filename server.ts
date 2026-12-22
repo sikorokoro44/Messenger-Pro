@@ -123,6 +123,21 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  WALLPAPER_PRESETS,
+  densityGap,
+  fontSizePx,
+  mergeAppearance,
+  normalizeAccentColor,
+  normalizeCustomTheme,
+  normalizeDensity,
+  normalizeFontSize,
+  normalizeFontStyle,
+  normalizeTheme,
+  normalizeWallpaper,
+  resolveWallpaper,
+  themeTokens,
+} from './src/lib/appearance';
+import {
   RULE_LIMIT,
   exportScheduleDue,
   firstMatchingRule,
@@ -7763,6 +7778,80 @@ app.delete('/api/drafts/:conversationId', requireAuth, (req: AuthedRequest, res)
 
 // ---------- SETTINGS, BACKUPS & STORAGE ----------
 
+// ---------- APPEARANCE ----------
+
+function appearanceSettingsFor(userId: string): Record<string, unknown> {
+  return (db.prepare('SELECT * FROM user_settings WHERE user_id = ?').get(userId) as Record<string, unknown>) || {};
+}
+
+app.get('/api/appearance', requireAuth, (req: AuthedRequest, res) => {
+  const row = appearanceSettingsFor(req.auth!.userId);
+  const settings = mergeAppearance(row);
+  res.json({
+    appearance: settings,
+    tokens: themeTokens(settings.theme, settings.accent, settings.custom),
+    font_px: fontSizePx(settings.font_size),
+    gap: densityGap(settings.density),
+    wallpapers: WALLPAPER_PRESETS,
+  });
+});
+
+app.get('/api/appearance/wallpapers', requireAuth, (req: AuthedRequest, res) => {
+  const row = appearanceSettingsFor(req.auth!.userId);
+  res.json({ wallpapers: WALLPAPER_PRESETS, current: normalizeWallpaper(row.chat_wallpaper) });
+});
+
+app.put('/api/appearance', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const current = appearanceSettingsFor(userId);
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const merged = mergeAppearance({
+    ...current,
+    theme: body.theme ?? current.theme,
+    accent_color: body.accent ?? body.accent_color ?? current.accent_color,
+    font_size: body.font_size ?? current.font_size,
+    font_style: body.font_style ?? current.font_style,
+    density: body.density ?? current.density,
+    chat_wallpaper: body.wallpaper ?? body.chat_wallpaper ?? current.chat_wallpaper,
+    custom_theme_json: body.custom ?? body.custom_theme ?? current.custom_theme_json,
+  });
+  db.prepare(
+    `UPDATE user_settings SET theme = ?, accent_color = ?, font_size = ?, font_style = ?, density = ?, chat_wallpaper = ?, custom_theme_json = ? WHERE user_id = ?`
+  ).run(
+    merged.theme,
+    merged.accent,
+    merged.font_size,
+    merged.font_style,
+    merged.density,
+    merged.wallpaper,
+    JSON.stringify(merged.custom),
+    userId
+  );
+  res.json({
+    appearance: merged,
+    tokens: themeTokens(merged.theme, merged.accent, merged.custom),
+    font_px: fontSizePx(merged.font_size),
+    gap: densityGap(merged.density),
+  });
+});
+
+app.patch('/api/conversations/:id/wallpaper', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const member = db.prepare('SELECT wallpaper FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(req.params.id, userId) as
+    | { wallpaper?: string }
+    | undefined;
+  if (!member) {
+    res.status(404).json({ error: 'Conversation membership not found' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const requested = body.wallpaper ?? body.value;
+  const wallpaper = String(requested ?? '').trim() ? normalizeWallpaper(requested) : '';
+  db.prepare('UPDATE conversation_members SET wallpaper = ? WHERE conversation_id = ? AND user_id = ?').run(wallpaper, req.params.id, userId);
+  const global = appearanceSettingsFor(userId).chat_wallpaper;
+  res.json({ wallpaper, effective: resolveWallpaper(global, wallpaper) });
+});
+
 app.get('/api/settings', requireAuth, (req: AuthedRequest, res) => {
   res.json({ settings: getSettingsForUser(req.auth!.userId) });
 });
@@ -7777,21 +7866,23 @@ app.patch('/api/settings', requireAuth, (req: AuthedRequest, res) => {
     UPDATE user_settings
     SET theme = ?, accent_color = ?, font_size = ?, density = ?, language = ?, rtl_enabled = ?,
         high_contrast = ?, reduced_motion = ?, low_data_mode = ?, auto_download = ?,
-        chat_wallpaper = ?, contacts_permission_granted = ?,
+        chat_wallpaper = ?, font_style = ?, custom_theme_json = ?, contacts_permission_granted = ?,
         privacy_json = ?, notifications_json = ?
     WHERE user_id = ?
   `).run(
-    body.theme ?? cur.theme,
-    body.accent_color ?? cur.accent_color,
-    body.font_size ?? cur.font_size,
-    body.density ?? cur.density,
+    normalizeTheme(body.theme ?? cur.theme),
+    normalizeAccentColor(body.accent_color ?? cur.accent_color),
+    normalizeFontSize(body.font_size ?? cur.font_size),
+    normalizeDensity(body.density ?? cur.density),
     body.language ?? cur.language,
     (body.rtl_enabled ?? cur.rtl_enabled) ? 1 : 0,
     (body.high_contrast ?? cur.high_contrast) ? 1 : 0,
     (body.reduced_motion ?? cur.reduced_motion) ? 1 : 0,
     (body.low_data_mode ?? cur.low_data_mode) ? 1 : 0,
     body.auto_download ?? cur.auto_download,
-    typeof body.chat_wallpaper === 'string' ? body.chat_wallpaper.slice(0, 40) : cur.chat_wallpaper,
+    normalizeWallpaper(body.chat_wallpaper ?? cur.chat_wallpaper),
+    normalizeFontStyle(body.font_style ?? (cur as Record<string, unknown>).font_style ?? 'sans'),
+    JSON.stringify(normalizeCustomTheme(body.custom_theme ?? body.custom ?? (cur as Record<string, unknown>).custom_theme_json, normalizeAccentColor(body.accent_color ?? cur.accent_color))),
     (body.contacts_permission_granted ?? cur.contacts_permission_granted) ? 1 : 0,
     JSON.stringify(nextPrivacy),
     JSON.stringify(nextNotifs),

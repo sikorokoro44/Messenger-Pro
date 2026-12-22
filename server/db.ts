@@ -178,6 +178,7 @@ export function initSchema(): void {
       folder TEXT NOT NULL DEFAULT 'All',
       labels_json TEXT NOT NULL DEFAULT '[]',
       chat_priority INTEGER NOT NULL DEFAULT 0,
+      wallpaper TEXT NOT NULL DEFAULT '',
       last_read_at TEXT NOT NULL,
       joined_at TEXT NOT NULL,
       cleared_at TEXT,
@@ -392,6 +393,13 @@ export function initSchema(): void {
   if (memberSet.size > 0) {
     if (!memberSet.has('labels_json')) db.exec(`ALTER TABLE conversation_members ADD COLUMN labels_json TEXT NOT NULL DEFAULT '[]';`);
     if (!memberSet.has('chat_priority')) db.exec(`ALTER TABLE conversation_members ADD COLUMN chat_priority INTEGER NOT NULL DEFAULT 0;`);
+    if (!memberSet.has('wallpaper')) db.exec(`ALTER TABLE conversation_members ADD COLUMN wallpaper TEXT NOT NULL DEFAULT '';`);
+  }
+  const settingCols = db.prepare(`PRAGMA table_info(user_settings)`).all() as Array<{ name: string }>;
+  const settingSet = new Set(settingCols.map((c) => c.name));
+  if (settingSet.size > 0) {
+    if (!settingSet.has('font_style')) db.exec(`ALTER TABLE user_settings ADD COLUMN font_style TEXT NOT NULL DEFAULT 'sans';`);
+    if (!settingSet.has('custom_theme_json')) db.exec(`ALTER TABLE user_settings ADD COLUMN custom_theme_json TEXT NOT NULL DEFAULT '{}';`);
   }
 
   db.exec(`
@@ -769,6 +777,8 @@ export function initSchema(): void {
       reduced_motion INTEGER NOT NULL DEFAULT 0,
       low_data_mode INTEGER NOT NULL DEFAULT 0,
       auto_download TEXT NOT NULL DEFAULT 'wifi',
+      font_style TEXT NOT NULL DEFAULT 'sans',
+      custom_theme_json TEXT NOT NULL DEFAULT '{}',
       privacy_json TEXT NOT NULL,
       notifications_json TEXT NOT NULL,
       search_history_json TEXT NOT NULL DEFAULT '[]'
