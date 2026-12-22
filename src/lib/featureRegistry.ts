@@ -533,6 +533,15 @@ const VERIFIED_CORE: Record<number, string> = {
   565: 'Group conversations can be archived from thread options.',
   566: 'Group conversations can be pinned from thread options.',
   567: 'Group conversations support 24h disappearing messages.',
+
+  622: 'Chat lock hides selected chats behind the app PIN; lock state is stored per user in local storage and locked chats are filtered from search and previews. Unit-tested in src/lib/chatLock.ts; not verified on a physical phone.',
+  228: 'Broadcast lists send one normal 1:1 message to each selected contact, dedup contacts, and retry failed sends. Helpers unit-tested in src/lib/broadcastList.ts; not verified on a physical phone.',
+  243: 'Shared contact cards travel as normal messages with msg_type "contact" and JSON body. Helpers unit-tested in src/lib/contactCard.ts; not verified on a physical phone.',
+  123: 'Move chats from WhatsApp parses a local .txt export on the phone, shows preview counts, and imports messages without uploading the file. Helpers unit-tested in src/lib/whatsappImport.ts; not verified on a physical phone.',
+  952: 'Back up chats creates one password-protected file on the phone using PBKDF2 and AES-GCM; salt and IV are stored in the file header and no password is stored. Helpers unit-tested in src/lib/chatBackup.ts; not verified on a physical phone.',
+  955: 'Backup encryption derives the key with PBKDF2 and encrypts chat data with AES-GCM. Helpers unit-tested in src/lib/chatBackup.ts; not verified on a physical phone.',
+  956: 'Restore from backup decrypts with the user password, shows preview counts, and skips duplicate chats and messages. Helpers unit-tested in src/lib/chatBackup.ts; not verified on a physical phone.',
+
 };
 
 export function buildFeatureRegistry(): FeatureRegistryEntry[] {

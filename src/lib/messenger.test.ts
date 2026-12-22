@@ -68,6 +68,7 @@ import { lockChat, unlockChat, isChatLocked, getLockedChatIds, hideLockedChatPre
 import { createBroadcastList, getBroadcastLists, renameBroadcastList, deleteBroadcastList, dedupContacts, getBroadcastContacts, sendBroadcast, retryFailedBroadcast, broadcastSendOrder } from './broadcastList';
 import { buildContactCardBody, parseContactCard, isContactMessage, buildContactMessage, saveContactToPhone } from './contactCard';
 import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage, skipDuplicateImports } from './whatsappImport';
+import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { en } from '../i18n/en';
 import { siswati } from '../i18n/siswati';
 import { t } from '../i18n/core';
@@ -2527,4 +2528,45 @@ test('WhatsApp import: duplicate check helper', () => {
   const a = { timestamp: 't1', body: 'hi', contact: 'c' };
   const b = { timestamp: 't1', body: 'hi', contact: 'c' };
   assert.ok(isDuplicateWhatsAppMessage(a, b));
+});
+
+test('Backup: password too short is refused', () => {
+  const r = validateBackupPassword('short', 'short') as any;
+  assert.equal(r.valid, false);
+});
+
+test('Backup: password mismatch is refused', () => {
+  const r = validateBackupPassword('password1234', 'password5678') as any;
+  assert.equal(r.valid, false);
+});
+
+test('Backup: encrypt then decrypt gives the same data', async () => {
+  const data = { profile: { name: 'A' }, contacts: [{ id: '1' }], chats: [{ id: 'c1', messages: [{ timestamp: '2026-01-01T00:00:00Z', body: 'hi', msg_type: 'text' }] }] };
+  const enc = await encryptBackup(data, 'password1234');
+  const dec = await decryptBackup(enc, 'password1234');
+  assert.deepEqual(dec, data);
+});
+
+test('Backup: wrong password fails', async () => {
+  const data = { hello: 'world' };
+  const enc = await encryptBackup(data, 'password1234');
+  await assert.rejects(() => decryptBackup(enc, 'wrongpassword'), /./);
+});
+
+test('Backup: restore skips duplicates', () => {
+  const existing = [{ chat_id: 'c1', timestamp: 't1', body: 'hi' }];
+  const incoming = [{ chat_id: 'c1', timestamp: 't1', body: 'hi' }, { chat_id: 'c1', timestamp: 't2', body: 'yo' }];
+  const merged: any = restoreBackup(existing, incoming);
+  assert.equal(merged.length, 2);
+  assert.equal(merged.skipped, 1);
+  assert.equal(skipDuplicateBackupMessages(incoming, existing).length, 1);
+  assert.ok(isDuplicateBackupMessage(existing[0], incoming[0]));
+});
+
+test('Backup: preview counts', () => {
+  const data = { chats: [{ id: 'c1', messages: [{ timestamp: '2026-01-01T00:00:00Z', body: 'a' }, { timestamp: '2026-01-02T00:00:00Z', body: 'b' }] }], contacts: [{ id: '1' }, { id: '2' }] };
+  const p: any = previewBackup(data);
+  assert.equal(p.chats, 1);
+  assert.equal(p.messages, 2);
+  assert.equal(p.contacts, 2);
 });

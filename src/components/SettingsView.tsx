@@ -33,6 +33,7 @@ import {
 } from '../lib/dataSaver';
 import { PatternPad } from './PatternPad';
 import { WhatsAppImportView } from './WhatsAppImportView';
+import { ChatBackupView } from './ChatBackupView';
 import type { BackupRecord, DeviceApprovalRequest, PresenceStatus, PrivacyScope, SessionInfo, UserProfile, UserSettings } from '../lib/types';
 
 interface SettingsViewProps {
@@ -44,7 +45,7 @@ interface SettingsViewProps {
   onLogoutAll: () => void;
 }
 
-type SettingsTab = 'account' | 'privacy' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
+type SettingsTab = 'account' | 'privacy' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUser,
@@ -236,6 +237,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { id: 'encryption', label: t('settings.encryption'), icon: KeyRound },
     { id: 'devices', label: t('settings.devices'), icon: Laptop },
     { id: 'backup', label: t('settings.backup'), icon: Database },
+    { id: 'chatbackup', label: t('Back up chats'), icon: Download },
     { id: 'storage', label: t('settings.storage'), icon: HardDrive },
     { id: 'appearance', label: t('settings.appearance'), icon: Palette },
     { id: 'language', label: t('settings.language'), icon: Globe },
@@ -1119,6 +1121,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 ))}
               </div>
             </div>
+          )}
+
+          {tab === 'chatbackup' && (
+            <ChatBackupView currentUser={currentUser} />
           )}
 
           {tab === 'storage' && (
