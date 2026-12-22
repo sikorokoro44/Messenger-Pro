@@ -78,7 +78,8 @@ import { buildContactCardBody, parseContactCard, buildContactMessage, isContactM
 import { compressImageFile, formatSavedBytes } from '../lib/imageCompression';
 import { addSessionSavedBytes, imageQualityForDataSaver, readSessionSavedBytes } from '../lib/dataSaver';
 import { messageCacheKey, readCachedJson, writeCachedJson } from '../lib/offlineCache';
-import { isBrowserOnline } from '../lib/offlineQueue';
+import { isBrowserOnline, normalizeOfflineQueuedMessage, getClientId, sortOfflineQueue, markOfflineMessageAttempt, markOfflineMessageFailed, retryOfflineMessage, OFFLINE_QUEUE_LIMIT, enqueueOfflineMessage, removeOfflineMessage } from '../lib/offlineQueue';
+import type { OfflineQueuedMessage } from '../lib/offlineQueue';
 import { ImageEditorModal } from './ImageEditorModal';
 import type { ContactRecord, ConversationSummary, MessageRecord, UserProfile } from '../lib/types';
 
@@ -285,12 +286,14 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [recording, setRecording] = useState(false);
   const [recordingSec, setRecordingSec] = useState(0);
   const offlineQueueKey = `mp_offline_queue_${currentUser.id}`;
-  const [offlineQueue, setOfflineQueue] = useState<Array<{ conversationId: string; body: string; replyToId?: string | null }>>(() => {
+  const [offlineQueue, setOfflineQueue] = useState<OfflineQueuedMessage[]>(() => {
     try {
       const raw = typeof window !== 'undefined' ? window.localStorage.getItem(offlineQueueKey) : null;
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed)
-        ? parsed.filter((item) => item && typeof item.conversationId === 'string' && typeof item.body === 'string')
+        ? parsed
+            .filter((item) => item && typeof item.conversationId === 'string' && typeof item.body === 'string')
+            .map((item) => normalizeOfflineQueuedMessage(item))
         : [];
     } catch {
       return [];
@@ -695,18 +698,30 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
   const flushOfflineQueue = async () => {
     if (typeof navigator === 'undefined' || !navigator.onLine || offlineQueue.length === 0) return;
-    const items = [...offlineQueue];
+    const items = sortOfflineQueue(offlineQueue);
     setOfflineQueue([]);
     let failedCount = 0;
     for (const item of items) {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setOfflineQueue((q) => enqueueOfflineMessage(q, item));
+        failedCount += 1;
+        continue;
+      }
+      setOfflineQueue((q) => markOfflineMessageAttempt(q, getClientId(item)));
       try {
         await apiFetch(`/api/conversations/${item.conversationId}/messages`, {
           method: 'POST',
-          body: JSON.stringify({ body: item.body, reply_to_id: item.replyToId || null }),
+          body: JSON.stringify({ body: item.body, reply_to_id: item.replyToId || item.reply_to_id || null, client_id: getClientId(item) }),
         });
-      } catch {
+        setOfflineQueue((q) => removeOfflineMessage(q, getClientId(item)));
+      } catch (err) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          setOfflineQueue((q) => enqueueOfflineMessage(q, item));
+          failedCount += 1;
+          continue;
+        }
         failedCount += 1;
-        setOfflineQueue((q) => [...q, item]);
+        setOfflineQueue((q) => markOfflineMessageFailed(q, getClientId(item), (err as Error).message));
       }
     }
     if (failedCount === 0) {
@@ -767,7 +782,45 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     });
   }, [conversations, filter, searchTerm]);
 
-  const displayedMessages = messages;
+  const displayedMessages = useMemo<Array<MessageRecord & { pending_offline?: boolean; offline_status?: string }>>(() => {
+    if (!activeConversationId) return messages;
+    const queued = sortOfflineQueue(offlineQueue)
+      .filter((item) => item.conversationId === activeConversationId)
+      .map((item) => ({
+        id: getClientId(item),
+        conversation_id: item.conversationId,
+        sender_id: currentUser.id,
+        sender_name: currentUser.display_name || 'You',
+        sender_avatar: null,
+        body: item.body,
+        msg_type: 'text' as const,
+        reply_to_id: item.replyToId || item.reply_to_id || null,
+        forwarded_from_id: null,
+        attachment_id: null,
+        attachment: null,
+        metadata: {},
+        edited_at: null,
+        edit_history: [],
+        deleted_for_everyone: false,
+        scheduled_for: null,
+        expires_at: null,
+        view_once: false,
+        receipt_status: 'sent',
+        reactions: [],
+        is_pinned: false,
+        is_starred: false,
+        created_at: item.createdAt,
+        pending_offline: true,
+        offline_status: item.status || 'queued',
+      })) as Array<MessageRecord & { pending_offline?: boolean; offline_status?: string }>;
+    if (queued.length === 0) return messages;
+    return [...messages, ...queued].sort((a, b) => {
+      const aTime = new Date(a.created_at).getTime();
+      const bTime = new Date(b.created_at).getTime();
+      if (Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime) return aTime - bTime;
+      return String(a.id).localeCompare(String(b.id));
+    });
+  }, [messages, offlineQueue, activeConversationId, currentUser.id]);
 
   // Scam shield: soft warning for the newest incoming message only.
   const newestIncomingMsg = messages.length > 0 ? messages[messages.length - 1] : null;
@@ -833,10 +886,20 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         setErrorBanner(t('Offline: encrypted messages cannot be queued because their one-time keys would be lost. Try again when you are online.'));
         return;
       }
-      setOfflineQueue((q) => [
-        ...q,
-        { conversationId: activeConversationId, body: draftText.trim(), replyToId: replyTo?.id || null },
-      ]);
+      const clientId = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `queued-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      setOfflineQueue((q) =>
+        enqueueOfflineMessage(q, {
+          id: clientId,
+          clientId,
+          client_id: clientId,
+          conversationId: activeConversationId,
+          body: draftText.trim(),
+          replyToId: replyTo?.id || null,
+          reply_to_id: replyTo?.id || null,
+          createdAt: new Date().toISOString(),
+          status: 'queued',
+        })
+      );
       setDraftText('');
       setReplyTo(null);
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
@@ -1954,6 +2017,24 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               <History className="w-3 h-3" /> {t('Edited')}
                             </button>
                           )}
+                          {m.pending_offline && (
+                            <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+                              <Clock className="w-3 h-3" />
+                              {m.offline_status === 'not_sent' || m.offline_status === 'not-sent' || m.offline_status === 'failed'
+                                ? t('Not sent')
+                                : t('Waiting to send')}
+                            </span>
+                          )}
+                          {m.pending_offline && (m.offline_status === 'not_sent' || m.offline_status === 'not-sent' || m.offline_status === 'failed') && (
+                            <>
+                              <button type="button" onClick={() => { setOfflineQueue((q) => retryOfflineMessage(q, m.id)); void flushOfflineQueueRef.current(); }} className="underline hover:text-[var(--accent-color)]">
+                                {t('Retry')}
+                              </button>
+                              <button type="button" onClick={() => setOfflineQueue((q) => removeOfflineMessage(q, m.id))} className="underline hover:text-red-500">
+                                {t('Delete')}
+                              </button>
+                            </>
+                          )}
                           {isEncrypted ? (
                             <span title={t("End-to-end encrypted on the sender device")} className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
                               <Lock className="w-3 h-3" /> Encrypted
@@ -2494,9 +2575,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 </div>
               )}
 
-              {offlineQueue.length > 0 && (
+              {!isBrowserOnline() && offlineQueue.length > 0 && (
                 <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-200">
-                  <span>{offlineQueue.length} message(s) waiting to send.</span>
+                  <span>{t('Offline. {count} messages waiting', { count: offlineQueue.length })}</span>
                   <button
                     type="button"
                     onClick={() => void flushOfflineQueue()}

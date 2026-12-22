@@ -42,6 +42,14 @@ import {
   queueForConversation,
   parseOfflineQueue,
   serializeOfflineQueue,
+  sortOfflineQueue,
+  markOfflineMessageFailed,
+  markOfflineMessageNotSent,
+  retryOfflineMessage,
+  getClientId,
+  OFFLINE_QUEUE_LIMIT,
+  normalizeOfflineQueuedMessage,
+  flushOfflineQueue,
 } from './offlineQueue';
 import {
   E2EE_PREFIX,
@@ -2628,4 +2636,66 @@ test('Edit message: a deleted message cannot be edited', () => {
   assert.equal(isMessageDeleted(msg), true);
   const r: any = canEditMessage(msg, 'u1');
   assert.equal(r.allowed, false);
+});
+
+test('Offline queue keeps insertion order', () => {
+  let q: any[] = [];
+  q = enqueueOfflineMessage(q, { id: 'c1', conversationId: 'conv1', body: 'first', createdAt: '2026-01-01T00:00:00.000Z' });
+  q = enqueueOfflineMessage(q, { id: 'c2', conversationId: 'conv1', body: 'second', createdAt: '2026-01-01T00:00:01.000Z' });
+  assert.deepEqual(q.map((x: any) => x.id), ['c1', 'c2']);
+  assert.deepEqual(queueForConversation(q, 'conv1').map((x: any) => x.id), ['c1', 'c2']);
+});
+
+test('Offline queue resend after online sends once', async () => {
+  const q = [
+    { id: 'c1', conversationId: 'conv1', body: 'first', createdAt: '2026-01-01T00:00:00.000Z' },
+  ];
+  let calls = 0;
+  const result: any = await flushOfflineQueue(q as any, async () => { calls += 1; });
+  assert.equal(calls, 1);
+  assert.deepEqual(result.sent, ['c1']);
+  assert.equal(result.remaining.length, 0);
+});
+
+test('Offline queue duplicate client id is dropped by the server path', () => {
+  const server = repoFile('server.ts');
+  assert.match(server, /client_id = null, clientId = null, clientMessageId = null/);
+  assert.match(server, /res\.status\(200\)\.json\(\{ message: hydratedExisting, duplicate: true \}\)/);
+});
+
+test('Offline queue hard failure is marked not sent', () => {
+  const q = [{ id: 'c1', conversationId: 'conv1', body: 'first', createdAt: '2026-01-01T00:00:00.000Z' }];
+  const failed = markOfflineMessageFailed(q as any, 'c1', 'chat deleted');
+  assert.equal(failed[0].status, 'not_sent');
+  assert.equal(failed[0].notSent, true);
+  assert.equal(failed[0].lastError, 'chat deleted');
+});
+
+test('Offline queue retry sends again', async () => {
+  let q: any[] = [{ id: 'c1', conversationId: 'conv1', body: 'first', createdAt: '2026-01-01T00:00:00.000Z', status: 'not_sent', failed: true }];
+  q = retryOfflineMessage(q, 'c1');
+  assert.equal(q[0].status, 'queued');
+  let calls = 0;
+  const result: any = await flushOfflineQueue(q, async () => { calls += 1; });
+  assert.equal(calls, 1);
+  assert.deepEqual(result.sent, ['c1']);
+});
+
+test('Offline queue survives reload', () => {
+  const q = [normalizeOfflineQueuedMessage({ id: 'c1', conversationId: 'conv1', body: 'first', createdAt: '2026-01-01T00:00:00.000Z' })];
+  const raw = serializeOfflineQueue(q as any);
+  const restored = parseOfflineQueue(raw);
+  assert.equal(restored.length, 1);
+  assert.equal(getClientId(restored[0] as any), 'c1');
+  assert.equal(restored[0].body, 'first');
+});
+
+test('Offline queue limit of 200 drops the oldest', () => {
+  let q: any[] = [];
+  for (let i = 0; i < 201; i += 1) {
+    q = enqueueOfflineMessage(q, { id: `c${i}`, conversationId: 'conv1', body: `m${i}`, createdAt: new Date(2026, 0, 1, 0, 0, i).toISOString() });
+  }
+  assert.equal(q.length, 200);
+  assert.equal(q[0].id, 'c1');
+  assert.equal(q[q.length - 1].id, 'c200');
 });

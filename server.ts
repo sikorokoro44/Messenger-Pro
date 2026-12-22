@@ -3245,7 +3245,26 @@ app.post('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, re
     }
   }
 
-  const { body = '', msg_type = 'text', reply_to_id = null, forwarded_from_id = null, attachment_id = null, metadata = {}, scheduled_for = null, view_once = false } = req.body as Record<string, unknown>;
+  const { body = '', msg_type = 'text', reply_to_id = null, forwarded_from_id = null, attachment_id = null, metadata = {}, scheduled_for = null, view_once = false, client_id = null, clientId = null, clientMessageId = null } = req.body as Record<string, unknown>;
+  const clientMessageIdValue = client_id || clientId || clientMessageId ? String(client_id || clientId || clientMessageId) : null;
+  if (clientMessageIdValue) {
+    const existingRows = db
+      .prepare('SELECT m.*, u.display_name as sender_name, u.avatar_url as sender_avatar FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.sender_id = ?')
+      .all(userId) as Array<Record<string, unknown>>;
+    const existingRow = existingRows.find((row) => {
+      try {
+        const parsed = JSON.parse(String(row.metadata_json || '{}')) as Record<string, unknown>;
+        return String(parsed.client_id || parsed.clientId || parsed.clientMessageId || '') === clientMessageIdValue;
+      } catch {
+        return false;
+      }
+    });
+    if (existingRow) {
+      const hydratedExisting = hydrateMessages([existingRow], userId)[0];
+      res.status(200).json({ message: hydratedExisting, duplicate: true });
+      return;
+    }
+  }
   if (!String(body).trim() && !attachment_id && msg_type === 'text') {
     res.status(400).json({ error: 'Message content or attachment required.' });
     return;
@@ -3267,7 +3286,7 @@ app.post('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, re
     reply_to_id ? String(reply_to_id) : null,
     forwarded_from_id ? String(forwarded_from_id) : null,
     attachment_id ? String(attachment_id) : null,
-    JSON.stringify(metadata ?? {}),
+    JSON.stringify({ ...(typeof metadata === 'object' && metadata ? metadata : {}), ...(clientMessageIdValue ? { client_id: clientMessageIdValue } : {}) }),
     scheduled_for ? String(scheduled_for) : null,
     expiresAt,
     view_once ? 1 : 0,
