@@ -130,6 +130,17 @@ export const siswati: Dictionary = {
   'No contacts selected': 'Akukho batintsanga labakhetsiwe',
   'Message': 'Umbiko',
 
+  // share contact card
+  'Share contact': 'Yabelana ngemuntfu lotsintsana naye',
+  'Share a contact': 'Yabelana ngemuntfu lotsintsana naye',
+  'Pick a contact to share': 'Khetsa umuntfu lotsintsana naye lotawuyabelana',
+  'Contact card': 'Likhadi lemutfu lotsintsana naye',
+  'Save to phone': 'Gcina kucingo',
+  'Contact saved to phone': 'Umutfu lotsintsana naye ugciniwe kucingo',
+  'Allow contacts access to save': 'Vumela kufinyelela batintsanga kute ugcine',
+  'No contacts to share': 'Akuna batintsanga labangayabelana',
+  'Contact shared': 'Kuyabelana ngemuntfu lotsintsana naye kutfunyelwe',
+
   // settings
   'settings.title': 'Tilungiselelo',
   'settings.account': 'I-akhawunti neprofayili',

@@ -125,7 +125,7 @@ export interface MessageRecord {
   sender_name: string;
   sender_avatar: string | null;
   body: string;
-  msg_type: 'text' | 'image' | 'video' | 'audio' | 'file' | 'poll' | 'event' | 'system';
+  msg_type: 'text' | 'image' | 'video' | 'audio' | 'file' | 'poll' | 'event' | 'system' | 'contact';
   reply_to_id: string | null;
   reply_preview?: { sender_name: string; body: string } | null;
   forwarded_from_id: string | null;

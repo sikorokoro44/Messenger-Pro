@@ -130,6 +130,17 @@ export const en: Dictionary = {
   'No contacts selected': 'No contacts selected',
   'Message': 'Message',
 
+  // share contact card
+  'Share contact': 'Share contact',
+  'Share a contact': 'Share a contact',
+  'Pick a contact to share': 'Pick a contact to share',
+  'Contact card': 'Contact card',
+  'Save to phone': 'Save to phone',
+  'Contact saved to phone': 'Contact saved to phone',
+  'Allow contacts access to save': 'Allow contacts access to save',
+  'No contacts to share': 'No contacts to share',
+  'Contact shared': 'Contact shared',
+
   // settings
   'settings.title': 'Settings',
   'settings.account': 'Account & Profile',
