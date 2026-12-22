@@ -70,6 +70,25 @@ import {
   type E2eeStorage,
 } from './e2ee';
 import { isEncryptedMessageBody, safeMessagePreview, validateE2eeKeyPublishInput } from '../../server/e2ee';
+import {
+  initialVoiceRecordingState,
+  startVoiceRecording,
+  pauseVoiceRecording,
+  resumeVoiceRecording,
+  stopVoiceRecording,
+  cancelVoiceRecording,
+  tickVoiceRecording,
+  formatVoiceDuration,
+  nextVoicePlaybackSpeed,
+  applyVoicePlaybackSpeed,
+  isSpeechRecognitionSupported,
+  shouldShowTranscriptionButton,
+  shouldWarnVoiceSize,
+  voiceSizeLabel,
+  isVoiceMessage,
+  voiceDeleteScope,
+  voiceStateTransition,
+} from './voiceMessage';
 import { cleanTextForSpeech, pickVoiceForLanguage, pickReadAloudLanguage } from './readAloud';
 import { analyzeScamRisk } from './scamShield';
 import { lockChat, unlockChat, isChatLocked, getLockedChatIds, hideLockedChatPreview, verifyUnlockPin, canOpenLockedChat, filterLockedFromSearch } from './chatLock';
@@ -2184,6 +2203,86 @@ test('offline queue helpers enqueue, remove, and parse safely', () => {
   const serialized = serializeOfflineQueue(queue);
   assert.deepEqual(parseOfflineQueue(serialized), queue);
   assert.deepEqual(parseOfflineQueue('{bad json'), []);
+});
+
+test('Voice recording state machine records, pauses, resumes, stops and cancels correctly', () => {
+  let state = initialVoiceRecordingState();
+  state = startVoiceRecording(state);
+  assert.equal(state.status, 'recording');
+  state = tickVoiceRecording(state);
+  assert.equal(state.elapsedSeconds, 1);
+  state = pauseVoiceRecording(state);
+  assert.equal(state.status, 'paused');
+  const pausedSeconds = state.elapsedSeconds;
+  state = tickVoiceRecording(state);
+  assert.equal(state.elapsedSeconds, pausedSeconds);
+  state = resumeVoiceRecording(state);
+  assert.equal(state.status, 'recording');
+  state = tickVoiceRecording(state);
+  assert.equal(state.elapsedSeconds, pausedSeconds + 1);
+  state = stopVoiceRecording(state);
+  assert.equal(state.status, 'stopped');
+  assert.equal(state.hasAudio, true);
+
+  let cancelled = startVoiceRecording(initialVoiceRecordingState());
+  cancelled = cancelVoiceRecording(cancelled);
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.hasAudio, false);
+  assert.equal(cancelled.cancelled, true);
+});
+
+test('Voice recording cancel sends nothing', () => {
+  const state = cancelVoiceRecording(startVoiceRecording(initialVoiceRecordingState()));
+  assert.equal(state.hasAudio, false);
+  assert.equal(state.status, 'cancelled');
+});
+
+test('Voice duration formats as mm:ss', () => {
+  assert.equal(formatVoiceDuration(0), '00:00');
+  assert.equal(formatVoiceDuration(65), '01:05');
+  assert.equal(formatVoiceDuration(125.9), '02:05');
+});
+
+test('Voice playback speed changes playback rate and cycles choices', () => {
+  const audio = { playbackRate: 1 };
+  applyVoicePlaybackSpeed(audio, 1.5);
+  assert.equal(audio.playbackRate, 1.5);
+  assert.equal(nextVoicePlaybackSpeed(1), 1.5);
+  assert.equal(nextVoicePlaybackSpeed(1.5), 2);
+  assert.equal(nextVoicePlaybackSpeed(2), 1);
+});
+
+test('Voice transcription button is hidden when speech recognition is unsupported', () => {
+  assert.equal(isSpeechRecognitionSupported(null), false);
+  assert.equal(shouldShowTranscriptionButton(false), false);
+  assert.equal(shouldShowTranscriptionButton(true), true);
+  assert.equal(isSpeechRecognitionSupported({ SpeechRecognition: function () {} }), true);
+});
+
+test('Voice delete uses the right path', () => {
+  assert.equal(voiceDeleteScope(true, true), 'everyone');
+  assert.equal(voiceDeleteScope(true, false), 'me');
+  assert.equal(voiceDeleteScope(false, true), 'me');
+});
+
+test('Voice state transition helper follows the recording state machine', () => {
+  assert.equal(voiceStateTransition('idle', 'start'), 'recording');
+  assert.equal(voiceStateTransition('recording', 'pause'), 'paused');
+  assert.equal(voiceStateTransition('paused', 'resume'), 'recording');
+  assert.equal(voiceStateTransition('recording', 'stop'), 'stopped');
+  assert.equal(voiceStateTransition('recording', 'cancel'), 'cancelled');
+});
+
+test('Voice size warning triggers above 2 MB', () => {
+  assert.equal(shouldWarnVoiceSize(1024), false);
+  assert.equal(shouldWarnVoiceSize(3 * 1024 * 1024), true);
+  assert.equal(voiceSizeLabel(2.5 * 1024 * 1024), '2.5 MB');
+});
+
+test('Voice message detection recognizes audio messages', () => {
+  assert.equal(isVoiceMessage({ msg_type: 'audio', attachment: null }), true);
+  assert.equal(isVoiceMessage({ msg_type: 'text', attachment: { mime_type: 'audio/webm' } }), true);
+  assert.equal(isVoiceMessage({ msg_type: 'text', attachment: { mime_type: 'image/png' } }), false);
 });
 
 test('i18n: every English key exists in siSwati dictionary', () => {

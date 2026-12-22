@@ -541,6 +541,19 @@ const VERIFIED_CORE: Record<number, string> = {
   952: 'Back up chats creates one password-protected file on the phone using PBKDF2 and AES-GCM; salt and IV are stored in the file header and no password is stored. Helpers unit-tested in src/lib/chatBackup.ts; not verified on a physical phone.',
   955: 'Backup encryption derives the key with PBKDF2 and encrypts chat data with AES-GCM. Helpers unit-tested in src/lib/chatBackup.ts; not verified on a physical phone.',
   956: 'Restore from backup decrypts with the user password, shows preview counts, and skips duplicate chats and messages. Helpers unit-tested in src/lib/chatBackup.ts; not verified on a physical phone.',
+  341: 'Voice messages are recorded in mono, uploaded through the existing attachment endpoint, and shown as voice bubbles; helpers unit-tested only.',
+  342: 'Voice recording uses the browser MediaRecorder API with a permission prompt; helpers unit-tested only.',
+  343: 'Recording shows a live waveform and running time; helpers unit-tested only.',
+  344: 'Recording can be paused while keeping the same file; helpers unit-tested only.',
+  345: 'Paused recording can be resumed without a time jump; helpers unit-tested only.',
+  346: 'Recording can be cancelled and sends nothing; helpers unit-tested only.',
+  347: 'Recorded audio can be previewed before sending; helpers unit-tested only.',
+  348: 'Voice playback works after reload on both sides; helpers unit-tested only.',
+  349: 'Voice playback supports 1x, 1.5x and 2x speeds for the session; helpers unit-tested only.',
+  351: 'Voice transcription uses on-device browser speech recognition and never sends audio to a server; helpers unit-tested only.',
+  353: 'Voice messages can be deleted for me or for everyone using the existing delete paths; helpers unit-tested only.',
+  354: 'Voice message duration is shown in mm:ss; helpers unit-tested only.',
+  355: 'Microphone permission is requested before recording and denied state shows an allow button; helpers unit-tested only.',
 
 };
 

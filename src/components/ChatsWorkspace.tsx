@@ -79,6 +79,7 @@ import { compressImageFile, formatSavedBytes } from '../lib/imageCompression';
 import { addSessionSavedBytes, imageQualityForDataSaver, readSessionSavedBytes } from '../lib/dataSaver';
 import { messageCacheKey, readCachedJson, writeCachedJson } from '../lib/offlineCache';
 import { isBrowserOnline, normalizeOfflineQueuedMessage, getClientId, sortOfflineQueue, markOfflineMessageAttempt, markOfflineMessageFailed, retryOfflineMessage, OFFLINE_QUEUE_LIMIT, enqueueOfflineMessage, removeOfflineMessage } from '../lib/offlineQueue';
+import { formatVoiceDuration, isSpeechRecognitionSupported, shouldShowTranscriptionButton, isVoiceMessage, shouldWarnVoiceSize, voiceSizeLabel } from '../lib/voiceMessage';
 import type { OfflineQueuedMessage } from '../lib/offlineQueue';
 import { ImageEditorModal } from './ImageEditorModal';
 import type { ContactRecord, ConversationSummary, MessageRecord, UserProfile } from '../lib/types';
@@ -284,7 +285,19 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [recordingPaused, setRecordingPaused] = useState(false);
   const [recordingSec, setRecordingSec] = useState(0);
+  const [micPermission, setMicPermission] = useState<'unknown' | 'granted' | 'denied'>('unknown');
+  const [voicePlaybackSpeed, setVoicePlaybackSpeed] = useState(1);
+  const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
+  const [voiceTranscripts, setVoiceTranscripts] = useState<Record<string, string>>({});
+  const [voiceDurations, setVoiceDurations] = useState<Record<string, number>>({});
+  const [voiceWaveform, setVoiceWaveform] = useState<number[]>(Array.from({ length: 20 }, () => 4));
+  const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
+  const voiceCancelledRef = useRef(false);
+  const voiceStreamRef = useRef<MediaStream | null>(null);
+  const voiceAnalyserRef = useRef<AnalyserNode | null>(null);
+  const voiceAnimFrameRef = useRef<number | null>(null);
   const offlineQueueKey = `mp_offline_queue_${currentUser.id}`;
   const [offlineQueue, setOfflineQueue] = useState<OfflineQueuedMessage[]>(() => {
     try {
@@ -312,6 +325,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const flushOfflineQueueRef = useRef<() => Promise<void>>(async () => {});
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  const lastUploadedAttachmentRef = useRef<any>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const lastFocusNonceRef = useRef(0);
   const noticeTimerRef = useRef<number | null>(null);
@@ -671,10 +685,10 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   }, [messages.length]);
 
   useEffect(() => {
-    if (!recording) return;
+    if (!recording || recordingPaused) return;
     const t = window.setInterval(() => setRecordingSec((s) => s + 1), 1000);
     return () => clearInterval(t);
-  }, [recording]);
+  }, [recording, recordingPaused]);
 
   // Persist queued messages and flush them when the connection returns.
   useEffect(() => {
@@ -855,8 +869,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     }
   };
 
-  const sendMessage = async (e?: React.FormEvent) => {
+  const sendMessage = async (e?: React.FormEvent, attachmentOverride?: any) => {
     e?.preventDefault();
+    const pa = attachmentOverride || pendingAttachment;
     if (!activeConversationId) return;
     if (editingMsg) {
       if (!draftText.trim()) return;
@@ -879,7 +894,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       return;
     }
 
-    if (!draftText.trim() && !pendingAttachment) return;
+    if (!draftText.trim() && !pa) return;
 
     if (!navigator.onLine) {
       if (activeConv?.type === 'direct' && e2eeBundle && (peerE2eeDevices.length > 0 || pendingAttachment?.e2ee)) {
@@ -908,12 +923,12 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       return;
     }
 
-    const msgType = pendingAttachment
-      ? pendingAttachment.mime_type.startsWith('image/')
+    const msgType = pa
+      ? pa.mime_type.startsWith('image/')
         ? 'image'
-        : pendingAttachment.mime_type.startsWith('video/')
+        : pa.mime_type.startsWith('video/')
           ? 'video'
-          : pendingAttachment.mime_type.startsWith('audio/')
+          : pa.mime_type.startsWith('audio/')
             ? 'audio'
             : 'file'
       : 'text';
@@ -940,7 +955,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         }
       }
 
-      if (pendingAttachment?.e2ee && !canEncryptNow) {
+      if (pa?.e2ee && !canEncryptNow) {
         setErrorBanner(t('This attachment is encrypted, but the other side has no encryption key right now. Ask them to open the app, then send it again.'));
         return;
       }
@@ -948,7 +963,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       if (canEncryptNow && e2eeBundle) {
         const payload: E2eePayload = {
           text: draftText.trim(),
-          ...(pendingAttachment?.e2ee ? { attachment: pendingAttachment.e2ee } : {}),
+          ...(pa?.e2ee ? { attachment: pa.e2ee } : {}),
           sent_at: new Date().toISOString(),
         };
         const encrypted = await encryptE2eeV1({
@@ -968,7 +983,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
           body: bodyToSend,
           msg_type: msgType,
           reply_to_id: replyTo?.id || null,
-          attachment_id: pendingAttachment?.id || null,
+          attachment_id: pa?.id || null,
           metadata,
           scheduled_for: showSchedulePicker && scheduledFor ? new Date(scheduledFor).toISOString() : null,
           view_once: viewOnceUpload,
@@ -1060,14 +1075,16 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
           kind,
         };
         setViewOnceUpload(false);
-        setPendingAttachment({
+        const uploadedEnc = {
           ...res.attachment,
           filename: file.name,
           mime_type: file.type || 'application/octet-stream',
           size_bytes: uploadFile.size,
           original_size_bytes: originalSize !== uploadFile.size ? originalSize : undefined,
           e2ee: descriptor,
-        });
+        };
+        setPendingAttachment(uploadedEnc);
+        lastUploadedAttachmentRef.current = uploadedEnc;
         return;
       }
 
@@ -1089,7 +1106,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         }),
       });
       setViewOnceUpload(useViewOnce);
-      setPendingAttachment({ ...res.attachment, original_size_bytes: originalSize !== uploadFile.size ? originalSize : undefined });
+      const uploadedPlain = { ...res.attachment, original_size_bytes: originalSize !== uploadFile.size ? originalSize : undefined };
+      setPendingAttachment(uploadedPlain);
+      lastUploadedAttachmentRef.current = uploadedPlain;
     } catch (err) {
       setErrorBanner((err as Error).message);
     } finally {
@@ -1181,31 +1200,154 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     }
   };
 
-  const toggleVoiceRecording = async () => {
-    if (recording) {
-      mediaRecorderRef.current?.stop();
-      setRecording(false);
+  const requestMicPermission = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
+      stream.getTracks().forEach((tr) => tr.stop());
+      setMicPermission('granted');
+      setErrorBanner(null);
+      return true;
+    } catch {
+      setMicPermission('denied');
+      setErrorBanner(t('Microphone permission denied'));
+      return false;
+    }
+  };
+
+  const startVoiceRecordingNow = async () => {
+    if (micPermission === 'denied') {
+      setErrorBanner(t('Microphone permission denied'));
       return;
     }
+    if (micPermission === 'unknown') {
+      const ok = await requestMicPermission();
+      if (!ok) return;
+    }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
+      voiceStreamRef.current = stream;
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
+      const mr = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 });
       audioChunksRef.current = [];
+      voiceCancelledRef.current = false;
       mr.ondataavailable = (ev) => {
         if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
       };
       mr.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        const file = new File([blob], `voice_${Date.now()}.webm`, { type: 'audio/webm' });
-        await handleFileUpload(file);
+        stream.getTracks().forEach((tr) => tr.stop());
+        voiceStreamRef.current = null;
+        if (voiceAnimFrameRef.current) cancelAnimationFrame(voiceAnimFrameRef.current);
+        voiceAnalyserRef.current = null;
+        if (voiceCancelledRef.current) {
+          audioChunksRef.current = [];
+          setRecording(false);
+          setRecordingPaused(false);
+          setRecordingSec(0);
+          return;
+        }
+        const blob = new Blob(audioChunksRef.current, { type: mimeType });
+        const file = new File([blob], `voice_${Date.now()}.webm`, { type: mimeType });
+        if (shouldWarnVoiceSize(file.size)) {
+          const ok = window.confirm(t('Voice message is {size}. Send anyway?', { size: voiceSizeLabel(file.size) }));
+          if (!ok) {
+            setRecording(false);
+            setRecordingPaused(false);
+            setRecordingSec(0);
+            return;
+          }
+        }
+        setUploading(true);
+        try {
+          await handleFileUpload(file);
+          const uploaded = lastUploadedAttachmentRef.current;
+          if (uploaded) {
+            await sendMessage(undefined, uploaded);
+          }
+        } catch (err) {
+          setErrorBanner((err as Error).message);
+        } finally {
+          setUploading(false);
+          setRecording(false);
+          setRecordingPaused(false);
+          setRecordingSec(0);
+        }
       };
+      // waveform analyser
+      try {
+        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 64;
+        source.connect(analyser);
+        voiceAnalyserRef.current = analyser;
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        const draw = () => {
+          if (!voiceAnalyserRef.current) return;
+          voiceAnalyserRef.current.getByteFrequencyData(data);
+          const bars = Array.from({ length: 20 }, (_, i) => {
+            const v = data[Math.floor((i / 20) * data.length)] || 0;
+            return Math.max(4, Math.round((v / 255) * 40));
+          });
+          setVoiceWaveform(bars);
+          voiceAnimFrameRef.current = requestAnimationFrame(draw);
+        };
+        draw();
+      } catch {
+        // Waveform is optional; recording still works.
+      }
       mediaRecorderRef.current = mr;
-      mr.start();
-      setRecordingSec(0);
+      mr.start(100);
       setRecording(true);
+      setRecordingPaused(false);
+      setRecordingSec(0);
     } catch {
+      setMicPermission('denied');
       setErrorBanner(t('Microphone unavailable in this browser environment.'));
+    }
+  };
+
+  const pauseVoiceRecordingNow = () => {
+    if (mediaRecorderRef.current && recording && !recordingPaused) {
+      try { mediaRecorderRef.current.pause(); } catch { /* ignore */ }
+      setRecordingPaused(true);
+    }
+  };
+
+  const resumeVoiceRecordingNow = () => {
+    if (mediaRecorderRef.current && recording && recordingPaused) {
+      try { mediaRecorderRef.current.resume(); } catch { /* ignore */ }
+      setRecordingPaused(false);
+    }
+  };
+
+  const stopVoiceRecordingNow = () => {
+    if (mediaRecorderRef.current && recording) {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const cancelVoiceRecordingNow = () => {
+    voiceCancelledRef.current = true;
+    if (mediaRecorderRef.current && recording) {
+      mediaRecorderRef.current.stop();
+    } else {
+      setRecording(false);
+      setRecordingPaused(false);
+      setRecordingSec(0);
+    }
+  };
+
+  const handleMicPointerDown = (e: React.PointerEvent) => {
+    e.preventDefault();
+    void startVoiceRecordingNow();
+  };
+
+  const handleMicPointerUp = (e: React.PointerEvent) => {
+    e.preventDefault();
+    if (recording) {
+      // slide up to cancel
+      if (e.movementY < -40) cancelVoiceRecordingNow();
+      else stopVoiceRecordingNow();
     }
   };
 
@@ -2106,6 +2248,92 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                   loading="lazy"
                                   className="rounded-xl max-h-72 w-auto max-w-full object-cover -mx-1.5 -mt-1.5 mb-1 sm:-mx-0 sm:mt-0"
                                 />
+                              ) : m.attachment.mime_type.startsWith('audio/') && isVoiceMessage(m) ? (
+                                <div className="mb-2 rounded-2xl border border-line bg-[var(--surface-2)] p-2">
+                                  <audio
+                                    ref={(el) => { audioRefs.current[m.id] = el; }}
+                                    src={m.attachment.download_url}
+                                    preload="metadata"
+                                    onEnded={() => setPlayingVoiceId((id) => (id === m.id ? null : id))}
+                                    onLoadedMetadata={(e) => {
+                                      const el = e.currentTarget;
+                                      el.playbackRate = voicePlaybackSpeed;
+                                      setVoiceDurations((prev) => ({ ...prev, [m.id]: el.duration || 0 }));
+                                    }}
+                                    onTimeUpdate={(e) => {
+                                      // keep duration fresh
+                                      const el = e.currentTarget;
+                                      if (el.duration && !voiceDurations[m.id]) setVoiceDurations((prev) => ({ ...prev, [m.id]: el.duration }));
+                                    }}
+                                    className="hidden"
+                                  />
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const el = audioRefs.current[m.id];
+                                        if (!el) return;
+                                        Object.values(audioRefs.current).forEach((a) => {
+                                          if (a && a !== el) a.pause();
+                                        });
+                                        if (el.paused) {
+                                          el.playbackRate = voicePlaybackSpeed;
+                                          el.play().catch(() => {});
+                                          setPlayingVoiceId(m.id);
+                                        } else {
+                                          el.pause();
+                                          setPlayingVoiceId((id) => (id === m.id ? null : id));
+                                        }
+                                      }}
+                                      aria-label={playingVoiceId === m.id ? t('Pause voice message') : t('Play voice message')}
+                                      className="w-9 h-9 rounded-full bg-[var(--accent)] text-white flex items-center justify-center"
+                                    >
+                                      {playingVoiceId === m.id ? '❚❚' : '▶'}
+                                    </button>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-end gap-0.5 h-8">
+                                        {Array.from({ length: 24 }, (_, i) => (
+                                          <span key={i} className="w-1 rounded bg-[var(--accent)]/70" style={{ height: `${8 + ((m.id.charCodeAt(i % m.id.length) || 0) % 24)}px` }} />
+                                        ))}
+                                      </div>
+                                      <div className="text-[10px] text-ink-3 mt-1">{formatVoiceDuration(voiceDurations[m.id] || 0)}</div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const next = voicePlaybackSpeed === 1 ? 1.5 : voicePlaybackSpeed === 1.5 ? 2 : 1;
+                                        setVoicePlaybackSpeed(next);
+                                        const el = audioRefs.current[m.id];
+                                        if (el) el.playbackRate = next;
+                                      }}
+                                      className="text-[10px] px-2 py-1 rounded border border-line"
+                                    >
+                                      {voicePlaybackSpeed}x
+                                    </button>
+                                    {shouldShowTranscriptionButton(isSpeechRecognitionSupported(window)) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+                                          if (!SR) return;
+                                          const rec = new SR();
+                                          rec.lang = 'en-US';
+                                          rec.onresult = (ev: any) => {
+                                            const text = Array.from(ev.results).map((r: any) => r[0].transcript).join(' ');
+                                            setVoiceTranscripts((prev) => ({ ...prev, [m.id]: text }));
+                                          };
+                                          rec.start();
+                                        }}
+                                        className="text-[10px] px-2 py-1 rounded border border-line"
+                                      >
+                                        {t('Text')}
+                                      </button>
+                                    )}
+                                  </div>
+                                  {voiceTranscripts[m.id] && (
+                                    <p className="mt-2 text-xs text-ink">{voiceTranscripts[m.id]}</p>
+                                  )}
+                                </div>
                               ) : m.attachment.mime_type.startsWith('audio/') ? (
                                 <audio controls preload="metadata" src={m.attachment.download_url} className="max-w-full h-10" />
                               ) : (
@@ -2603,6 +2831,12 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 </div>
               )}
 
+              {micPermission === 'denied' && (
+                <div className="mb-2 flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300">
+                  <span>{t('Microphone permission denied')}</span>
+                  <button type="button" onClick={requestMicPermission} className="px-2 py-1 rounded bg-amber-100 dark:bg-amber-900/40">{t('Allow microphone')}</button>
+                </div>
+              )}
               <form onSubmit={sendMessage} className="flex items-end sm:items-center gap-1.5">
                 <input
                   ref={fileInputRef}
@@ -2624,9 +2858,28 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 >
                   {uploading ? <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden="true" /> : <Paperclip className="w-[18px] h-[18px]" />}
                 </button>
+                {recording && (
+                  <div className="flex items-center gap-2 px-2 py-1 rounded-full bg-red-600 text-white text-xs">
+                    <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                    <span>{formatVoiceDuration(recordingSec)}</span>
+                    <div className="flex gap-1">
+                      {voiceWaveform.map((h, i) => (
+                        <span key={i} className="w-1 bg-white/80 rounded" style={{ height: `${h}px` }} />
+                      ))}
+                    </div>
+                    {recordingPaused ? (
+                      <button type="button" onClick={resumeVoiceRecordingNow} aria-label={t('Resume recording')} className="px-2 py-0.5 rounded bg-white/20">{t('Resume')}</button>
+                    ) : (
+                      <button type="button" onClick={pauseVoiceRecordingNow} aria-label={t('Pause recording')} className="px-2 py-0.5 rounded bg-white/20">{t('Pause')}</button>
+                    )}
+                    <button type="button" onClick={cancelVoiceRecordingNow} aria-label={t('Cancel recording')} className="px-2 py-0.5 rounded bg-white/20">{t('Cancel')}</button>
+                    <button type="button" onClick={stopVoiceRecordingNow} aria-label={t('Stop voice recording')} className="px-2 py-0.5 rounded bg-white/20">{t('Send')}</button>
+                  </div>
+                )}
                 <button
                   type="button"
-                  onClick={toggleVoiceRecording}
+                  onPointerDown={handleMicPointerDown}
+                  onPointerUp={handleMicPointerUp}
                   aria-label={recording ? t('Stop voice recording') : t('Record voice message')}
                   className={`icon-btn shrink-0 mb-0.5 sm:mb-0 ${
                     recording
