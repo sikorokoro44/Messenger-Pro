@@ -113,6 +113,35 @@ import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage,
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import {
+  ACCOUNT_STATUSES,
+  DELETION_GRACE_DAYS,
+  LOCKOUT_ATTEMPTS,
+  ONBOARDING_STEPS,
+  ROLES,
+  SESSION_DAYS,
+  accountActive,
+  accountSummary,
+  canDo,
+  canRestoreAccount,
+  consentComplete,
+  graceDaysLeft,
+  lockoutAfter,
+  mergeConsent,
+  normalizeAccountStatus,
+  normalizeRole,
+  normalizeTimezone,
+  onboardingProgress,
+  phoneChangeError,
+  portableSections,
+  riskLevel,
+  roleRank,
+  securityScore,
+  sessionExpired,
+  sessionExpiry,
+  sessionExpired as sessionIsExpired,
+  suspensionReason,
+} from './account';
+import {
   PIN_LIMIT,
   QUICK_REPLY_LIMIT,
   applyCannedResponse,
@@ -5452,4 +5481,107 @@ test('Chat tools and business tools helpers', () => {
   }
   assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS catalogue_items/);
   assert.match(repoFile('supabase/migrations/202612220023_mp_chat_business_tools.sql'), /CREATE TABLE IF NOT EXISTS public\.mp_auto_replies/);
+});
+
+test('Account rules: roles, status, grace, sessions, lockout, consent, score', () => {
+  // Roles.
+  assert.deepEqual(ROLES, ['user', 'moderator', 'admin']);
+  assert.equal(normalizeRole('Admin'), 'admin');
+  assert.equal(normalizeRole('nonsense'), 'user');
+  assert.equal(roleRank('admin'), 3);
+  assert.equal(roleRank('moderator'), 2);
+  assert.equal(roleRank('user'), 1);
+  assert.equal(canDo('admin', 'moderator'), true);
+  assert.equal(canDo('user', 'moderator'), false);
+  assert.equal(ACCOUNT_STATUSES.length, 3);
+  assert.equal(normalizeAccountStatus('Suspended'), 'suspended');
+  assert.equal(normalizeAccountStatus('weird'), 'active');
+  assert.equal(accountActive('active'), true);
+  assert.equal(accountActive('suspended'), false);
+  assert.equal(suspensionReason('  Spam  links '), 'Spam links');
+  assert.equal(suspensionReason(''), 'No reason given');
+
+  // Deletion grace.
+  const now = new Date('2026-12-22T12:00:00Z');
+  assert.equal(DELETION_GRACE_DAYS, 30);
+  assert.equal(graceDaysLeft('2026-12-20T12:00:00Z', now), 28);
+  assert.equal(graceDaysLeft('2026-01-01T12:00:00Z', now), 0);
+  assert.equal(graceDaysLeft(null, now), 0);
+  assert.equal(canRestoreAccount('2026-12-20T12:00:00Z', now), true);
+  assert.equal(canRestoreAccount('2026-01-01T12:00:00Z', now), false);
+
+  // Sessions.
+  assert.equal(SESSION_DAYS, 30);
+  const expires = sessionExpiry(now);
+  assert.equal(sessionExpired(expires, now), false);
+  assert.equal(sessionExpired('2020-01-01T00:00:00Z', now), true);
+  assert.equal(sessionIsExpired('bad', now), true);
+
+  // Lockout.
+  assert.equal(LOCKOUT_ATTEMPTS, 5);
+  assert.equal(lockoutAfter(4).locked, false);
+  assert.equal(lockoutAfter(5).locked, true);
+  assert.equal(lockoutAfter(5).minutes, 15);
+
+  // Phone change and timezone.
+  assert.equal(phoneChangeError('+26878601720', ''), 'Add the new phone number');
+  assert.equal(phoneChangeError('+26878601720', '78601720'), 'Use a full phone number with the country code');
+  assert.equal(phoneChangeError('+26878601720', '+26878601720'), 'This is already your number');
+  assert.equal(phoneChangeError('+26878601720', '+26876000000'), null);
+  assert.equal(normalizeTimezone('Africa/Mbabane'), 'Africa/Mbabane');
+  assert.equal(normalizeTimezone('Mars/Base'), 'Africa/Mbabane');
+  assert.equal(normalizeTimezone(''), 'Africa/Mbabane');
+
+  // Consent and onboarding.
+  const consent = mergeConsent({ terms: 1, privacy: true, accepted_at: '2026-12-01T00:00:00Z' });
+  assert.equal(consent.terms, true);
+  assert.equal(consentComplete(consent), true);
+  assert.equal(consentComplete({ terms: true }), false);
+  assert.deepEqual(ONBOARDING_STEPS, ['phone', 'profile', 'privacy', 'notifications', 'contacts']);
+  assert.equal(onboardingProgress('phone').percent, 20);
+  assert.equal(onboardingProgress('contacts').done, true);
+  assert.equal(onboardingProgress('contacts').percent, 100);
+  assert.equal(onboardingProgress('nonsense').percent, 0);
+
+  // Security score and risk.
+  const weak = securityScore({});
+  assert.equal(weak.level, 'weak');
+  assert.equal(weak.score, 5);
+  const strong = securityScore({ phone_verified: 1, totp_enabled: 1, pin_hash: 'x', app_lock_enabled: 1, recovery_codes: 10, sessions: 1 });
+  assert.equal(strong.level, 'strong');
+  assert.equal(strong.score, 100);
+  assert.equal(riskLevel({ failed_attempts: 0, sessions: 1 }), 'low');
+  assert.equal(riskLevel({ failed_attempts: 3, new_device: true, sessions: 2 }), 'medium');
+  assert.equal(riskLevel({ failed_attempts: 5, new_device: true, country_change: true, sessions: 9 }), 'high');
+
+  // Summary.
+  const summary = accountSummary({ id: 'u1', username: 'sipho', display_name: 'Sipho', role: 'admin', account_status: 'active', created_at: '2026-01-01', last_login_at: '2026-12-01' });
+  assert.equal(summary.role, 'admin');
+  assert.equal(summary.complete, true);
+  assert.equal(accountSummary({}).complete, false);
+  assert.deepEqual(portableSections(), ['account', 'settings', 'contacts', 'messages', 'tasks']);
+
+  // Routes.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/account/summary'",
+    "app.patch('/api/account/username'",
+    "app.post('/api/account/phone-change'",
+    "app.get('/api/account/grace'",
+    "app.post('/api/account/restore'",
+    "app.get('/api/account/consent'",
+    "app.put('/api/account/timezone'",
+    "app.get('/api/account/security-score'",
+    "app.get('/api/account/onboarding'",
+    "app.post('/api/admin/accounts/:id/suspend'",
+    "app.get('/api/auth/export'",
+    "app.post('/api/auth/logout-all'",
+    "app.get('/api/auth/sessions'",
+    "app.get('/api/auth/audit-logs'",
+    "app.post('/api/auth/refresh'",
+    "app.get('/api/auth/username-available'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(repoFile('supabase/migrations/202612220024_mp_account_rules.sql'), /ADD COLUMN IF NOT EXISTS consent_json/);
 });

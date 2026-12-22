@@ -51,6 +51,9 @@ export function initSchema(): void {
       app_lock_mode TEXT,
       public_key TEXT NOT NULL,
       onboarding_completed INTEGER NOT NULL DEFAULT 0,
+      timezone TEXT NOT NULL DEFAULT 'Africa/Mbabane',
+      consent_json TEXT NOT NULL DEFAULT '{}',
+      suspension_reason TEXT,
       created_at TEXT NOT NULL,
       last_login_at TEXT NOT NULL,
       last_seen_at TEXT
@@ -1063,6 +1066,15 @@ export function initSchema(): void {
   }
   if (!colSet.has('app_lock_enabled')) {
     db.exec(`ALTER TABLE users ADD COLUMN app_lock_enabled INTEGER NOT NULL DEFAULT 0;`);
+  }
+  if (!colSet.has('timezone')) {
+    db.exec(`ALTER TABLE users ADD COLUMN timezone TEXT NOT NULL DEFAULT 'Africa/Mbabane';`);
+  }
+  if (!colSet.has('consent_json')) {
+    db.exec(`ALTER TABLE users ADD COLUMN consent_json TEXT NOT NULL DEFAULT '{}';`);
+  }
+  if (!colSet.has('suspension_reason')) {
+    db.exec(`ALTER TABLE users ADD COLUMN suspension_reason TEXT;`);
   }
   if (!colSet.has('app_lock_mode')) {
     db.exec(`ALTER TABLE users ADD COLUMN app_lock_mode TEXT;`);

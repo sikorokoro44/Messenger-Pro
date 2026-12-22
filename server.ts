@@ -123,6 +123,24 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  DELETION_GRACE_DAYS,
+  ONBOARDING_STEPS,
+  TIMEZONES,
+  accountSummary,
+  canRestoreAccount,
+  consentComplete,
+  graceDaysLeft,
+  mergeConsent,
+  normalizeTimezone,
+  onboardingProgress,
+  phoneChangeError,
+  riskLevel,
+  securityScore,
+  sessionExpired,
+  suspensionReason,
+  type ConsentRecord,
+} from './src/lib/account';
+import {
   PIN_LIMIT,
   QUICK_REPLY_LIMIT,
   canPin as canPinChat,
@@ -7874,6 +7892,134 @@ app.delete('/api/drafts/:conversationId', requireAuth, (req: AuthedRequest, res)
 });
 
 // ---------- SETTINGS, BACKUPS & STORAGE ----------
+
+// ---------- ACCOUNT ----------
+
+function userRowFor(userId: string): Record<string, unknown> {
+  return (db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as Record<string, unknown>) || {};
+}
+
+app.get('/api/account/summary', requireAuth, (req: AuthedRequest, res) => {
+  const row = userRowFor(req.auth!.userId);
+  const sessions = db.prepare('SELECT id, device_name, device_os, ip_addr, created_at, expires_at FROM sessions WHERE user_id = ? AND revoked_at IS NULL').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({
+    summary: accountSummary(row),
+    timezone: normalizeTimezone(row.timezone),
+    sessions: sessions.map((item) => ({ ...item, expired: sessionExpired(item.expires_at) })),
+    deletion_days_left: graceDaysLeft(row.deletion_requested_at),
+  });
+});
+
+app.patch('/api/account/username', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const raw = String((req.body ?? {}).username ?? '');
+  const result = validateUsername(raw);
+  if (!result.valid) {
+    res.status(400).json({ error: result.error ?? 'That username is not allowed' });
+    return;
+  }
+  const taken = db.prepare('SELECT id FROM users WHERE lower(username) = ? AND id != ?').get(result.normalized, userId);
+  if (taken) {
+    res.status(409).json({ error: 'That username is taken' });
+    return;
+  }
+  db.prepare('UPDATE users SET username = ? WHERE id = ?').run(result.normalized, userId);
+  res.json({ ok: true, username: result.normalized });
+});
+
+app.post('/api/account/phone-change', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const row = userRowFor(userId);
+  const next = String((req.body ?? {}).phone ?? (req.body ?? {}).phone_e164 ?? '').trim();
+  const problem = phoneChangeError(row.phone_e164, next);
+  if (problem) {
+    res.status(400).json({ error: problem });
+    return;
+  }
+  const taken = db.prepare('SELECT id FROM users WHERE phone_e164 = ? AND id != ?').get(next, userId);
+  if (taken) {
+    res.status(409).json({ error: 'That number is on another account' });
+    return;
+  }
+  db.prepare('UPDATE users SET phone_e164 = ?, phone_verified = 0, phone_verification_status = ? WHERE id = ?').run(next, 'pending', userId);
+  res.json({ ok: true, phone_e164: next, needs_verification: true });
+});
+
+app.get('/api/account/grace', requireAuth, (req: AuthedRequest, res) => {
+  const row = userRowFor(req.auth!.userId);
+  res.json({
+    deletion_requested_at: row.deletion_requested_at ?? null,
+    days_left: graceDaysLeft(row.deletion_requested_at),
+    grace_days: DELETION_GRACE_DAYS,
+    can_restore: canRestoreAccount(row.deletion_requested_at),
+  });
+});
+
+app.post('/api/account/restore', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const row = userRowFor(userId);
+  if (!canRestoreAccount(row.deletion_requested_at)) {
+    res.status(400).json({ error: 'The restore window has ended' });
+    return;
+  }
+  db.prepare('UPDATE users SET deletion_requested_at = NULL, account_status = ? WHERE id = ?').run('active', userId);
+  res.json({ ok: true, status: 'active' });
+});
+
+app.get('/api/account/consent', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ consent: mergeConsent(userRowFor(req.auth!.userId).consent_json), steps: ONBOARDING_STEPS });
+});
+
+app.put('/api/account/consent', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const record: ConsentRecord = {
+    terms: body.terms === true || body.terms === 1,
+    privacy: body.privacy === true || body.privacy === 1,
+    accepted_at: new Date().toISOString(),
+  };
+  db.prepare('UPDATE users SET consent_json = ? WHERE id = ?').run(JSON.stringify(record), req.auth!.userId);
+  res.json({ consent: record, complete: consentComplete(record) });
+});
+
+app.put('/api/account/timezone', requireAuth, (req: AuthedRequest, res) => {
+  const timezone = normalizeTimezone((req.body ?? {}).timezone);
+  db.prepare('UPDATE users SET timezone = ? WHERE id = ?').run(timezone, req.auth!.userId);
+  res.json({ ok: true, timezone, choices: TIMEZONES });
+});
+
+app.get('/api/account/security-score', requireAuth, (req: AuthedRequest, res) => {
+  const row = userRowFor(req.auth!.userId);
+  const sessions = (db.prepare('SELECT COUNT(*) AS cnt FROM sessions WHERE user_id = ? AND revoked_at IS NULL').get(req.auth!.userId) as { cnt: number }).cnt;
+  const codes = JSON.parse(String(row.recovery_codes_hash_json ?? '[]')) as unknown[];
+  res.json({
+    security: securityScore({
+      phone_verified: row.phone_verified,
+      totp_enabled: row.totp_enabled,
+      pin_hash: row.pin_hash,
+      app_lock_enabled: row.app_lock_enabled,
+      recovery_codes: codes.length,
+      sessions: Number(sessions),
+    }),
+    risk: riskLevel({ failed_attempts: row.failed_login_attempts, sessions: Number(sessions) }),
+  });
+});
+
+app.get('/api/account/onboarding', requireAuth, (req: AuthedRequest, res) => {
+  const row = userRowFor(req.auth!.userId);
+  res.json({ progress: onboardingProgress((req.query.step ?? 'profile')), completed: Boolean(row.onboarding_completed), steps: ONBOARDING_STEPS });
+});
+
+app.post('/api/admin/accounts/:id/suspend', requireAuth, requireAdmin, (req: AuthedRequest, res) => {
+  const reason = suspensionReason((req.body ?? {}).reason);
+  const result = db.prepare('UPDATE users SET suspended = 1, account_status = ?, suspension_reason = ? WHERE id = ?').run('suspended', reason, req.params.id);
+  res.json({ ok: true, updated: Number(result.changes), reason });
+});
+
+app.post('/api/admin/accounts/:id/unsuspend', requireAuth, requireAdmin, (req: AuthedRequest, res) => {
+  const result = db.prepare('UPDATE users SET suspended = 0, account_status = ?, suspension_reason = NULL WHERE id = ?').run('active', req.params.id);
+  res.json({ ok: true, updated: Number(result.changes) });
+});
+
 
 // ---------- CHAT TOOLS ----------
 
