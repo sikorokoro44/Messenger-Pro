@@ -113,6 +113,22 @@ import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage,
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import {
+  RULE_LIMIT,
+  exportScheduleDue,
+  firstMatchingRule,
+  nextRunAt,
+  normalizeExportSchedule,
+  normalizeFrequency,
+  normalizeFormat,
+  productivityDashboard,
+  reportText,
+  reportTotals,
+  reportWindow,
+  ruleMatches,
+  ruleTaskTitle,
+  validateRule,
+} from './workflow';
+import {
   addLabel,
   bulkPatch,
   bulkSummary,
@@ -1806,7 +1822,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 66);
+  assert.equal(sqlite.size, 68);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -4659,4 +4675,108 @@ test('Chat organization: folders, labels, priority, important messages and bulk 
   assert.match(server, /labels_json/);
   assert.match(repoFile('server/db.ts'), /labels_json TEXT NOT NULL DEFAULT '\[\]'/);
   assert.match(repoFile('supabase/migrations/202612220017_mp_chat_organization.sql'), /ADD COLUMN IF NOT EXISTS chat_priority/);
+});
+
+test('Workflow: export schedules, activity reports, dashboard and automation rules', () => {
+  const now = Date.parse('2026-12-22T12:00:00.000Z');
+  // Export schedules.
+  assert.equal(normalizeFrequency('Weekly'), 'weekly');
+  assert.equal(normalizeFrequency('nonsense'), 'daily');
+  assert.equal(normalizeFormat('CSV'), 'csv');
+  assert.equal(normalizeFormat('xlsx'), 'json');
+  assert.equal(nextRunAt('daily', now), '2026-12-23T12:00:00.000Z');
+  assert.equal(nextRunAt('weekly', now), '2026-12-29T12:00:00.000Z');
+  assert.equal(nextRunAt('monthly', now), '2027-01-22T12:00:00.000Z');
+  const schedule = normalizeExportSchedule({ frequency: 'weekly', format: 'csv' }, now);
+  assert.ok(schedule.ok);
+  if (schedule.ok) {
+    assert.equal(schedule.value.frequency, 'weekly');
+    assert.equal(schedule.value.format, 'csv');
+    assert.equal(schedule.value.enabled, true);
+  }
+  assert.equal(exportScheduleDue({ next_run_at: '2026-12-22T11:00:00.000Z', enabled: 1 }, now), true);
+  assert.equal(exportScheduleDue({ next_run_at: '2026-12-22T13:00:00.000Z', enabled: 1 }, now), false);
+  assert.equal(exportScheduleDue({ next_run_at: '2026-12-22T11:00:00.000Z', enabled: 0 }, now), false);
+
+  // Activity reports.
+  assert.deepEqual(reportWindow('today', null, null, now), { from: '2026-12-22T00:00:00.000Z', to: '2026-12-22T12:00:00.000Z' });
+  assert.deepEqual(reportWindow('week', null, null, now), { from: '2026-12-16T00:00:00.000Z', to: '2026-12-22T12:00:00.000Z' });
+  assert.deepEqual(reportWindow('month', null, null, now), { from: '2026-11-23T00:00:00.000Z', to: '2026-12-22T12:00:00.000Z' });
+  assert.deepEqual(reportWindow('custom', '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z', now), { from: '2026-12-01T00:00:00.000Z', to: '2026-12-02T00:00:00.000Z' });
+  assert.deepEqual(reportWindow('custom', 'bad', 'bad', now), { error: 'Choose a valid date range' });
+  assert.deepEqual(reportWindow('custom', '2026-12-02T00:00:00.000Z', '2026-12-01T00:00:00.000Z', now), { error: 'The start date must be before the end date' });
+  const totals = reportTotals({ messages_sent: 12, tasks_done: 3, calls_missed: 1, saved_items: -4 });
+  assert.equal(totals.messages_sent, 12);
+  assert.equal(totals.tasks_done, 3);
+  assert.equal(totals.saved_items, 0);
+  assert.equal(totals.total, 16);
+  assert.equal(reportText({ messages_sent: 2, tasks_done: 1 }), '2 messages sent, 1 tasks done');
+  assert.equal(reportText({}), 'No activity in this period');
+
+  // Dashboard.
+  const board = productivityDashboard({
+    tasks: { total: 4, done: 2, open: 2, overdue: 1, percent: 50 },
+    unread: { chats: 2, messages: 5 },
+    reminders_due: 1,
+    events_today: 2,
+    saved: 7,
+    drafts: 1,
+    scheduled: 3,
+  });
+  assert.equal(board.tasks.done, 2);
+  assert.equal(board.unread.messages, 5);
+  assert.equal(board.saved, 7);
+  assert.equal(board.focus, 'Finish 1 overdue task');
+  assert.ok(board.score >= 0 && board.score <= 100);
+  assert.equal(productivityDashboard(null).score, 50);
+  assert.equal(productivityDashboard({ tasks: { done: 5 } }).focus, 'Everything is clear');
+
+  // Automation rules.
+  const rule = validateRule({ name: '  Budget  ', trigger: 'keyword', keyword: ' Invoice ', action: 'create_task', action_value: 'Pay invoice' });
+  assert.ok(rule.ok);
+  if (rule.ok) {
+    assert.equal(rule.value.name, 'Budget');
+    assert.equal(rule.value.keyword, 'invoice');
+    assert.equal(rule.value.trigger_kind, 'keyword');
+    assert.equal(rule.value.action_kind, 'create_task');
+  }
+  assert.deepEqual(validateRule({ name: '', trigger: 'keyword' }), { ok: false, error: 'Give the rule a name' });
+  assert.deepEqual(validateRule({ name: 'x', trigger: 'keyword' }), { ok: false, error: 'Write a keyword to watch for' });
+  assert.equal(RULE_LIMIT, 20);
+  const rules = [
+    { id: 'r1', enabled: 1, trigger_kind: 'keyword', keyword: 'invoice', action_kind: 'create_task', action_value: 'Pay invoice' },
+    { id: 'r2', enabled: 0, trigger_kind: 'keyword', keyword: 'hello', action_kind: 'create_task' },
+  ];
+  assert.equal(ruleMatches(rules[0], { body: 'Please send the INVOICE today' }), true);
+  assert.equal(ruleMatches(rules[1], { body: 'hello there' }), false);
+  assert.equal(ruleMatches(rules[0], { body: 'nothing' }), false);
+  assert.equal(ruleMatches(null, { body: 'x' }), false);
+  assert.equal(firstMatchingRule(rules, { body: 'hello there' }), null);
+  assert.equal(firstMatchingRule(rules, { body: 'the invoice is here' })?.id, 'r1');
+  assert.equal(ruleTaskTitle(rules[0], { body: 'the invoice' }), 'Pay invoice');
+  assert.equal(ruleTaskTitle({}, { body: 'the invoice' }), 'Follow up: the invoice');
+
+  // Routes and tables.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/export/schedules'",
+    "app.post('/api/export/schedules'",
+    "app.patch('/api/export/schedules/:id'",
+    "app.post('/api/export/schedules/:id/run'",
+    "app.delete('/api/export/schedules/:id'",
+    "app.get('/api/reports/activity'",
+    "app.get('/api/dashboard/productivity'",
+    "app.get('/api/automation/rules'",
+    "app.post('/api/automation/rules'",
+    "app.patch('/api/automation/rules/:id'",
+    "app.delete('/api/automation/rules/:id'",
+    "app.post('/api/automation/run'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  const schema = repoFile('server/db.ts');
+  for (const table of ['export_schedules', 'automation_rules']) {
+    assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
+  }
+  assert.match(repoFile('supabase/migrations/202612220018_mp_export_automation.sql'), /mp_automation_rules/);
 });

@@ -123,6 +123,19 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  RULE_LIMIT,
+  exportScheduleDue,
+  firstMatchingRule,
+  nextRunAt,
+  normalizeExportSchedule,
+  productivityDashboard,
+  reportText,
+  reportTotals,
+  reportWindow,
+  ruleTaskTitle,
+  validateRule,
+} from './src/lib/workflow';
+import {
   addLabel,
   bulkPatch,
   bulkSummary,
@@ -7786,6 +7799,259 @@ app.patch('/api/settings', requireAuth, (req: AuthedRequest, res) => {
   );
 
   res.json({ settings: getSettingsForUser(req.auth!.userId) });
+});
+
+// ---------- EXPORT SCHEDULES, ACTIVITY REPORTS, DASHBOARD AND AUTOMATION ----------
+
+app.get('/api/export/schedules', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT * FROM export_schedules WHERE user_id = ? ORDER BY created_at DESC').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  const now = Date.now();
+  res.json({ schedules: rows.map((row) => ({ ...row, enabled: Boolean(row.enabled), due: exportScheduleDue(row, now) })) });
+});
+
+app.post('/api/export/schedules', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const count = (db.prepare('SELECT COUNT(*) as cnt FROM export_schedules WHERE user_id = ?').get(userId) as { cnt: number }).cnt;
+  if (Number(count) >= 5) {
+    res.status(409).json({ error: 'You can keep up to five export schedules' });
+    return;
+  }
+  const check = normalizeExportSchedule((req.body ?? {}) as Record<string, unknown>, Date.now());
+  if (!check.ok) {
+    res.status(400).json({ error: check.error });
+    return;
+  }
+  const value = check.value;
+  const id = newId('exp');
+  db.prepare(
+    'INSERT INTO export_schedules (id, user_id, frequency, format, next_run_at, last_run_at, enabled, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?)'
+  ).run(id, userId, value.frequency, value.format, value.next_run_at, value.enabled ? 1 : 0, new Date().toISOString());
+  res.status(201).json({ id, frequency: value.frequency, format: value.format, next_run_at: value.next_run_at, enabled: value.enabled });
+});
+
+app.patch('/api/export/schedules/:id', requireAuth, (req: AuthedRequest, res) => {
+  const row = db.prepare('SELECT * FROM export_schedules WHERE id = ? AND user_id = ?').get(req.params.id, req.auth!.userId) as Record<string, unknown> | undefined;
+  if (!row) {
+    res.status(404).json({ error: 'Export schedule not found' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const enabled = body.enabled === undefined ? Boolean(row.enabled) : body.enabled === true || body.enabled === 1 || body.enabled === 'true';
+  const currentFrequency = body.frequency ?? row.frequency;
+  const format = body.format ?? row.format;
+  const next = nextRunAt(currentFrequency, Date.now());
+  db.prepare('UPDATE export_schedules SET frequency = ?, format = ?, enabled = ?, next_run_at = ? WHERE id = ? AND user_id = ?').run(
+    String(currentFrequency),
+    String(format),
+    enabled ? 1 : 0,
+    next,
+    req.params.id,
+    req.auth!.userId
+  );
+  res.json({ ok: true, next_run_at: next, enabled });
+});
+
+app.post('/api/export/schedules/:id/run', requireAuth, (req: AuthedRequest, res) => {
+  const row = db.prepare('SELECT * FROM export_schedules WHERE id = ? AND user_id = ?').get(req.params.id, req.auth!.userId) as Record<string, unknown> | undefined;
+  if (!row) {
+    res.status(404).json({ error: 'Export schedule not found' });
+    return;
+  }
+  const now = new Date();
+  const next = nextRunAt(row.frequency, now.getTime());
+  db.prepare('UPDATE export_schedules SET last_run_at = ?, next_run_at = ? WHERE id = ? AND user_id = ?').run(now.toISOString(), next, req.params.id, req.auth!.userId);
+  res.json({ ok: true, last_run_at: now.toISOString(), next_run_at: next, format: row.format });
+});
+
+app.delete('/api/export/schedules/:id', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM export_schedules WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true });
+});
+
+function activityCountersFor(userId: string, from: string, to: string) {
+  const count = (sql: string, params: unknown[]): number => Number((db.prepare(sql).get(...params) as { cnt?: number } | undefined)?.cnt ?? 0);
+  const inRange = (alias: string) => `${alias}.created_at >= ? AND ${alias}.created_at <= ?`;
+  return reportTotals({
+    messages_sent: count(`SELECT COUNT(*) as cnt FROM messages m WHERE m.sender_id = ? AND m.deleted_for_everyone = 0 AND ${inRange('m')}`, [userId, from, to]),
+    messages_received: count(
+      `SELECT COUNT(*) as cnt FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = ?
+       WHERE m.sender_id != ? AND m.deleted_for_everyone = 0 AND ${inRange('m')}`,
+      [userId, userId, from, to]
+    ),
+    chats_touched: count(
+      `SELECT COUNT(DISTINCT m.conversation_id) as cnt FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = ?
+       WHERE ${inRange('m')}`,
+      [userId, from, to]
+    ),
+    calls_started: count(
+      `SELECT COUNT(*) as cnt FROM calls c WHERE (c.caller_id = ? OR c.peer_id = ?) AND COALESCE(c.started_at, c.created_at) >= ? AND COALESCE(c.started_at, c.created_at) <= ?`,
+      [userId, userId, from, to]
+    ),
+    calls_missed: count(
+      `SELECT COUNT(*) as cnt FROM calls c WHERE (c.caller_id = ? OR c.peer_id = ?) AND c.status = 'missed' AND COALESCE(c.started_at, c.created_at) >= ? AND COALESCE(c.started_at, c.created_at) <= ?`,
+      [userId, userId, from, to]
+    ),
+    tasks_created: count(`SELECT COUNT(*) as cnt FROM tasks t WHERE t.user_id = ? AND ${inRange('t')}`, [userId, from, to]),
+    tasks_done: count(`SELECT COUNT(*) as cnt FROM tasks t WHERE t.user_id = ? AND t.completed = 1 AND ${inRange('t')}`, [userId, from, to]),
+    events_created: count(`SELECT COUNT(*) as cnt FROM calendar_events e WHERE e.creator_id = ? AND ${inRange('e')}`, [userId, from, to]),
+    statuses_posted: count(`SELECT COUNT(*) as cnt FROM statuses s WHERE s.user_id = ? AND ${inRange('s')}`, [userId, from, to]),
+    posts_created: count(`SELECT COUNT(*) as cnt FROM social_posts p WHERE p.author_id = ? AND ${inRange('p')}`, [userId, from, to]),
+    saved_items: count(`SELECT COUNT(*) as cnt FROM saved_messages s WHERE s.user_id = ? AND ${inRange('s')}`, [userId, from, to]),
+  });
+}
+
+app.get('/api/reports/activity', requireAuth, (req: AuthedRequest, res) => {
+  const window = reportWindow(req.query.range, req.query.from, req.query.to, Date.now());
+  if ('error' in window) {
+    res.status(400).json({ error: window.error });
+    return;
+  }
+  const counters = activityCountersFor(req.auth!.userId, window.from, window.to);
+  res.json({ range: String(req.query.range ?? 'today'), from: window.from, to: window.to, counters, text: reportText(counters) });
+});
+
+app.get('/api/dashboard/productivity', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const now = Date.now();
+  const today = new Date(now);
+  const startOfDay = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())).toISOString();
+  const endOfDay = new Date(Date.parse(startOfDay) + 86_400_000).toISOString();
+  const tasks = db.prepare('SELECT * FROM tasks WHERE user_id = ?').all(userId) as Array<Record<string, unknown>>;
+  const chats = organizedChatsFor(userId);
+  const remindersDue = (
+    db.prepare('SELECT remind_at, done FROM message_reminders WHERE user_id = ? AND done = 0').all(userId) as Array<Record<string, unknown>>
+  ).filter((row) => reminderDue(row, now)).length;
+  const eventsToday = (
+    db.prepare('SELECT starts_at FROM calendar_events WHERE creator_id = ?').all(userId) as Array<Record<string, unknown>>
+  ).filter((row) => {
+    const at = String(row.starts_at ?? '');
+    return at >= startOfDay && at < endOfDay;
+  }).length;
+  const saved = (db.prepare('SELECT COUNT(*) as cnt FROM saved_messages WHERE user_id = ?').get(userId) as { cnt: number }).cnt;
+  const drafts = (db.prepare('SELECT COUNT(*) as cnt FROM message_drafts WHERE user_id = ?').get(userId) as { cnt: number }).cnt;
+  const scheduled = (db.prepare('SELECT COUNT(*) as cnt FROM messages WHERE sender_id = ? AND scheduled_for IS NOT NULL AND scheduled_for > ?').get(userId, new Date(now).toISOString()) as { cnt: number }).cnt;
+  const messageRemindersDue = remindersDue;
+  res.json({
+    dashboard: productivityDashboard({
+      tasks: taskStats(tasks),
+      unread: unreadSummary(chats),
+      reminders_due: messageRemindersDue,
+      events_today: eventsToday,
+      saved: Number(saved),
+      drafts: Number(drafts),
+      scheduled: Number(scheduled),
+    }),
+  });
+});
+
+app.get('/api/automation/rules', requireAuth, (req: AuthedRequest, res) => {
+  const rules = db.prepare('SELECT * FROM automation_rules WHERE user_id = ? ORDER BY created_at ASC').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({ rules: rules.map((rule) => ({ ...rule, enabled: Boolean(rule.enabled) })) });
+});
+
+app.post('/api/automation/rules', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const count = (db.prepare('SELECT COUNT(*) as cnt FROM automation_rules WHERE user_id = ?').get(userId) as { cnt: number }).cnt;
+  if (Number(count) >= RULE_LIMIT) {
+    res.status(409).json({ error: `You can keep up to ${RULE_LIMIT} rules` });
+    return;
+  }
+  const check = validateRule((req.body ?? {}) as Record<string, unknown>);
+  if (!check.ok) {
+    res.status(400).json({ error: check.error });
+    return;
+  }
+  const value = check.value;
+  const id = newId('rul');
+  db.prepare(
+    'INSERT INTO automation_rules (id, user_id, name, trigger_kind, keyword, action_kind, action_value, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(id, userId, value.name, value.trigger_kind, value.keyword, value.action_kind, value.action_value, value.enabled ? 1 : 0, new Date().toISOString());
+  res.status(201).json({ id, rule: { id, ...value } });
+});
+
+app.patch('/api/automation/rules/:id', requireAuth, (req: AuthedRequest, res) => {
+  const row = db.prepare('SELECT * FROM automation_rules WHERE id = ? AND user_id = ?').get(req.params.id, req.auth!.userId) as Record<string, unknown> | undefined;
+  if (!row) {
+    res.status(404).json({ error: 'Rule not found' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const merged = { ...row, ...body };
+  const check = validateRule(merged);
+  if (!check.ok) {
+    res.status(400).json({ error: check.error });
+    return;
+  }
+  const value = check.value;
+  db.prepare('UPDATE automation_rules SET name = ?, trigger_kind = ?, keyword = ?, action_kind = ?, action_value = ?, enabled = ? WHERE id = ? AND user_id = ?').run(
+    value.name,
+    value.trigger_kind,
+    value.keyword,
+    value.action_kind,
+    value.action_value,
+    value.enabled ? 1 : 0,
+    req.params.id,
+    req.auth!.userId
+  );
+  res.json({ ok: true, rule: { id: req.params.id, ...value } });
+});
+
+app.delete('/api/automation/rules/:id', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM automation_rules WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true });
+});
+
+app.post('/api/automation/run', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const messageId = String(body.messageId ?? '').trim();
+  if (!messageId || !canUserSeeMessage(messageId, userId)) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+  const message = db.prepare('SELECT m.*, u.display_name as sender_name FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.id = ?').get(messageId) as Record<string, unknown> | undefined;
+  const rules = db.prepare('SELECT * FROM automation_rules WHERE user_id = ? AND enabled = 1 ORDER BY created_at ASC').all(userId) as Array<Record<string, unknown>>;
+  const rule = firstMatchingRule(rules, message);
+  if (!rule) {
+    res.json({ matched: false, rule: null });
+    return;
+  }
+  let result: Record<string, unknown> = { matched: true, rule_id: rule.id, action: rule.action_kind };
+  if (rule.action_kind === 'create_task') {
+    const id = newId('tsk');
+    db.prepare(
+      'INSERT INTO tasks (id, user_id, title, description, source_message_id, due_at, completed, shared_with_json, remind_done, created_at) VALUES (?, ?, ?, ?, ?, NULL, 0, \'[]\', 0, ?)'
+    ).run(id, userId, ruleTaskTitle(rule, message), 'Made by a workflow rule', messageId, new Date().toISOString());
+    result = { ...result, task_id: id };
+  } else if (rule.action_kind === 'save_message') {
+    const existing = db.prepare('SELECT id FROM saved_messages WHERE user_id = ? AND message_id = ?').get(userId, messageId) as { id: string } | undefined;
+    if (!existing) {
+      const id = newId('sav');
+      db.prepare('INSERT INTO saved_messages (id, user_id, message_id, folder_id, note, created_at) VALUES (?, ?, ?, NULL, ?, ?)').run(
+        id,
+        userId,
+        messageId,
+        String(rule.name ?? ''),
+        new Date().toISOString()
+      );
+      result = { ...result, saved_id: id };
+    }
+  } else if (rule.action_kind === 'remind') {
+    const when = normalizeReminderTime(body.remindAt ?? new Date(Date.now() + 3_600_000).toISOString(), Date.now());
+    if (!when.error) {
+      const id = newId('rmd');
+      db.prepare('INSERT INTO message_reminders (id, user_id, message_id, remind_at, note, done, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)').run(
+        id,
+        userId,
+        messageId,
+        when.value,
+        String(rule.name ?? ''),
+        new Date().toISOString()
+      );
+      result = { ...result, reminder_id: id };
+    }
+  }
+  res.json(result);
 });
 
 app.get('/api/backups', requireAuth, (req: AuthedRequest, res) => {
