@@ -152,7 +152,13 @@ import {
   RETENTION_CHOICES,
   VIEW_ONCE_TTL_SECONDS,
   canForward,
+  cleanText,
   consentText,
+  dangerousAttachment,
+  escapeHtml,
+  isValidId,
+  loginAnomaly,
+  sqlUsesParameters,
   listNameError,
   lockModeAllowed,
   maySee,
@@ -2093,7 +2099,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 90);
+  assert.equal(sqlite.size, 91);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -6076,4 +6082,42 @@ test('Security helpers: lock, privacy matrix, view once, health, consent and rou
   }
   assert.match(server, /Too many wrong codes/);
   assert.match(repoFile('supabase/migrations/202612220027_mp_security.sql'), /mp_privacy_lists/);
+});
+
+test('Hardening helpers: attachment risk, escaping, login anomaly and audit routes', () => {
+  assert.equal(dangerousAttachment('photo.jpg'), false);
+  assert.equal(dangerousAttachment('setup.EXE'), true);
+  assert.equal(dangerousAttachment('invoice.docm'), true);
+  assert.equal(dangerousAttachment('notes'), false);
+  assert.equal(dangerousAttachment(''), false);
+  assert.equal(escapeHtml('<b>hi & "bye"</b>'), '&lt;b&gt;hi &amp; &quot;bye&quot;&lt;/b&gt;');
+  assert.equal(cleanText('  a\u0000b  ', 5), 'a b');
+  assert.equal(cleanText('abcdef', 3), 'abc');
+  assert.equal(isValidId('usr_41dc3a3797a7f43e'), true);
+  assert.equal(isValidId('bad id!'), false);
+  assert.equal(isValidId(''), false);
+  assert.deepEqual(loginAnomaly(null, { ip: '1.1.1.1' }), { suspicious: true, reason: 'This is the first sign in from this device' });
+  assert.equal(loginAnomaly({ ip: '1.1.1.1', device: 'a' }, { ip: '2.2.2.2', device: 'a' }).suspicious, true);
+  assert.equal(loginAnomaly({ ip: '1.1.1.1', device: 'a' }, { ip: '1.1.1.1', device: 'b' }).reason, 'This sign in came from a new device');
+  assert.equal(loginAnomaly({ ip: '1.1.1.1', device: 'a' }, { ip: '1.1.1.1', device: 'a' }).suspicious, false);
+  assert.equal(sqlUsesParameters(['SELECT * FROM users WHERE id = ?']), true);
+  assert.equal(sqlUsesParameters(['SELECT * FROM users WHERE id = ${bad}']), false);
+
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.post('/api/security/lock/background'",
+    "app.post('/api/security/lock/foreground'",
+    "app.get('/api/security/notifications'",
+    "app.post('/api/security/attachment-check'",
+    "app.post('/api/security/login-check'",
+    "app.get('/api/security/config-check'",
+    "app.get('/api/security/settings/backup'",
+    "app.get('/api/privacy/export'",
+    "app.get('/api/attachments/:id/audit'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(server, /Strict-Transport-Security/);
+  assert.match(server, /attachment_audits/);
+  assert.match(repoFile('supabase/migrations/202612220028_mp_hardening.sql'), /mp_attachment_audits/);
 });

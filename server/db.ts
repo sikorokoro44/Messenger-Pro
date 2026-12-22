@@ -198,6 +198,14 @@ export function initSchema(): void {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS attachment_audits (
+      id TEXT PRIMARY KEY,
+      attachment_id TEXT NOT NULL REFERENCES attachments(id) ON DELETE CASCADE,
+      ip_addr TEXT,
+      via TEXT NOT NULL DEFAULT 'link',
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS privacy_lists (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1198,6 +1206,7 @@ export function initSchema(): void {
     ['app_lock_failed_attempts', 'ALTER TABLE users ADD COLUMN app_lock_failed_attempts INTEGER NOT NULL DEFAULT 0;'],
     ['app_lock_locked_until', 'ALTER TABLE users ADD COLUMN app_lock_locked_until TEXT;'],
     ['app_lock_last_active', 'ALTER TABLE users ADD COLUMN app_lock_last_active TEXT;'],
+    ['app_lock_background_at', 'ALTER TABLE users ADD COLUMN app_lock_background_at TEXT;'],
   ] as Array<[string, string]>) {
     if (!colSet.has(name)) db.exec(sql);
   }

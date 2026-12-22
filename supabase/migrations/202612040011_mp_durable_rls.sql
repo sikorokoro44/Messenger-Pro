@@ -34,6 +34,7 @@ DECLARE
     'mp_community_channel_subs',
     'mp_community_requests',
     'mp_community_items',
+    'mp_attachment_audits',
     'mp_privacy_lists',
     'mp_privacy_list_members',
     'mp_privacy_exceptions',

@@ -274,3 +274,56 @@ export function canForward(chat: { forwarding_locked?: boolean | number | null }
   if (!chat) return false;
   return !(chat.forwarding_locked === true || chat.forwarding_locked === 1);
 }
+
+// ---------- input and transport hardening ----------
+
+export const DANGEROUS_EXTENSIONS = ['exe', 'apk', 'bat', 'cmd', 'scr', 'msi', 'jar', 'js', 'vbs', 'ps1', 'com', 'pif'];
+
+export function dangerousAttachment(filename: unknown): boolean {
+  const name = String(filename ?? '').trim().toLowerCase();
+  if (!name) return false;
+  const dot = name.lastIndexOf('.');
+  if (dot < 0) return false;
+  const ext = name.slice(dot + 1);
+  return DANGEROUS_EXTENSIONS.includes(ext) || name.endsWith('.docm') || name.endsWith('.xlsm');
+}
+
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function cleanText(value: unknown, maxLength = 200): string {
+  const raw = String(value ?? '');
+  const stripped = raw.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  return stripped.slice(0, Math.max(1, Math.round(maxLength)));
+}
+
+export function isValidId(value: unknown): boolean {
+  const raw = String(value ?? '').trim();
+  return /^[A-Za-z0-9_-]{1,64}$/.test(raw);
+}
+
+export interface LoginAnomaly {
+  suspicious: boolean;
+  reason: string | null;
+}
+
+export function loginAnomaly(previous: { ip?: string | null; device?: string | null } | null | undefined, next: { ip?: string | null; device?: string | null }): LoginAnomaly {
+  if (!previous) return { suspicious: true, reason: 'This is the first sign in from this device' };
+  if (previous.ip && next.ip && previous.ip !== next.ip) {
+    return { suspicious: true, reason: 'This sign in came from a new address' };
+  }
+  if (previous.device && next.device && previous.device !== next.device) {
+    return { suspicious: true, reason: 'This sign in came from a new device' };
+  }
+  return { suspicious: false, reason: null };
+}
+
+export function sqlUsesParameters(queries: readonly string[]): boolean {
+  return queries.every((query) => !/\$\{/.test(query));
+}

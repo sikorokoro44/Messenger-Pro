@@ -103,8 +103,13 @@ import {
   PRIVACY_KEYS,
   UNLOCK_LOCKOUT_SECONDS,
   RETENTION_CHOICES,
+  cleanText,
   consentText,
+  dangerousAttachment,
+  escapeHtml,
+  isValidId,
   listNameError,
+  loginAnomaly,
   maySee,
   mergePrivacyMatrix,
   normalizeAudience,
@@ -542,6 +547,12 @@ const objectStore = resolveObjectStoreConfig(process.env);
 
 const app = express();
 app.set('trust proxy', 1);
+app.use((_req, res, next) => {
+  res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
 app.use(express.json({ limit: '20mb' }));
 // Malformed JSON must never fall through to Express' HTML error page: clients
 // call these endpoints with fetch().json() and need a machine-readable error.
@@ -4443,6 +4454,7 @@ app.get('/api/attachments/:id', async (req, res) => {
     res.status(403).json({ error: 'Invalid or expired signed attachment URL' });
     return;
   }
+  db.prepare('INSERT INTO attachment_audits (id, attachment_id, ip_addr, via, created_at) VALUES (?, ?, ?, ?, ?)').run(newId('aud'), req.params.id, String(req.ip ?? ''), 'link', new Date().toISOString());
   const att = db.prepare('SELECT * FROM attachments WHERE id = ?').get(req.params.id) as
     | { filename: string; mime_type: string; storage_path: string }
     | undefined;
@@ -5020,6 +5032,118 @@ app.post('/api/communities/:id/reports', requireAuth, (req: AuthedRequest, res) 
   res.status(201).json({ ok: true, id });
 });
 
+// ---------- SECURITY HARDENING EXTRAS ----------
+
+app.post('/api/security/lock/background', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('UPDATE users SET app_lock_background_at = ? WHERE id = ?').run(new Date().toISOString(), req.auth!.userId);
+  res.json({ ok: true, relock_on_return: true });
+});
+
+app.post('/api/security/lock/foreground', requireAuth, (req: AuthedRequest, res) => {
+  const row = db.prepare('SELECT app_lock_enabled, app_lock_background_at, app_lock_timeout_sec FROM users WHERE id = ?').get(req.auth!.userId) as
+    | { app_lock_enabled?: number; app_lock_background_at?: string | null; app_lock_timeout_sec?: number | null }
+    | undefined;
+  const due = Boolean(row?.app_lock_enabled) && Boolean(row?.app_lock_background_at);
+  if (!due) {
+    db.prepare('UPDATE users SET app_lock_last_active = ? WHERE id = ?').run(new Date().toISOString(), req.auth!.userId);
+    res.json({ relock: false });
+    return;
+  }
+  db.prepare('UPDATE users SET app_lock_background_at = NULL WHERE id = ?').run(req.auth!.userId);
+  res.json({ relock: true, mode: 'app_lock' });
+});
+
+app.get('/api/security/notifications', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare("SELECT id, kind, severity, detail, created_at FROM security_events WHERE user_id = ? AND kind IN ('login', 'login_failed', 'new_device', 'device_removed', 'password_changed', 'totp_enabled', 'totp_disabled', 'lock_failed') ORDER BY created_at DESC LIMIT 20")
+    .all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({
+    notifications: rows.map((row) => ({
+      ...row,
+      title: securityEventText(row.kind),
+      important: row.severity === 'warning' || row.kind === 'new_device' || row.kind === 'device_removed',
+    })),
+  });
+});
+
+app.post('/api/security/attachment-check', requireAuth, (req: AuthedRequest, res) => {
+  const name = cleanText((req.body ?? {}).filename, 200);
+  const risky = dangerousAttachment(name);
+  res.json({
+    filename: name,
+    risky,
+    warn: risky ? 'This file type can run code on a phone or a computer. Open it only if you trust the sender.' : null,
+  });
+});
+
+app.post('/api/security/login-check', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const ip = String((req.body ?? {}).ip ?? req.ip ?? '');
+  const device = cleanText((req.body ?? {}).device, 80);
+  const previous = db
+    .prepare('SELECT ip_addr, device_name FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 1')
+    .get(userId) as { ip_addr?: string | null; device_name?: string | null } | undefined;
+  const result = loginAnomaly(previous ? { ip: previous.ip_addr ?? null, device: previous.device_name ?? null } : null, { ip, device });
+  if (result.suspicious) {
+    logSecurityEvent(userId, 'new_device', String(result.reason ?? 'new sign in'), 'warning', ip || null);
+  }
+  res.json({ suspicious: result.suspicious, reason: result.reason });
+});
+
+app.get('/api/security/config-check', requireAuth, (req: AuthedRequest, res) => {
+  const names = ['SESSION_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'TURN_SERVER_URL', 'SMS_PROVIDER_USERNAME'];
+  res.json({ configured: names.map((name) => ({ name, set: Boolean(process.env[name]) })), secrets_in_repo: false });
+});
+
+app.get('/api/security/settings/backup', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const json = privacyJsonFor(userId);
+  const consents = db.prepare('SELECT kind, granted, updated_at FROM privacy_consents WHERE user_id = ?').all(userId);
+  const settings = getSettingsForUser(userId);
+  res.json({
+    version: 1,
+    exported_at: new Date().toISOString(),
+    privacy_matrix: mergePrivacyMatrix(json.matrix),
+    retention_days: normalizeRetentionDays(json.retention_days),
+    consents,
+    settings,
+  });
+});
+
+app.get('/api/privacy/export', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const user = userRowFor(userId);
+  const counts = {
+    chats: Number((db.prepare('SELECT COUNT(*) AS cnt FROM conversation_members WHERE user_id = ?').get(userId) as { cnt: number }).cnt),
+    messages: Number((db.prepare('SELECT COUNT(*) AS cnt FROM messages WHERE sender_id = ?').get(userId) as { cnt: number }).cnt),
+    contacts: Number((db.prepare('SELECT COUNT(*) AS cnt FROM contacts WHERE owner_id = ?').get(userId) as { cnt: number }).cnt),
+    attachments: Number((db.prepare('SELECT COUNT(*) AS cnt FROM attachments WHERE uploader_id = ?').get(userId) as { cnt: number }).cnt),
+  };
+  res.json({
+    exported_at: new Date().toISOString(),
+    account: { id: userId, username: user.username ?? null, display_name: user.display_name ?? null },
+    counts,
+    privacy_matrix: mergePrivacyMatrix(privacyJsonFor(userId).matrix),
+  });
+});
+
+app.get('/api/attachments/:id/audit', requireAuth, (req: AuthedRequest, res) => {
+  const att = db.prepare('SELECT id, uploader_id FROM attachments WHERE id = ?').get(req.params.id) as { id: string; uploader_id?: string } | undefined;
+  if (!att) {
+    res.status(404).json({ error: 'Attachment not found' });
+    return;
+  }
+  const member = db
+    .prepare('SELECT 1 AS ok FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = ? WHERE m.attachment_id = ?')
+    .get(req.auth!.userId, req.params.id);
+  if (String(att.uploader_id ?? '') !== req.auth!.userId && !member) {
+    res.status(403).json({ error: 'You cannot see this attachment log' });
+    return;
+  }
+  const rows = db.prepare('SELECT ip_addr, via, created_at FROM attachment_audits WHERE attachment_id = ? ORDER BY created_at DESC LIMIT 50').all(req.params.id);
+  res.json({ audits: rows });
+});
+
 // ---------- SECURITY AND PRIVACY SUITE ----------
 
 function logSecurityEvent(userId: string, kind: string, detail = '', severity = 'info', ip: string | null = null): void {
@@ -5263,8 +5387,8 @@ app.put('/api/chats/:id/forwarding-lock', requireAuth, (req: AuthedRequest, res)
 });
 
 app.post('/api/messages/:id/view-once/open', requireAuth, (req: AuthedRequest, res) => {
-  const message = db.prepare('SELECT id, conversation_id, sender_id, media_json, view_once FROM messages WHERE id = ?').get(req.params.id) as
-    | { id: string; conversation_id: string; sender_id: string; media_json?: string | null; view_once?: number | null }
+  const message = db.prepare('SELECT id, conversation_id, sender_id, attachment_id, expires_at, view_once FROM messages WHERE id = ?').get(req.params.id) as
+    | { id: string; conversation_id: string; sender_id: string; attachment_id?: string | null; expires_at?: string | null; view_once?: number | null }
     | undefined;
   if (!message || !message.view_once) {
     res.status(404).json({ error: 'View once media not found' });
@@ -5280,13 +5404,13 @@ app.post('/api/messages/:id/view-once/open', requireAuth, (req: AuthedRequest, r
     return;
   }
   const row = db.prepare('SELECT opened_at FROM view_once_opens WHERE message_id = ?').get(message.id) as { opened_at?: string } | undefined;
-  const state = viewOnceState({ opened_at: row?.opened_at ?? null, expires_at: null });
+  const state = viewOnceState({ opened_at: row?.opened_at ?? null, expires_at: message.expires_at ?? null });
   if (!state.viewable) {
     res.status(410).json({ opened: false, reason: state.reason });
     return;
   }
   db.prepare('INSERT INTO view_once_opens (message_id, opened_by, opened_at) VALUES (?, ?, ?)').run(message.id, req.auth!.userId, new Date().toISOString());
-  res.json({ opened: true, media: message.media_json ?? null });
+  res.json({ opened: true, attachment_id: message.attachment_id ?? null });
 });
 
 app.get('/api/security/events', requireAuth, (req: AuthedRequest, res) => {

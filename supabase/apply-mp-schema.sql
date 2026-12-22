@@ -1140,6 +1140,17 @@ CREATE TABLE IF NOT EXISTS public.mp_privacy_consents (
   PRIMARY KEY (user_id, kind)
 );
 
+
+ALTER TABLE public.mp_users ADD COLUMN IF NOT EXISTS app_lock_background_at TEXT;
+
+CREATE TABLE IF NOT EXISTS public.mp_attachment_audits (
+  id TEXT PRIMARY KEY,
+  attachment_id TEXT NOT NULL REFERENCES public.mp_attachments(id) ON DELETE CASCADE,
+  ip_addr TEXT,
+  via TEXT NOT NULL DEFAULT 'link',
+  created_at TEXT NOT NULL
+);
+
 -- =========================================================================
 -- PHASE 2/6 - additive SMS OTP columns and index
 -- Source: supabase/migrations/202612040012_mp_sms_otp_registration.sql
@@ -1355,6 +1366,7 @@ DECLARE
     'mp_community_channel_subs',
     'mp_community_requests',
     'mp_community_items',
+    'mp_attachment_audits',
     'mp_privacy_lists',
     'mp_privacy_list_members',
     'mp_privacy_exceptions',
