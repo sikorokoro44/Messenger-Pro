@@ -6301,6 +6301,17 @@ app.put('/api/security/lock/settings', requireAuth, (req: AuthedRequest, res) =>
   res.json({ ok: true });
 });
 
+app.get('/api/security/lock/activity', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare("SELECT id, kind, severity, detail, created_at FROM security_events WHERE user_id = ? AND kind LIKE 'lock%' ORDER BY created_at DESC LIMIT 50")
+    .all(req.auth!.userId) as Array<Record<string, unknown>>;
+  const row = db.prepare('SELECT app_lock_last_active FROM users WHERE id = ?').get(req.auth!.userId) as { app_lock_last_active?: string | null } | undefined;
+  res.json({
+    activity: rows.map((event) => ({ ...event, text: securityEventText(event.kind) })),
+    last_active: row?.app_lock_last_active ?? null,
+  });
+});
+
 app.post('/api/security/lock/activity', requireAuth, (req: AuthedRequest, res) => {
   db.prepare('UPDATE users SET app_lock_last_active = ? WHERE id = ?').run(new Date().toISOString(), req.auth!.userId);
   res.json({ ok: true });
@@ -6508,6 +6519,13 @@ app.get('/api/security/events', requireAuth, (req: AuthedRequest, res) => {
   const limit = Math.min(100, Math.max(1, Math.round(Number(req.query.limit) || 50)));
   const rows = db.prepare('SELECT id, kind, severity, detail, created_at FROM security_events WHERE user_id = ? ORDER BY created_at DESC LIMIT ?').all(req.auth!.userId, limit) as Array<Record<string, unknown>>;
   res.json({ events: rows.map((row) => ({ ...row, text: securityEventText(row.kind) })) });
+});
+
+app.get('/api/security/incidents', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare('SELECT id, kind, body, status, created_at FROM security_incidents WHERE user_id = ? ORDER BY created_at DESC LIMIT 50')
+    .all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({ incidents: rows });
 });
 
 app.post('/api/security/incidents', requireAuth, (req: AuthedRequest, res) => {

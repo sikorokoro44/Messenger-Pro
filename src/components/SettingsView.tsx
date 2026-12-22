@@ -36,6 +36,7 @@ import { PatternPad } from './PatternPad';
 import { WhatsAppImportView } from './WhatsAppImportView';
 import { ChatBackupView } from './ChatBackupView';
 import { ToolsView } from './ToolsView';
+import { SecurityCenterView } from './SecurityCenterView';
 import type { BackupRecord, DeviceApprovalRequest, PresenceStatus, PrivacyScope, SessionInfo, UserProfile, UserSettings } from '../lib/types';
 
 interface SettingsViewProps {
@@ -47,7 +48,7 @@ interface SettingsViewProps {
   onLogoutAll: () => void;
 }
 
-type SettingsTab = 'account' | 'privacy' | 'tools' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
+type SettingsTab = 'account' | 'privacy' | 'tools' | 'securitycenter' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUser,
@@ -234,6 +235,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const navItems: Array<{ id: SettingsTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'account', label: t('settings.account'), icon: User },
     { id: 'privacy', label: t('settings.privacy'), icon: Shield },
+    { id: 'securitycenter', label: t('settings.securityCenter'), icon: ShieldCheck },
     { id: 'tools', label: t('settings.tools'), icon: Wrench },
     { id: 'notifications', label: t('settings.notifications'), icon: Bell },
     { id: 'security', label: t('settings.security'), icon: Lock },
@@ -504,6 +506,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {tab === 'privacy' && (
             <div className="space-y-4">
               <h1 className="font-display text-2xl font-bold">{t("Privacy Controls")}</h1>
+              <button
+                type="button"
+                onClick={() => {
+                  setFeedback(null);
+                  setTab('securitycenter');
+                }}
+                className="w-full text-left p-4 rounded-xl border border-line bg-[var(--surface-2)] flex items-center justify-between gap-3 min-h-[56px]"
+              >
+                <span>
+                  <span className="block text-sm font-semibold">{t('settings.securityCenter')}</span>
+                  <span className="block text-xs text-ink-3">{t('settings.securityCenterDesc')}</span>
+                </span>
+                <ShieldCheck className="w-5 h-5 accent-text shrink-0" />
+              </button>
               {(['last_seen', 'online_status', 'profile_photo', 'bio', 'group_invites', 'phone_visibility', 'discoverable_by_phone'] as const).map((field) => (
                 <div key={field} className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line">
                   <div>
@@ -658,6 +674,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {tab === 'security' && (
             <div className="space-y-6">
               <h1 className="font-display text-2xl font-bold">{t("Security & Two-Factor Authentication")}</h1>
+              <button
+                type="button"
+                onClick={() => {
+                  setFeedback(null);
+                  setTab('securitycenter');
+                }}
+                className="w-full text-left p-4 rounded-xl border border-line bg-[var(--surface-2)] flex items-center justify-between gap-3 min-h-[56px]"
+              >
+                <span>
+                  <span className="block text-sm font-semibold">{t('settings.securityCenter')}</span>
+                  <span className="block text-xs text-ink-3">{t('settings.securityCenterDesc')}</span>
+                </span>
+                <ShieldCheck className="w-5 h-5 accent-text shrink-0" />
+              </button>
               <div className="p-5 rounded-2xl border border-line surface-2 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm font-semibold flex items-center gap-2">
@@ -1473,6 +1503,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               )}
             </div>
+          )}
+
+          {tab === 'securitycenter' && (
+            <SecurityCenterView />
           )}
 
           {tab === 'tools' && (
