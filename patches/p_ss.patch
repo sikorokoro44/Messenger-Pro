@@ -1,0 +1,11 @@
+diff --git a/src/i18n/siswati.ts b/src/i18n/siswati.ts
+index e568922..5dda3df 100644
+--- a/src/i18n/siswati.ts
++++ b/src/i18n/siswati.ts
+@@ -98,0 +99,6 @@ export const siswati: Dictionary = {
++  // scam shield
++  'scam.title': 'Loku kubukeka njengenkholiso',
++  'scam.tip1': 'Ungaze wabelane ngekhodi',
++  'scam.tip2': 'Buka umuntfu ngekutsi umcwashise',
++  'scam.tip3': 'Ungatumeli imali ngemphutfumalo',
++
