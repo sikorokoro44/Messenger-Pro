@@ -1951,7 +1951,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               onClick={() => setHistoryMsg(m)}
                               className="underline hover:text-[var(--accent-color)] inline-flex items-center gap-0.5"
                             >
-                              <History className="w-3 h-3" /> edited
+                              <History className="w-3 h-3" /> {t('Edited')}
                             </button>
                           )}
                           {isEncrypted ? (

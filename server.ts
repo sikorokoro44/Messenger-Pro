@@ -3310,11 +3310,40 @@ app.patch('/api/messages/:id', requireAuth, (req: AuthedRequest, res) => {
     res.status(404).json({ error: 'Message not found or unauthorized' });
     return;
   }
-  const history = JSON.parse(String(msg.edit_history_json || '[]')) as Array<{ body: string; edited_at: string }>;
-  history.push({ body: String(msg.body), edited_at: String(msg.edited_at || msg.created_at) });
+  if (String(msg.msg_type || 'text') !== 'text') {
+    res.status(400).json({ error: 'Only text messages can be edited' });
+    return;
+  }
+  if (msg.deleted_for_everyone) {
+    res.status(400).json({ error: 'Deleted messages cannot be edited' });
+    return;
+  }
+  const newBody = String(body ?? '').trim();
+  if (!newBody) {
+    res.status(400).json({ error: 'Message body cannot be empty' });
+    return;
+  }
+  const createdMs = new Date(String(msg.created_at)).getTime();
+  if (Number.isFinite(createdMs) && Date.now() - createdMs > 15 * 60 * 1000) {
+    res.status(403).json({ error: 'Edit window expired' });
+    return;
+  }
+  // Refuse when the other side already deleted the chat.
+  const otherDeleted = db
+    .prepare('SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id != ? AND deleted_at IS NOT NULL')
+    .get(String(msg.conversation_id), req.auth!.userId);
+  if (otherDeleted) {
+    res.status(403).json({ error: 'Chat was deleted by the other participant' });
+    return;
+  }
   const now = new Date().toISOString();
-  db.prepare('UPDATE messages SET body = ?, edited_at = ?, edit_history_json = ? WHERE id = ?').run(String(body ?? ''), now, JSON.stringify(history), req.params.id);
-  broadcastToConversation(String(msg.conversation_id), 'message:edited', { messageId: req.params.id, body: String(body ?? ''), editedAt: now });
+  const isE2ee = String(msg.body || '').startsWith('[MP-E2EE:v1]');
+  const history = isE2ee ? [] : (JSON.parse(String(msg.edit_history_json || '[]')) as Array<{ body: string; edited_at: string }>);
+  if (!isE2ee) {
+    history.push({ body: String(msg.body), edited_at: String(msg.edited_at || msg.created_at) });
+  }
+  db.prepare('UPDATE messages SET body = ?, edited_at = ?, edit_history_json = ? WHERE id = ?').run(newBody, now, JSON.stringify(history), req.params.id);
+  broadcastToConversation(String(msg.conversation_id), 'message:edited', { messageId: req.params.id, body: newBody, editedAt: now });
   res.json({ ok: true });
 });
 
@@ -3343,6 +3372,21 @@ app.delete('/api/messages/:id', requireAuth, (req: AuthedRequest, res) => {
   }
   if (String(msg.sender_id) !== req.auth!.userId) {
     res.status(404).json({ error: 'Message not found or unauthorized' });
+    return;
+  }
+  if (msg.deleted_for_everyone) {
+    res.json({ ok: true, scope: 'everyone' });
+    return;
+  }
+  const createdMs = new Date(String(msg.created_at)).getTime();
+  const withinWindow = Number.isFinite(createdMs) && Date.now() - createdMs <= 15 * 60 * 1000;
+  // Always allowed when the other side has not yet received the message.
+  const receipts = db
+    .prepare('SELECT status FROM message_receipts WHERE message_id = ?')
+    .all(req.params.id) as Array<{ status: string }>;
+  const notYetReceived = receipts.length > 0 && receipts.every((r) => r.status === 'sent');
+  if (!withinWindow && !notYetReceived) {
+    res.status(403).json({ error: 'Delete window expired' });
     return;
   }
   db.prepare('UPDATE messages SET deleted_for_everyone = 1, body = ? WHERE id = ?').run('This message was deleted.', req.params.id);

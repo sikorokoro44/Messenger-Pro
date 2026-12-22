@@ -69,6 +69,7 @@ import { createBroadcastList, getBroadcastLists, renameBroadcastList, deleteBroa
 import { buildContactCardBody, parseContactCard, isContactMessage, buildContactMessage, saveContactToPhone } from './contactCard';
 import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage, skipDuplicateImports } from './whatsappImport';
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
+import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import { en } from '../i18n/en';
 import { siswati } from '../i18n/siswati';
 import { t } from '../i18n/core';
@@ -2569,4 +2570,62 @@ test('Backup: preview counts', () => {
   assert.equal(p.chats, 1);
   assert.equal(p.messages, 2);
   assert.equal(p.contacts, 2);
+});
+
+test('Edit message: own message can be edited inside the window', () => {
+  const msg = { id: 'm1', sender_id: 'u1', body: 'hello', msg_type: 'text', created_at: new Date().toISOString() };
+  const r: any = canEditMessage(msg, 'u1');
+  assert.equal(r.allowed, true);
+  assert.equal(r.ok, true);
+});
+
+test('Edit message: refused after the window', () => {
+  const old = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+  const msg = { id: 'm2', sender_id: 'u1', body: 'hello', msg_type: 'text', created_at: old };
+  const r: any = canEditMessage(msg, 'u1');
+  assert.equal(r.allowed, false);
+  assert.match(r.reason, /window/i);
+});
+
+test('Edit message: refused for another person message', () => {
+  const msg = { id: 'm3', sender_id: 'u2', body: 'hello', msg_type: 'text', created_at: new Date().toISOString() };
+  const r: any = canEditMessage(msg, 'u1');
+  assert.equal(r.allowed, false);
+  assert.match(r.reason, /own/i);
+});
+
+test('Edit message: empty edit refused', () => {
+  assert.equal(validateEditBody(''), false);
+  assert.equal(validateEditBody('   '), false);
+  assert.equal(validateEditBody('hi'), true);
+});
+
+test('Edit message: history keeps the old body', () => {
+  const msg = { id: 'm4', sender_id: 'u1', body: 'old body', msg_type: 'text', created_at: new Date().toISOString(), edited_at: null, edit_history: [] };
+  const history = appendEditHistory(msg, 'new body');
+  assert.equal(history.length, 1);
+  assert.equal(history[0].body, 'old body');
+  const updated: any = applyMessageEdit(msg, 'new body');
+  assert.equal(updated.body, 'new body');
+  assert.equal(updated.edit_history[0].body, 'old body');
+});
+
+test('Delete message: delete for everyone sets the deleted text', () => {
+  const msg = { id: 'm5', sender_id: 'u1', body: 'secret', msg_type: 'text', created_at: new Date().toISOString() };
+  const updated: any = deleteForEveryone(msg);
+  assert.equal(updated.body, 'This message was deleted.');
+  assert.equal(updated.deleted_for_everyone, true);
+});
+
+test('Delete message: delete for me hides only locally', () => {
+  const hidden = deleteForMeLocally(new Set(), 'm6');
+  assert.ok(hidden.has('m6'));
+  assert.equal(isHiddenForUser(hidden, 'm7'), false);
+});
+
+test('Edit message: a deleted message cannot be edited', () => {
+  const msg = { id: 'm8', sender_id: 'u1', body: 'This message was deleted.', msg_type: 'text', created_at: new Date().toISOString(), deleted_for_everyone: true };
+  assert.equal(isMessageDeleted(msg), true);
+  const r: any = canEditMessage(msg, 'u1');
+  assert.equal(r.allowed, false);
 });
