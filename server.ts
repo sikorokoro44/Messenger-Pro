@@ -123,6 +123,38 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  PIN_LIMIT,
+  QUICK_REPLY_LIMIT,
+  canPin as canPinChat,
+  chatTitle,
+  counterSummary,
+  dateBucket,
+  emptyStateTip,
+  filterChats,
+  isPinned,
+  jumpToDateIndex,
+  markAllReadTargets,
+  normalizeSort,
+  quickReplyError,
+  quickReplyText,
+  sortChats as sortChatRows,
+  type ChatRow,
+} from './src/lib/chatTools';
+import {
+  BUSINESS_CATEGORIES,
+  CATALOGUE_LIMIT,
+  awayText,
+  businessError,
+  businessSearch,
+  businessStats,
+  catalogueError,
+  catalogueLine,
+  normalizeBusiness,
+  normalizeCatalogueItem,
+  type BusinessProfile,
+  type CatalogueItem,
+} from './src/lib/business';
+import {
   threadList,
   threadParticipants,
   threadReplies,
@@ -7842,6 +7874,231 @@ app.delete('/api/drafts/:conversationId', requireAuth, (req: AuthedRequest, res)
 });
 
 // ---------- SETTINGS, BACKUPS & STORAGE ----------
+
+// ---------- CHAT TOOLS ----------
+
+function chatRowsFor(userId: string): ChatRow[] {
+  const rows = db
+    .prepare(
+      `SELECT c.id, c.type, c.title, c.created_at, m.pinned AS is_pinned, m.archived AS is_archived, m.last_read_at,
+              (SELECT MAX(msg.created_at) FROM messages msg WHERE msg.conversation_id = c.id) AS last_message_at,
+              (SELECT COUNT(*) FROM messages msg WHERE msg.conversation_id = c.id AND msg.sender_id != ? AND msg.created_at > m.last_read_at) AS unread_count
+       FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id
+       WHERE m.user_id = ? AND m.deleted_at IS NULL`
+    )
+    .all(userId, userId) as ChatRow[];
+  return rows;
+}
+
+app.get('/api/chats/tools', requireAuth, (req: AuthedRequest, res) => {
+  const rows = chatRowsFor(req.auth!.userId);
+  res.json({
+    counters: counterSummary(rows),
+    sorts: ['newest', 'oldest', 'unread', 'alphabetical'],
+    filters: ['all', 'unread', 'groups', 'pinned', 'archived'],
+    tips: { all: emptyStateTip('all'), unread: emptyStateTip('unread'), groups: emptyStateTip('groups'), pinned: emptyStateTip('pinned'), archived: emptyStateTip('archived') },
+    pin_limit: PIN_LIMIT,
+  });
+});
+
+app.get('/api/chats/sorted', requireAuth, (req: AuthedRequest, res) => {
+  const rows = chatRowsFor(req.auth!.userId);
+  const filter = String(req.query.filter ?? 'all');
+  res.json({
+    sort: normalizeSort(req.query.sort),
+    filter,
+    chats: sortChatRows(filterChats(rows, filter, req.query.q), req.query.sort),
+    tip: emptyStateTip(filter),
+  });
+});
+
+app.post('/api/chats/mark-all-read', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const filter = String((req.body ?? {}).filter ?? 'unread');
+  const targets = markAllReadTargets(chatRowsFor(userId), filter);
+  const now = new Date().toISOString();
+  const run = db.prepare('UPDATE conversation_members SET last_read_at = ? WHERE conversation_id = ? AND user_id = ?');
+  for (const id of targets) run.run(now, id, userId);
+  res.json({ ok: true, marked: targets.length });
+});
+
+app.post('/api/chats/:id/pin', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const rows = chatRowsFor(userId);
+  const target = rows.find((r) => r.id === req.params.id);
+  if (!target) {
+    res.status(404).json({ error: 'Chat not found' });
+    return;
+  }
+  const pinnedCount = rows.filter((r) => isPinned(r)).length;
+  if (!isPinned(target)) {
+    const check = canPinChat(target, pinnedCount);
+    if (!check.ok) {
+      res.status(400).json({ error: check.reason });
+      return;
+    }
+  }
+  db.prepare('UPDATE conversation_members SET pinned = 1 WHERE conversation_id = ? AND user_id = ?').run(req.params.id, userId);
+  res.json({ ok: true, pinned: true, limit: PIN_LIMIT });
+});
+
+app.post('/api/chats/:id/unpin', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('UPDATE conversation_members SET pinned = 0 WHERE conversation_id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true, pinned: false });
+});
+
+app.get('/api/quick-replies', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT id, text, created_at FROM quick_replies WHERE user_id = ? ORDER BY created_at ASC').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({ quick_replies: rows, limit: QUICK_REPLY_LIMIT });
+});
+
+app.post('/api/quick-replies', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const count = (db.prepare('SELECT COUNT(*) AS cnt FROM quick_replies WHERE user_id = ?').get(userId) as { cnt: number }).cnt;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const problem = quickReplyError(body.text, Number(count));
+  if (problem) {
+    res.status(400).json({ error: problem });
+    return;
+  }
+  const id = newId('qrp');
+  db.prepare('INSERT INTO quick_replies (id, user_id, text, created_at) VALUES (?, ?, ?, ?)').run(id, userId, quickReplyText(body.text), new Date().toISOString());
+  res.status(201).json({ id, text: quickReplyText(body.text) });
+});
+
+app.delete('/api/quick-replies/:id', requireAuth, (req: AuthedRequest, res) => {
+  const result = db.prepare('DELETE FROM quick_replies WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true, removed: Number(result.changes) });
+});
+
+app.get('/api/conversations/:id/messages/jump', requireAuth, (req: AuthedRequest, res) => {
+  if (!isMemberOf(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Not a member of this conversation' });
+    return;
+  }
+  const rows = db.prepare('SELECT id, created_at FROM messages WHERE conversation_id = ? AND deleted_for_everyone = 0 ORDER BY created_at ASC').all(req.params.id) as Array<Record<string, unknown>>;
+  const index = jumpToDateIndex(rows, req.query.date);
+  res.json({ index, message_id: index >= 0 ? rows[index].id : null, count: rows.length });
+});
+
+app.get('/api/conversations/:id/message-buckets', requireAuth, (req: AuthedRequest, res) => {
+  if (!isMemberOf(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Not a member of this conversation' });
+    return;
+  }
+  const rows = db.prepare('SELECT id, created_at FROM messages WHERE conversation_id = ? AND deleted_for_everyone = 0 ORDER BY created_at DESC LIMIT 200').all(req.params.id) as Array<Record<string, unknown>>;
+  const buckets: Array<{ label: string; first_index: number; count: number }> = [];
+  rows.forEach((row, index) => {
+    const label = dateBucket(row.created_at);
+    if (!buckets.length || buckets[buckets.length - 1].label !== label) buckets.push({ label, first_index: index, count: 0 });
+    buckets[buckets.length - 1].count += 1;
+  });
+  res.json({ buckets });
+});
+
+// ---------- BUSINESS TOOLS ----------
+
+function businessProfileFor(userId: string): BusinessProfile {
+  const row = db.prepare('SELECT * FROM business_profiles WHERE user_id = ?').get(userId) as Record<string, unknown> | undefined;
+  return normalizeBusiness(row ?? {});
+}
+
+app.get('/api/business/profile', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ profile: businessProfileFor(req.auth!.userId), categories: BUSINESS_CATEGORIES });
+});
+
+app.put('/api/business/profile', requireAuth, (req: AuthedRequest, res) => {
+  const problem = businessError(req.body);
+  if (problem) {
+    res.status(400).json({ error: problem });
+    return;
+  }
+  const profile = normalizeBusiness(req.body);
+  db.prepare(
+    `INSERT INTO business_profiles (user_id, name, category, description, address, hours, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, category = excluded.category, description = excluded.description, address = excluded.address, hours = excluded.hours, updated_at = excluded.updated_at`
+  ).run(req.auth!.userId, profile.name, profile.category, profile.description, profile.address, profile.hours, new Date().toISOString());
+  res.json({ profile });
+});
+
+app.get('/api/business/catalogue', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT * FROM catalogue_items WHERE user_id = ? ORDER BY created_at DESC').all(req.auth!.userId) as CatalogueItem[];
+  res.json({ items: rows.map((row) => ({ ...row, line: catalogueLine(row) })), limit: CATALOGUE_LIMIT });
+});
+
+app.post('/api/business/catalogue', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const count = (db.prepare('SELECT COUNT(*) AS cnt FROM catalogue_items WHERE user_id = ?').get(userId) as { cnt: number }).cnt;
+  const problem = catalogueError(req.body, Number(count));
+  if (problem) {
+    res.status(400).json({ error: problem });
+    return;
+  }
+  const item = normalizeCatalogueItem(req.body);
+  const id = newId('cat');
+  db.prepare('INSERT INTO catalogue_items (id, user_id, name, price_cents, currency, image_path, available, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)').run(
+    id,
+    userId,
+    item.name,
+    item.price_cents,
+    item.currency,
+    item.image_path,
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, ...item, line: catalogueLine(item) });
+});
+
+app.patch('/api/business/catalogue/:id', requireAuth, (req: AuthedRequest, res) => {
+  const available = (req.body ?? {}).available === false || (req.body ?? {}).available === 0 ? 0 : 1;
+  const result = db.prepare('UPDATE catalogue_items SET available = ? WHERE id = ? AND user_id = ?').run(available, req.params.id, req.auth!.userId);
+  res.json({ ok: true, available: Boolean(available), updated: Number(result.changes) });
+});
+
+app.delete('/api/business/catalogue/:id', requireAuth, (req: AuthedRequest, res) => {
+  const result = db.prepare('DELETE FROM catalogue_items WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true, removed: Number(result.changes) });
+});
+
+app.get('/api/business/auto-replies', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT kind, text, enabled FROM auto_replies WHERE user_id = ?').all(req.auth!.userId) as Array<Record<string, unknown>>;
+  const map: Record<string, { text: string; enabled: boolean }> = {};
+  for (const row of rows) map[String(row.kind)] = { text: String(row.text), enabled: Boolean(row.enabled) };
+  res.json({ greeting: map.greeting ?? { text: '', enabled: false }, away: map.away ?? { text: '', enabled: false } });
+});
+
+app.put('/api/business/auto-replies', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  for (const kind of ['greeting', 'away']) {
+    const input = body[kind];
+    if (!input || typeof input !== 'object') continue;
+    const record = input as Record<string, unknown>;
+    const text = awayText(record.text);
+    if (!text) continue;
+    db.prepare(
+      `INSERT INTO auto_replies (id, user_id, kind, text, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, kind) DO UPDATE SET text = excluded.text, enabled = excluded.enabled, updated_at = excluded.updated_at`
+    ).run(newId('ar'), userId, kind, text, record.enabled === false || record.enabled === 0 ? 0 : 1, new Date().toISOString());
+  }
+  const rows = db.prepare('SELECT kind, text, enabled FROM auto_replies WHERE user_id = ?').all(userId) as Array<Record<string, unknown>>;
+  res.json({ ok: true, auto_replies: rows });
+});
+
+app.get('/api/business/search', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT name, category, description, address, hours FROM business_profiles LIMIT 500').all() as BusinessProfile[];
+  res.json({ results: businessSearch(rows, req.query.q).slice(0, 50) });
+});
+
+app.get('/api/business/stats', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const rows = db
+    .prepare(
+      `SELECT m.sender_id, m.created_at FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id WHERE cm.user_id = ? AND m.sender_id != ? LIMIT 2000`
+    )
+    .all(userId, userId) as Array<Record<string, unknown>>;
+  res.json({ stats: businessStats(rows), profile: businessProfileFor(userId) });
+});
+
 
 // ---------- THREADS ----------
 

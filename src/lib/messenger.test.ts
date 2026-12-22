@@ -113,6 +113,44 @@ import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage,
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import {
+  PIN_LIMIT,
+  QUICK_REPLY_LIMIT,
+  applyCannedResponse,
+  canPin,
+  chatTitle,
+  counterSummary,
+  dateBucket,
+  emptyStateTip,
+  filterChats,
+  isArchived,
+  isPinned,
+  jumpToDateIndex,
+  markAllReadTargets,
+  normalizeSort,
+  quickReplyError,
+  quickReplyText,
+  shouldShowDivider,
+  sortChats as sortChatList,
+} from './chatTools';
+import {
+  BUSINESS_CATEGORIES,
+  CATALOGUE_LIMIT,
+  autoReplyFor,
+  availableItems,
+  awayText,
+  businessError,
+  businessName,
+  businessSearch,
+  businessStats,
+  catalogueError,
+  catalogueLine,
+  formatPrice,
+  normalizeBusiness,
+  normalizeCatalogueItem,
+  normalizeCategory,
+  parsePrice,
+} from './business';
+import {
   threadList,
   threadParticipants,
   threadReplies,
@@ -1926,7 +1964,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 75);
+  assert.equal(sqlite.size, 79);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -5288,4 +5326,130 @@ test('Threads, stickers, transcripts and translation helpers', () => {
   }
   assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS sticker_packs/);
   assert.match(repoFile('supabase/migrations/202612220022_mp_threads_stickers.sql'), /CREATE TABLE IF NOT EXISTS public\.mp_voice_transcripts/);
+});
+
+test('Chat tools and business tools helpers', () => {
+  const chats = [
+    { id: 'c1', title: 'Zoe', type: 'direct', is_pinned: 1, unread_count: 2, last_message_at: '2026-12-01T10:00:00Z' },
+    { id: 'c2', title: 'Alpha', type: 'group', is_pinned: 0, unread_count: 0, last_message_at: '2026-12-03T10:00:00Z' },
+    { id: 'c3', title: 'Old', type: 'direct', is_pinned: 0, unread_count: 5, is_archived: 1, last_message_at: '2026-11-01T10:00:00Z' },
+  ];
+  // Sorting and filtering.
+  assert.equal(normalizeSort('Oldest'), 'oldest');
+  assert.equal(normalizeSort('az'), 'alphabetical');
+  assert.equal(normalizeSort('bad'), 'newest');
+  assert.equal(chatTitle({ title: '' }), 'Chat');
+  assert.equal(isPinned(chats[0]), true);
+  assert.equal(isArchived(chats[2]), true);
+  assert.equal(sortChatList(chats, 'newest')[0].id, 'c1');
+  assert.equal(sortChatList(chats, 'oldest')[1].id, 'c3');
+  assert.equal(sortChatList(chats, 'unread')[0].id, 'c1');
+  assert.equal(sortChatList(chats, 'unread')[1].id, 'c3');
+  assert.equal(sortChatList(chats, 'alphabetical')[0].id, 'c1');
+  assert.equal(sortChatList(chats, 'alphabetical')[1].id, 'c2');
+  assert.equal(filterChats(chats, 'all').length, 2);
+  assert.equal(filterChats(chats, 'unread').length, 2);
+  assert.equal(filterChats(chats, 'groups').length, 1);
+  assert.equal(filterChats(chats, 'pinned').length, 1);
+  assert.equal(filterChats(chats, 'archived').length, 1);
+  assert.equal(filterChats(chats, 'all', 'alp').length, 1);
+  assert.equal(PIN_LIMIT, 5);
+  assert.equal(canPin({ is_pinned: 1 }, 9).ok, true);
+  assert.equal(canPin({ is_pinned: 0 }, 5).ok, false);
+  assert.equal(canPin({ is_pinned: 0 }, 4).ok, true);
+  assert.deepEqual(markAllReadTargets(chats, 'unread'), ['c1', 'c3']);
+  assert.equal(emptyStateTip('unread'), 'You read all your messages');
+  assert.equal(emptyStateTip('groups'), 'No groups yet. Make one from the plus button');
+  const counters = counterSummary(chats);
+  assert.equal(counters.chats, 2);
+  assert.equal(counters.unread, 7);
+  assert.equal(counters.pinned, 1);
+  assert.equal(counters.archived, 1);
+
+  // Dates.
+  const now = new Date('2026-12-22T12:00:00Z');
+  assert.equal(dateBucket('2026-12-22T08:00:00Z', now), 'Today');
+  assert.equal(dateBucket('2026-12-21T08:00:00Z', now), 'Yesterday');
+  assert.equal(dateBucket('2026-12-19T08:00:00Z', now), 'This week');
+  assert.equal(dateBucket('2026-10-02T08:00:00Z', now), 'October 2, 2026');
+  assert.equal(dateBucket('', now), 'Older');
+  const jumpRows = [{ created_at: '2026-12-01T10:00:00Z' }, { created_at: '2026-12-05T10:00:00Z' }, { created_at: '2026-12-09T10:00:00Z' }];
+  assert.equal(jumpToDateIndex(jumpRows, '2026-12-04T00:00:00Z'), 1);
+  assert.equal(jumpToDateIndex(jumpRows, '2026-12-31T00:00:00Z'), 2);
+  assert.equal(jumpToDateIndex(jumpRows, 'bad'), -1);
+  assert.equal(shouldShowDivider('2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z'), true);
+  assert.equal(shouldShowDivider('', '2026-12-01T11:00:00Z'), false);
+
+  // Quick replies.
+  assert.equal(quickReplyText('  hi   there '), 'hi there');
+  assert.equal(quickReplyError('', 0), 'Write the quick reply');
+  assert.equal(quickReplyError('hi', 30), 'You can keep 30 quick replies');
+  assert.equal(quickReplyError('hi', 0), null);
+  assert.equal(QUICK_REPLY_LIMIT, 30);
+  assert.equal(applyCannedResponse('Hi {name}, order {order} is ready', { name: 'Sam', order: '12' }), 'Hi Sam, order 12 is ready');
+  assert.equal(applyCannedResponse('Hello {missing}', {}), 'Hello');
+
+  // Business.
+  assert.equal(businessName('  My  Shop '), 'My Shop');
+  assert.equal(normalizeCategory('Food'), 'food');
+  assert.equal(normalizeCategory('space'), 'other');
+  assert.equal(BUSINESS_CATEGORIES.length, 8);
+  const profile = normalizeBusiness({ name: 'Sipho Store', category: 'retail', description: 'We sell fast', address: 'Mbabane', hours: '8-5' });
+  assert.equal(profile.name, 'Sipho Store');
+  assert.equal(profile.hours, '8-5');
+  assert.equal(businessError({ name: '' }), 'Add the business name');
+  assert.equal(businessError({ name: 'Shop', description: 'short' }), 'The description is too short');
+  assert.equal(businessError({ name: 'Shop' }), null);
+  assert.equal(formatPrice(1500, 'SZL'), 'SZL 15.00');
+  assert.equal(formatPrice(990, 'usd'), 'USD 9.90');
+  assert.equal(parsePrice('15.50'), 1550);
+  assert.equal(parsePrice('15,50'), 1550);
+  assert.equal(parsePrice(''), null);
+  assert.equal(catalogueError({ name: '' }, 0), 'Add the item name');
+  assert.equal(catalogueError({ name: 'Bag', price: '' }, 0), 'Add a price');
+  assert.equal(catalogueError({ name: 'Bag', price: '20' }, 100), 'You can list 100 items');
+  assert.equal(catalogueError({ name: 'Bag', price: '20' }, 0), null);
+  assert.equal(CATALOGUE_LIMIT, 100);
+  const item = normalizeCatalogueItem({ name: '  Red bag ', price: '20.00', currency: 'szl' });
+  assert.equal(item.name, 'Red bag');
+  assert.equal(item.price_cents, 2000);
+  assert.equal(item.currency, 'SZL');
+  assert.equal(catalogueLine(item), 'Red bag - SZL 20.00');
+  assert.equal(availableItems([{ available: 0 }, { available: 1 }, {}]).length, 2);
+  assert.equal(awayText('  Back  soon '), 'Back soon');
+  assert.equal(autoReplyFor('away', { away: 'Back soon', enabled: true }), 'Back soon');
+  assert.equal(autoReplyFor('away', { away: 'Back soon', enabled: false }), null);
+  assert.equal(autoReplyFor('greeting', { greeting: 'Hello' }), 'Hello');
+  assert.equal(businessSearch([profile], 'mbabane').length, 1);
+  assert.equal(businessSearch([profile], 'zzz').length, 0);
+  const today = new Date().toISOString();
+  const stats = businessStats([{ sender_id: 'u1', created_at: today }, { sender_id: 'u2', created_at: '2020-01-01T00:00:00Z' }, { sender_id: 'u1', created_at: today }]);
+  assert.equal(stats.total, 3);
+  assert.equal(stats.today, 2);
+  assert.equal(stats.customers, 2);
+
+  // Routes.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/chats/tools'",
+    "app.get('/api/chats/sorted'",
+    "app.post('/api/chats/mark-all-read'",
+    "app.post('/api/chats/:id/pin'",
+    "app.get('/api/quick-replies'",
+    "app.post('/api/quick-replies'",
+    "app.get('/api/conversations/:id/messages/jump'",
+    "app.get('/api/conversations/:id/message-buckets'",
+    "app.get('/api/business/profile'",
+    "app.put('/api/business/profile'",
+    "app.get('/api/business/catalogue'",
+    "app.post('/api/business/catalogue'",
+    "app.get('/api/business/auto-replies'",
+    "app.put('/api/business/auto-replies'",
+    "app.get('/api/business/search'",
+    "app.get('/api/business/stats'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS catalogue_items/);
+  assert.match(repoFile('supabase/migrations/202612220023_mp_chat_business_tools.sql'), /CREATE TABLE IF NOT EXISTS public\.mp_auto_replies/);
 });
