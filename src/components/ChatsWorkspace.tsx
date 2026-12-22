@@ -17,6 +17,7 @@ import {
   History,
   Image as ImageIcon,
   Lock,
+  Megaphone,
   MessageSquare,
   Mic,
   MoreVertical,
@@ -71,6 +72,7 @@ import { copyToClipboard } from '../lib/profilePhoto';
 import { cleanTextForSpeech, pickVoiceForLanguage, getAvailableVoices } from '../lib/readAloud';
 import { analyzeScamRisk } from '../lib/scamShield';
 import { lockChat, unlockChat, isChatLocked, getLockedChatIds, hideLockedChatPreview, canOpenLockedChat } from '../lib/chatLock';
+import { getBroadcastLists, createBroadcastList, renameBroadcastList, deleteBroadcastList, getBroadcastContacts, sendBroadcast, retryFailedBroadcast } from '../lib/broadcastList';
 import { compressImageFile, formatSavedBytes } from '../lib/imageCompression';
 import { addSessionSavedBytes, imageQualityForDataSaver, readSessionSavedBytes } from '../lib/dataSaver';
 import { messageCacheKey, readCachedJson, writeCachedJson } from '../lib/offlineCache';
@@ -228,6 +230,15 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [groupTitle, setGroupTitle] = useState('');
   const [groupDesc, setGroupDesc] = useState('');
   const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
+  const [showBroadcastLists, setShowBroadcastLists] = useState(false);
+  const [showNewBroadcastList, setShowNewBroadcastList] = useState(false);
+  const [broadcastListName, setBroadcastListName] = useState('');
+  const [selectedBroadcastContacts, setSelectedBroadcastContacts] = useState<string[]>([]);
+  const [showNewBroadcast, setShowNewBroadcast] = useState(false);
+  const [broadcastSelectedListId, setBroadcastSelectedListId] = useState<string | null>(null);
+  const [broadcastMessageText, setBroadcastMessageText] = useState('');
+  const [broadcastProgress, setBroadcastProgress] = useState<{ sent: number; total: number } | null>(null);
+  const [broadcastFailed, setBroadcastFailed] = useState<string[]>([]);
   const [showSafetyModal, setShowSafetyModal] = useState(false);
   const [showGalleryModal, setShowGalleryModal] = useState(false);
   const [galleryTab, setGalleryTab] = useState<'media' | 'docs' | 'links' | 'pinned'>('media');
@@ -2546,6 +2557,24 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               <Plus className="w-4 h-4 text-ink-3" />
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                setShowNewChat(false);
+                setShowBroadcastLists(true);
+              }}
+              className="w-full flex items-center gap-3 p-3 rounded-2xl surface-2 hover:bg-[var(--surface-3)] transition-colors text-left mb-3"
+            >
+              <span className="w-10 h-10 rounded-xl accent-bg text-white flex items-center justify-center shrink-0">
+                <Megaphone className="w-5 h-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-sm">{t("New broadcast")}</span>
+                <span className="block text-xs text-ink-3">{t("Send one message to many contacts")}</span>
+              </span>
+              <Plus className="w-4 h-4 text-ink-3" />
+            </button>
+
             <div className="relative mb-2">
               <Search className="w-4 h-4 text-ink-3 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -3318,6 +3347,172 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Broadcast Lists Management */}
+      {showBroadcastLists && (
+        <div role="dialog" aria-modal="true" className="sheet-overlay" onClick={() => setShowBroadcastLists(false)}>
+          <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-bold">{t('Broadcast lists')}</h2>
+              <button type="button" onClick={() => setShowBroadcastLists(false)} aria-label={t('Close')} className="icon-btn">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => { setBroadcastListName(''); setSelectedBroadcastContacts([]); setShowNewBroadcastList(true); }}
+              className="btn btn-primary w-full"
+            >
+              <Plus className="w-4 h-4" /> {t('New broadcast list')}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setBroadcastSelectedListId(null); setBroadcastMessageText(''); setBroadcastProgress(null); setBroadcastFailed([]); setShowNewBroadcast(true); }}
+              className="btn btn-secondary w-full"
+            >
+              <Megaphone className="w-4 h-4" /> {t('New broadcast')}
+            </button>
+            <div className="space-y-2 max-h-60 overflow-y-auto thin-scroll">
+              {getBroadcastLists(currentUser?.id || '', undefined).length === 0 ? (
+                <p className="text-xs text-ink-3 text-center py-4">{t('No broadcast lists yet')}</p>
+              ) : (
+                getBroadcastLists(currentUser?.id || '', undefined).map((l) => (
+                  <div key={l.id} className="flex items-center gap-2 p-2 rounded-xl surface-2">
+                    <span className="flex-1 font-semibold text-sm truncate">{l.name} ({l.contactIds.length})</span>
+                    <button
+                      type="button"
+                      onClick={() => { const n = window.prompt(t('Rename broadcast list'), l.name); if (n) renameBroadcastList(currentUser?.id || '', l.id, n); setShowBroadcastLists(true); }}
+                      className="icon-btn"
+                      aria-label={t('Rename broadcast list')}
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { deleteBroadcastList(currentUser?.id || '', l.id); setShowBroadcastLists(true); }}
+                      className="icon-btn"
+                      aria-label={t('Delete broadcast list')}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* New Broadcast List */}
+      {showNewBroadcastList && (
+        <div role="dialog" aria-modal="true" className="sheet-overlay" onClick={() => setShowNewBroadcastList(false)}>
+          <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-bold">{t('New broadcast list')}</h2>
+              <button type="button" onClick={() => setShowNewBroadcastList(false)} className="icon-btn"><X className="w-5 h-5" /></button>
+            </div>
+            <div>
+              <label className="field-label">{t('Broadcast list name')}</label>
+              <input className="input" value={broadcastListName} onChange={(e) => setBroadcastListName(e.target.value)} placeholder={t('Broadcast list name')} />
+            </div>
+            <div>
+              <span className="field-label">{t('Pick contacts')}</span>
+              <div className="max-h-48 overflow-y-auto space-y-0.5 surface-2 rounded-2xl p-1.5 thin-scroll">
+                {contacts.length === 0 ? (
+                  <p className="text-xs text-ink-3 p-3 text-center">{t('No contacts yet')}</p>
+                ) : (
+                  contacts.map((c) => {
+                    const checked = selectedBroadcastContacts.includes(c.contact_user_id);
+                    return (
+                      <label key={c.contact_user_id} className={`flex items-center gap-3 p-2 rounded-xl text-sm cursor-pointer ${checked ? 'bg-[color-mix(in_srgb,var(--accent-color)_12%,transparent)]' : 'hover:bg-[var(--surface-3)]'}`}>
+                        <input type="checkbox" className="w-4 h-4" checked={checked} onChange={(e) => setSelectedBroadcastContacts((prev) => e.target.checked ? [...prev, c.contact_user_id] : prev.filter((id) => id !== c.contact_user_id))} />
+                        <span className="truncate font-medium">{c.local_alias || c.display_name || c.phone_e164}</span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary w-full"
+              disabled={!broadcastListName.trim() || selectedBroadcastContacts.length === 0}
+              onClick={() => {
+                createBroadcastList(currentUser?.id || '', broadcastListName, selectedBroadcastContacts);
+                setShowNewBroadcastList(false);
+                setShowBroadcastLists(true);
+              }}
+            >
+              {t('Create broadcast list')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* New Broadcast */}
+      {showNewBroadcast && (
+        <div role="dialog" aria-modal="true" className="sheet-overlay" onClick={() => setShowNewBroadcast(false)}>
+          <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-bold">{t('New broadcast')}</h2>
+              <button type="button" onClick={() => setShowNewBroadcast(false)} className="icon-btn"><X className="w-5 h-5" /></button>
+            </div>
+            <div>
+              <label className="field-label">{t('Broadcast lists')}</label>
+              <select className="input" value={broadcastSelectedListId || ''} onChange={(e) => setBroadcastSelectedListId(e.target.value || null)}>
+                <option value="">{t('Pick contacts')}</option>
+                {getBroadcastLists(currentUser?.id || '', undefined).map((l) => (
+                  <option key={l.id} value={l.id}>{l.name} ({l.contactIds.length})</option>
+                ))}
+              </select>
+            </div>
+            {broadcastSelectedListId && (
+              <div className="text-xs text-ink-3">{getBroadcastContacts(getBroadcastLists(currentUser?.id || '', undefined).find((l) => l.id === broadcastSelectedListId) || null).length}</div>
+            )}
+            <div>
+              <label className="field-label">{t('Message')}</label>
+              <textarea className="input" rows={3} value={broadcastMessageText} onChange={(e) => setBroadcastMessageText(e.target.value)} placeholder={t('Type a message')} />
+            </div>
+            {broadcastProgress && (
+              <p className="text-sm font-semibold">{t('Sent {sent} of {total}', { sent: broadcastProgress.sent, total: broadcastProgress.total })}</p>
+            )}
+            {broadcastFailed.length > 0 && (
+              <p className="text-xs text-red-600">{t('Broadcast failed for some contacts')}</p>
+            )}
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setShowNewBroadcast(false)} className="btn btn-secondary flex-1">{t('Cancel')}</button>
+              <button
+                type="button"
+                className="btn btn-primary flex-1"
+                disabled={!broadcastSelectedListId || !broadcastMessageText.trim() || (broadcastProgress !== null && broadcastProgress.sent < broadcastProgress.total && broadcastFailed.length === 0)}
+                onClick={async () => {
+                  const list = getBroadcastLists(currentUser?.id || '', undefined).find((l) => l.id === broadcastSelectedListId);
+                  if (!list) return;
+                  const ids = getBroadcastContacts(list);
+                  const targets = broadcastFailed.length > 0 ? broadcastFailed : ids;
+                  setBroadcastProgress({ sent: 0, total: targets.length });
+                  setBroadcastFailed([]);
+                  const sendOne = async (contactId: string) => {
+                    const res = await apiFetch<{ conversationId: string }>('/api/conversations/direct', { method: 'POST', body: JSON.stringify({ peerUserId: contactId }) });
+                    await apiFetch(`/api/conversations/${res.conversationId}/messages`, { method: 'POST', body: JSON.stringify({ body: broadcastMessageText.trim(), msg_type: 'text' }) });
+                  };
+                  const r = await sendBroadcast(targets, sendOne, {
+                    pauseMs: 300,
+                    onProgress: (sent, total) => setBroadcastProgress({ sent, total }),
+                  });
+                  setBroadcastProgress({ sent: r.sent, total: r.total });
+                  setBroadcastFailed(r.failed);
+                  if (r.failed.length === 0) {
+                    showActionNotice?.(t('Broadcast sent'));
+                  }
+                }}
+              >
+                {broadcastFailed.length > 0 ? t('Retry failed') : t('Send broadcast')}
+              </button>
+            </div>
           </div>
         </div>
       )}
