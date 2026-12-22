@@ -681,6 +681,44 @@ CREATE TABLE IF NOT EXISTS public.mp_tasks (
   source_message_id TEXT,
   due_at TEXT,
   completed INTEGER NOT NULL DEFAULT 0,
+  list_id TEXT,
+  assigned_to TEXT,
+  shared_with_json TEXT NOT NULL DEFAULT '[]',
+  remind_at TEXT,
+  remind_done INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_task_lists (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_saved_folders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_saved_messages (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  message_id TEXT NOT NULL,
+  folder_id TEXT,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_message_reminders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  message_id TEXT,
+  remind_at TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  done INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 
@@ -1078,6 +1116,10 @@ DECLARE
     'mp_post_reports',
     'mp_user_follows',
     'mp_tasks',
+    'mp_task_lists',
+    'mp_saved_folders',
+    'mp_saved_messages',
+    'mp_message_reminders',
     'mp_notes',
     'mp_calendar_events',
     'mp_notifications',

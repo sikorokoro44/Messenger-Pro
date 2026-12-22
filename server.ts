@@ -123,6 +123,21 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  canEditTask,
+  canSeeTask,
+  groupSaved,
+  normalizeFolderName,
+  normalizeReminderTime,
+  normalizeTaskListName,
+  reminderDue,
+  reminderText,
+  searchSaved,
+  taskFromMessage,
+  taskReminderDue,
+  taskStats,
+  validateTaskInput,
+} from './src/lib/productivity';
+import {
   addRecentSearch,
   groupSearchSections,
   messageMatchesFilters,
@@ -6935,36 +6950,323 @@ app.get('/api/search', requireAuth, (req: AuthedRequest, res) => {
   });
 });
 
+function canUserSeeMessage(messageId: string, userId: string): boolean {
+  const row = db
+    .prepare(
+      `SELECT m.id FROM messages m
+       JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = ?
+       WHERE m.id = ? AND m.deleted_for_everyone = 0 LIMIT 1`
+    )
+    .get(userId, messageId);
+  return Boolean(row);
+}
+
+function taskRowFor(id: string): Record<string, unknown> | undefined {
+  return db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+}
+
 app.get('/api/tasks', requireAuth, (req: AuthedRequest, res) => {
-  const rows = db.prepare('SELECT * FROM tasks WHERE user_id = ? ORDER BY completed ASC, created_at DESC').all(req.auth!.userId) as Array<Record<string, unknown>>;
-  res.json({ tasks: rows.map((r) => ({ ...r, completed: Boolean(r.completed) })) });
+  const userId = req.auth!.userId;
+  const rows = db
+    .prepare(
+      `SELECT t.*, u.display_name as assigned_name FROM tasks t LEFT JOIN users u ON u.id = t.assigned_to
+       WHERE t.user_id = ? OR t.assigned_to = ? OR t.shared_with_json LIKE ?
+       ORDER BY t.completed ASC, t.created_at DESC`
+    )
+    .all(userId, userId, `%"${userId}"%`) as Array<Record<string, unknown>>;
+  const mapped = rows.map((r) => ({
+    ...r,
+    completed: Boolean(r.completed),
+    remind_done: Boolean(r.remind_done),
+    shared_with: normalizeSharedWith(r.shared_with_json),
+  }));
+  res.json({ tasks: mapped, stats: taskStats(mapped) });
+});
+
+function normalizeSharedWith(value: unknown): string[] {
+  if (Array.isArray(value)) return [...new Set(value.map(String).filter(Boolean))];
+  if (typeof value !== 'string' || !value.trim()) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? [...new Set(parsed.map(String).filter(Boolean))] : [];
+  } catch {
+    return [];
+  }
+}
+
+app.get('/api/tasks/stats', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const rows = db.prepare('SELECT * FROM tasks WHERE user_id = ?').all(userId) as Array<Record<string, unknown>>;
+  res.json({ stats: taskStats(rows) });
 });
 
 app.post('/api/tasks', requireAuth, (req: AuthedRequest, res) => {
-  const { title, description = '', source_message_id = null, due_at = null } = req.body as Record<string, unknown>;
-  if (!String(title ?? '').trim()) {
-    res.status(400).json({ error: 'Task title required' });
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const fromMessage = body.messageId ? db.prepare('SELECT m.*, u.display_name as sender_name FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.id = ?').get(String(body.messageId)) as Record<string, unknown> | undefined : undefined;
+  const built = fromMessage && canUserSeeMessage(String(body.messageId), req.auth!.userId) ? taskFromMessage(fromMessage) : null;
+  const check = validateTaskInput(
+    {
+      title: body.title ?? built?.title,
+      description: body.description ?? built?.description ?? '',
+      due_at: body.due_at,
+      list_id: body.list_id,
+      assigned_to: body.assigned_to,
+      shared_with: body.shared_with,
+      remind_at: body.remind_at,
+    },
+    Date.now()
+  );
+  if (!check.ok) {
+    res.status(400).json({ error: check.error });
     return;
   }
+  const value = check.value;
   const id = newId('tsk');
-  db.prepare(`INSERT INTO tasks (id, user_id, title, description, source_message_id, due_at, completed, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)`)
-    .run(id, req.auth!.userId, String(title).trim(), String(description), source_message_id ? String(source_message_id) : null, due_at ? String(due_at) : null, new Date().toISOString());
+  db.prepare(
+    `INSERT INTO tasks (id, user_id, title, description, source_message_id, due_at, completed, list_id, assigned_to, shared_with_json, remind_at, remind_done, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?)`
+  ).run(
+    id,
+    req.auth!.userId,
+    value.title,
+    value.description,
+    built?.source_message_id ?? (body.source_message_id ? String(body.source_message_id) : null),
+    value.due_at,
+    value.list_id,
+    value.assigned_to,
+    JSON.stringify(value.shared_with),
+    value.remind_at,
+    new Date().toISOString()
+  );
   res.status(201).json({ id });
 });
 
 app.patch('/api/tasks/:id', requireAuth, (req: AuthedRequest, res) => {
-  const { completed, title } = req.body as { completed?: boolean; title?: string };
+  const task = taskRowFor(req.params.id);
+  if (!task || !canSeeTask(task, req.auth!.userId)) {
+    res.status(404).json({ error: 'Task not found' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const { completed } = body as { completed?: boolean };
   if (completed !== undefined) {
-    db.prepare('UPDATE tasks SET completed = ? WHERE id = ? AND user_id = ?').run(completed ? 1 : 0, req.params.id, req.auth!.userId);
+    db.prepare('UPDATE tasks SET completed = ? WHERE id = ?').run(completed ? 1 : 0, req.params.id);
   }
-  if (title !== undefined) {
-    db.prepare('UPDATE tasks SET title = ? WHERE id = ? AND user_id = ?').run(title, req.params.id, req.auth!.userId);
+  if (canEditTask(task, req.auth!.userId)) {
+    if (typeof body.title === 'string' && body.title.trim()) {
+      db.prepare('UPDATE tasks SET title = ? WHERE id = ?').run(body.title.trim().slice(0, 200), req.params.id);
+    }
+    if (body.list_id !== undefined) {
+      db.prepare('UPDATE tasks SET list_id = ? WHERE id = ?').run(String(body.list_id ?? '').trim() || null, req.params.id);
+    }
+    if (body.assigned_to !== undefined) {
+      db.prepare('UPDATE tasks SET assigned_to = ? WHERE id = ?').run(String(body.assigned_to ?? '').trim() || null, req.params.id);
+    }
+    if (body.shared_with !== undefined) {
+      db.prepare('UPDATE tasks SET shared_with_json = ? WHERE id = ?').run(JSON.stringify(normalizeSharedWith(body.shared_with)), req.params.id);
+    }
+    if (body.remind_at !== undefined) {
+      if (body.remind_at === null || body.remind_at === '') {
+        db.prepare('UPDATE tasks SET remind_at = NULL, remind_done = 0 WHERE id = ?').run(req.params.id);
+      } else {
+        const check = normalizeReminderTime(body.remind_at, Date.now());
+        if (check.error) {
+          res.status(400).json({ error: check.error });
+          return;
+        }
+        db.prepare('UPDATE tasks SET remind_at = ?, remind_done = 0 WHERE id = ?').run(check.value, req.params.id);
+      }
+    }
+    if (body.due_at !== undefined) {
+      if (body.due_at === null || body.due_at === '') {
+        db.prepare('UPDATE tasks SET due_at = NULL WHERE id = ?').run(req.params.id);
+      } else {
+        const due = new Date(String(body.due_at));
+        if (Number.isNaN(due.getTime())) {
+          res.status(400).json({ error: 'Choose a valid deadline' });
+          return;
+        }
+        db.prepare('UPDATE tasks SET due_at = ? WHERE id = ?').run(due.toISOString(), req.params.id);
+      }
+    }
+    if (body.description !== undefined) {
+      db.prepare('UPDATE tasks SET description = ? WHERE id = ?').run(String(body.description ?? '').slice(0, 2000), req.params.id);
+    }
   }
+  const updated = taskRowFor(req.params.id) as Record<string, unknown>;
+  res.json({ ok: true, task: { ...updated, completed: Boolean(updated.completed), remind_done: Boolean(updated.remind_done) } });
+});
+
+app.post('/api/tasks/:id/reminded', requireAuth, (req: AuthedRequest, res) => {
+  const task = taskRowFor(req.params.id);
+  if (!task || !canSeeTask(task, req.auth!.userId)) {
+    res.status(404).json({ error: 'Task not found' });
+    return;
+  }
+  db.prepare('UPDATE tasks SET remind_done = 1 WHERE id = ?').run(req.params.id);
   res.json({ ok: true });
 });
 
+app.get('/api/tasks/due-reminders', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const rows = db.prepare('SELECT * FROM tasks WHERE user_id = ? OR assigned_to = ? OR shared_with_json LIKE ?').all(userId, userId, `%"${userId}"%`) as Array<Record<string, unknown>>;
+  res.json({ reminders: rows.filter((row) => taskReminderDue(row, Date.now())).map((row) => ({ ...row, text: String(row.title ?? '') })) });
+});
+
 app.delete('/api/tasks/:id', requireAuth, (req: AuthedRequest, res) => {
-  db.prepare('DELETE FROM tasks WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  const task = taskRowFor(req.params.id);
+  if (!task || !canEditTask(task, req.auth!.userId)) {
+    res.status(404).json({ error: 'Task not found' });
+    return;
+  }
+  db.prepare('DELETE FROM tasks WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+app.get('/api/task-lists', requireAuth, (req: AuthedRequest, res) => {
+  const lists = db.prepare('SELECT * FROM task_lists WHERE user_id = ? ORDER BY created_at ASC').all(req.auth!.userId);
+  res.json({ lists });
+});
+
+app.post('/api/task-lists', requireAuth, (req: AuthedRequest, res) => {
+  const name = normalizeTaskListName((req.body as Record<string, unknown>)?.name);
+  const id = newId('tl');
+  db.prepare('INSERT INTO task_lists (id, user_id, name, created_at) VALUES (?, ?, ?, ?)').run(id, req.auth!.userId, name, new Date().toISOString());
+  res.status(201).json({ id, name });
+});
+
+app.delete('/api/task-lists/:id', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM task_lists WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  db.prepare('UPDATE tasks SET list_id = NULL WHERE list_id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true });
+});
+
+// ---------- SAVED MESSAGES, FOLDERS AND REMINDERS ----------
+
+app.get('/api/saved', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const rows = db
+    .prepare(
+      `SELECT s.*, m.body as body, m.msg_type, m.sender_id, m.created_at as message_at, f.name as folder_name
+       FROM saved_messages s LEFT JOIN messages m ON m.id = s.message_id LEFT JOIN saved_folders f ON f.id = s.folder_id
+       WHERE s.user_id = ? ORDER BY s.created_at DESC`
+    )
+    .all(userId) as Array<Record<string, unknown>>;
+  const folders = db.prepare('SELECT * FROM saved_folders WHERE user_id = ? ORDER BY created_at ASC').all(userId);
+  const q = String(req.query.q ?? '').trim();
+  const items = (q ? searchSaved(rows, q) : rows).map((row) => ({ ...row, body: safeMessagePreview(row.body) }));
+  const groups = groupSaved(items, folders as Array<Record<string, unknown>>);
+  res.json({ items, folders, groups, counts: { saved: items.length, folders: (folders as unknown[]).length } });
+});
+
+app.get('/api/saved/search', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const q = String(req.query.q ?? '').trim();
+  const rows = db
+    .prepare(
+      `SELECT s.*, m.body as body, m.msg_type, f.name as folder_name
+       FROM saved_messages s LEFT JOIN messages m ON m.id = s.message_id LEFT JOIN saved_folders f ON f.id = s.folder_id
+       WHERE s.user_id = ? ORDER BY s.created_at DESC`
+    )
+    .all(userId) as Array<Record<string, unknown>>;
+  res.json({ items: searchSaved(rows, q).map((row) => ({ ...row, body: safeMessagePreview(row.body) })), query: q });
+});
+
+app.post('/api/saved', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const messageId = String(body.messageId ?? '').trim();
+  if (!messageId || !canUserSeeMessage(messageId, userId)) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+  const existing = db.prepare('SELECT id FROM saved_messages WHERE user_id = ? AND message_id = ?').get(userId, messageId) as { id: string } | undefined;
+  if (existing) {
+    res.json({ id: existing.id, saved: true, duplicate: true });
+    return;
+  }
+  const folderId = String(body.folderId ?? body.folder_id ?? '').trim() || null;
+  if (folderId) {
+    const folder = db.prepare('SELECT id FROM saved_folders WHERE id = ? AND user_id = ?').get(folderId, userId);
+    if (!folder) {
+      res.status(404).json({ error: 'Folder not found' });
+      return;
+    }
+  }
+  const id = newId('sav');
+  db.prepare('INSERT INTO saved_messages (id, user_id, message_id, folder_id, note, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+    id,
+    userId,
+    messageId,
+    folderId,
+    String(body.note ?? '').trim().slice(0, 300),
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, saved: true });
+});
+
+app.delete('/api/saved/:id', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM saved_messages WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true, saved: false });
+});
+
+app.post('/api/saved/folders', requireAuth, (req: AuthedRequest, res) => {
+  const name = normalizeFolderName((req.body as Record<string, unknown>)?.name);
+  const id = newId('sf');
+  db.prepare('INSERT INTO saved_folders (id, user_id, name, created_at) VALUES (?, ?, ?, ?)').run(id, req.auth!.userId, name, new Date().toISOString());
+  res.status(201).json({ id, name });
+});
+
+app.delete('/api/saved/folders/:id', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM saved_folders WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  db.prepare('UPDATE saved_messages SET folder_id = NULL WHERE folder_id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true });
+});
+
+app.get('/api/reminders', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const rows = db
+    .prepare(
+      `SELECT r.*, m.body as body FROM message_reminders r LEFT JOIN messages m ON m.id = r.message_id
+       WHERE r.user_id = ? ORDER BY r.done ASC, r.remind_at ASC`
+    )
+    .all(userId) as Array<Record<string, unknown>>;
+  const now = Date.now();
+  res.json({ reminders: rows.map((row) => ({ ...row, done: Boolean(row.done), due: reminderDue(row, now), body: safeMessagePreview(row.body), text: reminderText(row) })) });
+});
+
+app.post('/api/reminders', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const when = normalizeReminderTime(body.remindAt ?? body.remind_at, Date.now());
+  if (when.error) {
+    res.status(400).json({ error: when.error });
+    return;
+  }
+  const messageId = String(body.messageId ?? '').trim() || null;
+  if (messageId && !canUserSeeMessage(messageId, userId)) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+  const id = newId('rmd');
+  db.prepare('INSERT INTO message_reminders (id, user_id, message_id, remind_at, note, done, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)').run(
+    id,
+    userId,
+    messageId,
+    when.value,
+    String(body.note ?? '').trim().slice(0, 300),
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, remind_at: when.value });
+});
+
+app.post('/api/reminders/:id/done', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('UPDATE message_reminders SET done = 1 WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true });
+});
+
+app.delete('/api/reminders/:id', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM message_reminders WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
   res.json({ ok: true });
 });
 

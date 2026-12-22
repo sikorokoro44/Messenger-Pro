@@ -113,6 +113,22 @@ import { parseWhatsAppExport, previewWhatsAppImport, isDuplicateWhatsAppMessage,
 import { validateBackupPassword, encryptBackup, decryptBackup, previewBackup, restoreBackup, isDuplicateBackupMessage, skipDuplicateBackupMessages } from './chatBackup';
 import { canEditMessage, validateEditBody, appendEditHistory, applyMessageEdit, deleteForEveryone, deleteForMeLocally, isHiddenForUser, isMessageDeleted } from './messageEdit';
 import {
+  canEditTask,
+  canSeeTask,
+  groupSaved,
+  normalizeFolderName,
+  normalizeReminderTime,
+  normalizeTaskListName,
+  reminderDue,
+  reminderText,
+  searchSaved,
+  taskFromMessage,
+  taskReminderDue,
+  taskStats,
+  toggleSaved,
+  validateTaskInput,
+} from './productivity';
+import {
   SEARCH_SCOPES,
   addRecentSearch,
   fileKindOf,
@@ -1751,7 +1767,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 60);
+  assert.equal(sqlite.size, 64);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -4301,4 +4317,110 @@ test('Search: scopes, filters, ranking, paging, suggestions and saved searches',
   assert.match(server, /paginate\(hits, page, pageSize\)/);
   assert.match(repoFile('server/db.ts'), /search_history_json TEXT NOT NULL DEFAULT '\[\]'/);
   assert.match(repoFile('supabase/migrations/202612220014_mp_search_history.sql'), /ADD COLUMN IF NOT EXISTS search_history_json/);
+});
+
+test('Productivity: saved messages, reminders, notes and tasks', () => {
+  // Reminders.
+  const now = Date.parse('2026-12-22T12:00:00.000Z');
+  assert.equal(normalizeReminderTime('', now).error, 'Choose a time for the reminder');
+  assert.equal(normalizeReminderTime('nonsense', now).error, 'Choose a valid time');
+  assert.equal(normalizeReminderTime('2026-12-22T11:00:00.000Z', now).error, 'Choose a time in the future');
+  assert.equal(normalizeReminderTime('2026-12-22T13:00:00.000Z', now).value, '2026-12-22T13:00:00.000Z');
+  assert.equal(reminderDue({ remind_at: '2026-12-22T11:00:00.000Z', done: 0 }, now), true);
+  assert.equal(reminderDue({ remind_at: '2026-12-22T13:00:00.000Z', done: 0 }, now), false);
+  assert.equal(reminderDue({ remind_at: '2026-12-22T11:00:00.000Z', done: 1 }, now), false);
+  assert.equal(reminderDue(null, now), false);
+  assert.equal(reminderText({ note: '  Check this  ' }), 'Check this');
+  assert.equal(reminderText({}), 'Reminder for a saved message');
+
+  // Saved messages and folders.
+  assert.equal(normalizeFolderName('  Work  stuff '), 'Work stuff');
+  assert.equal(normalizeFolderName(''), 'Saved');
+  const savedRows = [
+    { id: 's1', message_id: 'm1', folder_id: 'f1', note: 'Budget chat', body: 'money', folder_name: 'Work' },
+    { id: 's2', message_id: 'm2', folder_id: 'f1', note: '', body: 'report', folder_name: 'Work' },
+    { id: 's3', message_id: 'm3', folder_id: null, note: 'Mum', body: 'hi', folder_name: null },
+    { id: 's4', message_id: 'm4', folder_id: 'gone', note: '', body: 'orphan', folder_name: null },
+  ];
+  const folders = [{ id: 'f1', name: 'Work' }, { id: 'f2', name: 'Empty' }];
+  const groups = groupSaved(savedRows, folders);
+  assert.equal(groups.length, 3);
+  assert.equal(groups[0].name, 'Work');
+  assert.equal(groups[0].count, 2);
+  assert.equal(groups[1].name, 'Empty');
+  assert.equal(groups[1].count, 0);
+  assert.equal(groups[2].name, 'Saved');
+  assert.equal(groups[2].count, 2);
+  assert.deepEqual(searchSaved(savedRows, 'budget').map((row) => row.id), ['s1']);
+  assert.deepEqual(searchSaved(savedRows, 'work').map((row) => row.id), ['s1', 's2']);
+  assert.equal(searchSaved(savedRows, '').length, 4);
+  assert.equal(toggleSaved([{ message_id: 'm1' }], 'm1').saved, false);
+  assert.equal(toggleSaved([{ message_id: 'm1' }], 'm2').saved, true);
+
+  // Tasks.
+  const built = taskFromMessage({ id: 'm9', body: 'Please send the report today', sender_name: 'Thabo' });
+  assert.equal(built.title, 'Please send the report today');
+  assert.equal(built.description, 'From Thabo');
+  assert.equal(built.source_message_id, 'm9');
+  assert.equal(taskFromMessage(null).title, 'Follow up');
+  const check = validateTaskInput({ title: '  Send report  ', due_at: '2026-12-24T10:00:00.000Z', remind_at: '2026-12-23T10:00:00.000Z', assigned_to: 'usr_2', shared_with: ['usr_3', 'usr_3'] }, now);
+  assert.ok(check.ok);
+  if (check.ok) {
+    assert.equal(check.value.title, 'Send report');
+    assert.equal(check.value.assigned_to, 'usr_2');
+    assert.deepEqual(check.value.shared_with, ['usr_3']);
+    assert.equal(check.value.due_at, '2026-12-24T10:00:00.000Z');
+  }
+  assert.deepEqual(validateTaskInput({ title: '' }, now), { ok: false, error: 'Task title required' });
+  assert.deepEqual(validateTaskInput({ title: 'x', due_at: '2026-12-01T10:00:00.000Z' }, now), { ok: false, error: 'Choose a deadline in the future' });
+  assert.deepEqual(validateTaskInput({ title: 'x', due_at: 'bad' }, now), { ok: false, error: 'Choose a valid deadline' });
+  assert.deepEqual(validateTaskInput({ title: 'x', remind_at: '2026-12-01T10:00:00.000Z' }, now), { ok: false, error: 'Choose a time in the future' });
+  assert.equal(normalizeTaskListName('  Shopping  '), 'Shopping');
+  assert.equal(normalizeTaskListName(''), 'My tasks');
+  const stats = taskStats([
+    { completed: 1, due_at: '2026-12-01T10:00:00.000Z' },
+    { completed: 0, due_at: '2026-12-20T10:00:00.000Z' },
+    { completed: 0, due_at: '2026-12-30T10:00:00.000Z' },
+    { completed: false, due_at: null },
+  ]);
+  assert.deepEqual(stats, { total: 4, done: 1, open: 3, overdue: 1, percent: 25 });
+  assert.deepEqual(taskStats([]).percent, 0);
+  assert.equal(taskReminderDue({ remind_at: '2026-12-22T11:00:00.000Z', completed: 0, remind_done: 0 }, now), true);
+  assert.equal(taskReminderDue({ remind_at: '2026-12-22T11:00:00.000Z', completed: 1 }, now), false);
+  assert.equal(taskReminderDue({ remind_at: '2026-12-22T11:00:00.000Z', remind_done: 1 }, now), false);
+  assert.equal(taskReminderDue({ remind_at: '2026-12-23T11:00:00.000Z' }, now), false);
+  const owner = { id: 't1', user_id: 'usr_1', assigned_to: 'usr_2', shared_with_json: '["usr_3"]' };
+  assert.equal(canSeeTask(owner, 'usr_1'), true);
+  assert.equal(canSeeTask(owner, 'usr_2'), true);
+  assert.equal(canSeeTask(owner, 'usr_3'), true);
+  assert.equal(canSeeTask(owner, 'usr_4'), false);
+  assert.equal(canEditTask(owner, 'usr_1'), true);
+  assert.equal(canEditTask(owner, 'usr_2'), false);
+
+  // Routes and tables.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "app.get('/api/saved'",
+    "app.get('/api/saved/search'",
+    "app.post('/api/saved'",
+    "app.delete('/api/saved/:id'",
+    "app.post('/api/saved/folders'",
+    "app.delete('/api/saved/folders/:id'",
+    "app.get('/api/reminders'",
+    "app.post('/api/reminders'",
+    "app.post('/api/reminders/:id/done'",
+    "app.delete('/api/reminders/:id'",
+    "app.get('/api/task-lists'",
+    "app.post('/api/task-lists'",
+    "app.delete('/api/task-lists/:id'",
+    "app.get('/api/tasks/stats'",
+    "app.get('/api/tasks/due-reminders'",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  const schema = repoFile('server/db.ts');
+  for (const table of ['task_lists', 'saved_folders', 'saved_messages', 'message_reminders']) {
+    assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
+  }
+  assert.match(repoFile('supabase/migrations/202612220015_mp_productivity.sql'), /mp_message_reminders/);
 });

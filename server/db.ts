@@ -368,6 +368,15 @@ export function initSchema(): void {
     if (!commentSet.has('parent_id')) db.exec(`ALTER TABLE post_comments ADD COLUMN parent_id TEXT;`);
     if (!commentSet.has('edited_at')) db.exec(`ALTER TABLE post_comments ADD COLUMN edited_at TEXT;`);
   }
+  const taskCols = db.prepare(`PRAGMA table_info(tasks)`).all() as Array<{ name: string }>;
+  const taskColumnSet = new Set(taskCols.map((c) => c.name));
+  if (taskColumnSet.size > 0) {
+    if (!taskColumnSet.has('list_id')) db.exec(`ALTER TABLE tasks ADD COLUMN list_id TEXT;`);
+    if (!taskColumnSet.has('assigned_to')) db.exec(`ALTER TABLE tasks ADD COLUMN assigned_to TEXT;`);
+    if (!taskColumnSet.has('shared_with_json')) db.exec(`ALTER TABLE tasks ADD COLUMN shared_with_json TEXT NOT NULL DEFAULT '[]';`);
+    if (!taskColumnSet.has('remind_at')) db.exec(`ALTER TABLE tasks ADD COLUMN remind_at TEXT;`);
+    if (!taskColumnSet.has('remind_done')) db.exec(`ALTER TABLE tasks ADD COLUMN remind_done INTEGER NOT NULL DEFAULT 0;`);
+  }
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS social_posts (
@@ -619,6 +628,44 @@ export function initSchema(): void {
       source_message_id TEXT,
       due_at TEXT,
       completed INTEGER NOT NULL DEFAULT 0,
+      list_id TEXT,
+      assigned_to TEXT,
+      shared_with_json TEXT NOT NULL DEFAULT '[]',
+      remind_at TEXT,
+      remind_done INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS task_lists (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS saved_folders (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS saved_messages (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      message_id TEXT NOT NULL,
+      folder_id TEXT,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS message_reminders (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      message_id TEXT,
+      remind_at TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      done INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
 
