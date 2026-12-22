@@ -123,11 +123,36 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  announcementBody,
+  canAnnounce,
+  canClosePoll,
+  canPin,
+  calendarEntries,
+  eventError,
+  eventReminderDue,
+  eventReminderTime,
+  eventSummary,
+  filterMessages,
+  groupGallery,
+  mentionNotice,
+  normalizeAttendance,
+  normalizeChatFilter,
+  normalizeNotifyLevel,
+  orderPins,
+  parseMentions,
+  pinLimitReached,
+  searchMessages,
+  shouldNotify,
+  unreadCount,
+  videoMessageBody,
+} from './src/lib/groupExtras';
+import {
   GROUP_ROLES,
   activityEntry,
   activityText,
   canAssignRole,
   canManageGroup,
+  canModerate,
   canRemoveMember,
   canTransferOwnership,
   effectivePermissions,
@@ -4930,6 +4955,354 @@ app.delete('/api/groups/:id/moderators/:userId', requireAuth, (req: AuthedReques
   logGroupActivity(req.params.id, req.auth!.userId, 'role_changed', 'member');
   broadcastToUser(req.params.userId, 'group:role', { conversationId: req.params.id, role: 'member' });
   res.json({ role: 'member' });
+});
+
+function groupPermissionsFor(conversationId: string, userId: string): string[] {
+  const role = myGroupRole(conversationId, userId);
+  if (!role) return [];
+  const override = db
+    .prepare('SELECT allow_csv, deny_csv FROM group_permission_overrides WHERE conversation_id = ? AND user_id = ?')
+    .get(conversationId, userId);
+  return effectivePermissions(role, override);
+}
+
+app.post('/api/groups/:id/videos', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can share a video here' });
+    return;
+  }
+  const body = videoMessageBody((req.body as Record<string, unknown>)?.url, req.body);
+  if ('error' in body) {
+    res.status(400).json({ error: body.error });
+    return;
+  }
+  const id = newId('msg');
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, attachment_id, metadata_json, created_at)
+     VALUES (?, ?, ?, ?, 'video', NULL, ?, ?)`
+  ).run(id, req.params.id, req.auth!.userId, body.url, JSON.stringify({ caption: body.caption, quality: body.quality }), now);
+  const members = db.prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ?').all(req.params.id) as Array<{ user_id: string }>;
+  for (const member of members) {
+    broadcastToUser(member.user_id, 'group:video', { conversationId: req.params.id, messageId: id, url: body.url });
+  }
+  res.status(201).json({ id, quality: body.quality });
+});
+
+app.post('/api/groups/:id/pins', requireAuth, (req: AuthedRequest, res) => {
+  if (!canPin(groupPermissionsFor(req.params.id, req.auth!.userId), canModerate(myGroupRole(req.params.id, req.auth!.userId)))) {
+    res.status(403).json({ error: 'You cannot pin messages in this group' });
+    return;
+  }
+  const messageId = String((req.body as Record<string, unknown>)?.messageId ?? '');
+  if (!messageId) {
+    res.status(400).json({ error: 'Choose a message to pin' });
+    return;
+  }
+  const pins = db.prepare('SELECT * FROM group_message_pins WHERE conversation_id = ?').all(req.params.id);
+  if (pinLimitReached(pins)) {
+    res.status(409).json({ error: 'Unpin one message before you pin another' });
+    return;
+  }
+  db.prepare('INSERT OR IGNORE INTO group_message_pins (id, conversation_id, message_id, pinned_by, created_at) VALUES (?, ?, ?, ?, ?)').run(
+    newId('pin'),
+    req.params.id,
+    messageId,
+    req.auth!.userId,
+    new Date().toISOString()
+  );
+  res.status(201).json({ pinned: true });
+});
+
+app.get('/api/groups/:id/pins', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can see pinned messages' });
+    return;
+  }
+  const pins = db
+    .prepare(
+      `SELECT p.*, m.body, m.msg_type as kind, u.display_name as pinned_by_name
+       FROM group_message_pins p JOIN messages m ON m.id = p.message_id JOIN users u ON u.id = p.pinned_by
+       WHERE p.conversation_id = ?`
+    )
+    .all(req.params.id);
+  res.json({ pins: orderPins(pins) });
+});
+
+app.delete('/api/groups/:id/pins/:messageId', requireAuth, (req: AuthedRequest, res) => {
+  if (!canPin(groupPermissionsFor(req.params.id, req.auth!.userId), canModerate(myGroupRole(req.params.id, req.auth!.userId)))) {
+    res.status(403).json({ error: 'You cannot unpin messages in this group' });
+    return;
+  }
+  db.prepare('DELETE FROM group_message_pins WHERE conversation_id = ? AND message_id = ?').run(
+    req.params.id,
+    req.params.messageId
+  );
+  res.json({ unpinned: true });
+});
+
+app.post('/api/groups/:id/announcements', requireAuth, (req: AuthedRequest, res) => {
+  const permissions = groupPermissionsFor(req.params.id, req.auth!.userId);
+  if (!canAnnounce(permissions)) {
+    res.status(403).json({ error: 'You cannot send announcements in this group' });
+    return;
+  }
+  const body = announcementBody(req.body);
+  if ('error' in body) {
+    res.status(400).json({ error: body.error });
+    return;
+  }
+  const id = newId('ann');
+  const now = new Date().toISOString();
+  db.prepare('INSERT INTO group_announcements (id, conversation_id, author_id, text, created_at) VALUES (?, ?, ?, ?, ?)').run(
+    id,
+    req.params.id,
+    req.auth!.userId,
+    body.text,
+    now
+  );
+  logGroupActivity(req.params.id, req.auth!.userId, 'profile_updated', 'announcement');
+  res.status(201).json({ id });
+});
+
+app.get('/api/groups/:id/announcements', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can read announcements' });
+    return;
+  }
+  const rows = db
+    .prepare(
+      `SELECT a.*, u.display_name as author_name FROM group_announcements a JOIN users u ON u.id = a.author_id
+       WHERE a.conversation_id = ? ORDER BY a.created_at DESC LIMIT 30`
+    )
+    .all(req.params.id);
+  res.json({ announcements: rows });
+});
+
+app.post('/api/groups/:id/mentions', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can mention people here' });
+    return;
+  }
+  const text = String((req.body as Record<string, unknown>)?.text ?? '');
+  const mentions = parseMentions(text);
+  const names = db
+    .prepare(
+      `SELECT u.id, u.display_name, m.role FROM conversation_members m JOIN users u ON u.id = m.user_id
+       WHERE m.conversation_id = ?`
+    )
+    .all(req.params.id) as Array<Record<string, unknown>>;
+  const targets = names.filter((row) => {
+    const name = String(row.display_name ?? '').toLowerCase();
+    const role = normalizeGroupRole(row.role);
+    if (mentions.groups.length) return true;
+    if (mentions.members.some((item) => name.includes(item))) return true;
+    return mentions.roles.some((item) => role === normalizeGroupRole(item.replace(/s$/, '')));
+  });
+  const actor = db.prepare('SELECT display_name FROM users WHERE id = ?').get(req.auth!.userId) as { display_name: string };
+  const notice = mentionNotice(text, actor.display_name);
+  for (const target of targets) {
+    if (String(target.id) === req.auth!.userId) continue;
+    const level = db
+      .prepare('SELECT level FROM group_notify_settings WHERE conversation_id = ? AND user_id = ?')
+      .get(req.params.id, String(target.id)) as { level: string } | undefined;
+    if (!shouldNotify(level?.level ?? 'all', true)) continue;
+    broadcastToUser(String(target.id), 'group:mention', { conversationId: req.params.id, text: notice });
+  }
+  res.json({ mentions, targets: targets.map((row) => row.id), notice });
+});
+
+app.post('/api/polls/:id/close', requireAuth, (req: AuthedRequest, res) => {
+  const message = db.prepare('SELECT sender_id, conversation_id FROM messages WHERE id = ?').get(req.params.id) as
+    | { sender_id: string; conversation_id: string }
+    | undefined;
+  if (!message) {
+    res.status(404).json({ error: 'Poll not found' });
+    return;
+  }
+  const role = myGroupRole(message.conversation_id, req.auth!.userId);
+  if (!canClosePoll(message.sender_id, req.auth!.userId, canModerate(role))) {
+    res.status(403).json({ error: 'Only the author or a moderator can close this poll' });
+    return;
+  }
+  const closedAt = new Date().toISOString();
+  db.prepare(
+    'INSERT INTO poll_closures (message_id, closed_by, closed_at) VALUES (?, ?, ?) ON CONFLICT(message_id) DO UPDATE SET closed_by = excluded.closed_by, closed_at = excluded.closed_at'
+  ).run(req.params.id, req.auth!.userId, closedAt);
+  res.json({ closed: true, closed_at: closedAt });
+});
+
+app.post('/api/groups/:id/events', requireAuth, (req: AuthedRequest, res) => {
+  const permissions = groupPermissionsFor(req.params.id, req.auth!.userId);
+  if (!permissions.length) {
+    res.status(403).json({ error: 'Only members can make an event' });
+    return;
+  }
+  const body = (req.body || {}) as Record<string, unknown>;
+  const problem = eventError(body.startsAt ?? body.starts_at, body.endsAt ?? body.ends_at ?? null);
+  if (problem) {
+    res.status(400).json({ error: problem });
+    return;
+  }
+  const id = newId('gevent');
+  const startsAt = String(body.startsAt ?? body.starts_at);
+  db.prepare(
+    `INSERT INTO group_events (id, conversation_id, creator_id, title, description, location, starts_at, ends_at, remind_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    req.params.id,
+    req.auth!.userId,
+    String(body.title ?? 'Event').trim().slice(0, 120) || 'Event',
+    String(body.description ?? '').slice(0, 1000),
+    String(body.location ?? '').slice(0, 200),
+    startsAt,
+    body.endsAt || body.ends_at ? String(body.endsAt ?? body.ends_at) : null,
+    eventReminderTime(startsAt, body.minutesBefore),
+    new Date().toISOString()
+  );
+  db.prepare('INSERT INTO group_event_attendance (event_id, user_id, state, updated_at) VALUES (?, ?, ?, ?)').run(
+    id,
+    req.auth!.userId,
+    'going',
+    new Date().toISOString()
+  );
+  const members = db.prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ?').all(req.params.id) as Array<{ user_id: string }>;
+  for (const member of members) {
+    if (member.user_id === req.auth!.userId) continue;
+    broadcastToUser(member.user_id, 'group:event-invite', { conversationId: req.params.id, eventId: id, title: body.title });
+  }
+  res.status(201).json({ event: { id, starts_at: startsAt }, invited: members.length });
+});
+
+app.get('/api/groups/:id/events', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can see group events' });
+    return;
+  }
+  const rows = db
+    .prepare('SELECT * FROM group_events WHERE conversation_id = ? ORDER BY starts_at ASC LIMIT 50')
+    .all(req.params.id) as Array<Record<string, unknown>>;
+  const events = rows.map((event) => {
+    const attendance = db.prepare('SELECT * FROM group_event_attendance WHERE event_id = ?').all(String(event.id));
+    return { ...event, counts: eventSummary(event, attendance), due: eventReminderDue(event) };
+  });
+  res.json({ events });
+});
+
+app.post('/api/groups/:id/events/:eventId/attendance', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can answer this event' });
+    return;
+  }
+  const state = normalizeAttendance((req.body as Record<string, unknown>)?.state);
+  db.prepare(
+    `INSERT INTO group_event_attendance (event_id, user_id, state, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(event_id, user_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at`
+  ).run(req.params.eventId, req.auth!.userId, state, new Date().toISOString());
+  res.json({ state });
+});
+
+app.post('/api/groups/:id/events/:eventId/remind', requireAuth, (req: AuthedRequest, res) => {
+  if (!canManageGroup(myGroupRole(req.params.id, req.auth!.userId))) {
+    res.status(403).json({ error: 'Only an owner or admin can send the reminder' });
+    return;
+  }
+  db.prepare('UPDATE group_events SET reminded = 1 WHERE id = ? AND conversation_id = ?').run(
+    req.params.eventId,
+    req.params.id
+  );
+  const members = db.prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ?').all(req.params.id) as Array<{ user_id: string }>;
+  for (const member of members) {
+    broadcastToUser(member.user_id, 'group:event-reminder', { conversationId: req.params.id, eventId: req.params.eventId });
+  }
+  res.json({ reminded: true });
+});
+
+app.get('/api/groups/:id/calendar', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can see the group calendar' });
+    return;
+  }
+  const rows = db.prepare('SELECT * FROM group_events WHERE conversation_id = ?').all(req.params.id);
+  const from = req.query.from ?? new Date(Date.now() - 86_400_000).toISOString();
+  const to = req.query.to ?? new Date(Date.now() + 90 * 86_400_000).toISOString();
+  res.json({ calendar: calendarEntries(rows, from, to) });
+});
+
+app.get('/api/groups/:id/gallery', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can see the gallery' });
+    return;
+  }
+  const rows = db
+    .prepare('SELECT id, body, msg_type as kind, metadata_json, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 300')
+    .all(req.params.id);
+  res.json({ gallery: groupGallery(rows) });
+});
+
+app.get('/api/groups/:id/search', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can search this group' });
+    return;
+  }
+  const rows = db
+    .prepare('SELECT id, body, msg_type as kind, sender_id, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1000')
+    .all(req.params.id);
+  res.json({ results: searchMessages(rows, req.query.q).slice(0, 100) });
+});
+
+app.get('/api/groups/:id/messages', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can read this group' });
+    return;
+  }
+  const filter = normalizeChatFilter(req.query.filter);
+  const rows = db
+    .prepare('SELECT id, body, msg_type as kind, sender_id, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 300')
+    .all(req.params.id);
+  const pins = db.prepare('SELECT message_id FROM group_message_pins WHERE conversation_id = ?').all(req.params.id) as Array<{ message_id: string }>;
+  const pinned = new Set(pins.map((row) => row.message_id));
+  const decorated = (rows as Array<Record<string, unknown>>).map((row) => ({ ...row, pinned: pinned.has(String(row.id)) }));
+  res.json({ filter, messages: filterMessages(decorated, filter) });
+});
+
+app.get('/api/groups/:id/unread', requireAuth, (req: AuthedRequest, res) => {
+  const member = db
+    .prepare('SELECT last_read_at FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+    .get(req.params.id, req.auth!.userId) as { last_read_at: string } | undefined;
+  if (!member) {
+    res.status(403).json({ error: 'You are not in this group' });
+    return;
+  }
+  const rows = db
+    .prepare('SELECT sender_id, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 500')
+    .all(req.params.id);
+  res.json({ unread: unreadCount(rows, member.last_read_at, req.auth!.userId) });
+});
+
+app.get('/api/groups/:id/notifications', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can set this' });
+    return;
+  }
+  const row = db
+    .prepare('SELECT level FROM group_notify_settings WHERE conversation_id = ? AND user_id = ?')
+    .get(req.params.id, req.auth!.userId) as { level: string } | undefined;
+  res.json({ level: normalizeNotifyLevel(row?.level ?? 'all') });
+});
+
+app.patch('/api/groups/:id/notifications', requireAuth, (req: AuthedRequest, res) => {
+  if (!myGroupRole(req.params.id, req.auth!.userId)) {
+    res.status(403).json({ error: 'Only members can set this' });
+    return;
+  }
+  const level = normalizeNotifyLevel((req.body as Record<string, unknown>)?.level);
+  db.prepare(
+    `INSERT INTO group_notify_settings (conversation_id, user_id, level, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(conversation_id, user_id) DO UPDATE SET level = excluded.level, updated_at = excluded.updated_at`
+  ).run(req.params.id, req.auth!.userId, level, new Date().toISOString());
+  res.json({ level });
 });
 
 app.get('/api/groups/:id/activity', requireAuth, (req: AuthedRequest, res) => {

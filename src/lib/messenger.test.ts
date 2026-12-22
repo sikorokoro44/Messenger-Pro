@@ -1714,7 +1714,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 52);
+  assert.equal(sqlite.size, 58);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -3769,4 +3769,150 @@ test('Group permissions: role defaults, overrides and admin routes', async () =>
   }
   assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS group_permission_overrides/);
   assert.match(repoFile('supabase/migrations/202612220010_mp_group_permissions.sql'), /mp_group_permission_overrides/);
+});
+
+test('Group extras: pins, announcements, mentions, polls, events, gallery, filters', async () => {
+  const g = await import('./groupExtras');
+
+  // Video sharing.
+  assert.deepEqual(g.videoMessageBody('https://cdn.test/a.mp4', { caption: ' Hi ', quality: 'HIGH' }), {
+    url: 'https://cdn.test/a.mp4',
+    caption: 'Hi',
+    quality: 'high',
+  });
+  assert.deepEqual(g.videoMessageBody('ftp://bad'), { error: 'Add a video link that starts with http' });
+
+  // Pins.
+  assert.equal(g.canPin(['pin_messages'], true), true);
+  assert.equal(g.canPin(['pin_messages'], false), false);
+  assert.equal(g.canPin(['start_call'], true), false);
+  assert.equal(g.pinLimitReached([1, 2, 3, 4, 5]), true);
+  assert.equal(g.pinLimitReached([1]), false);
+  assert.deepEqual(
+    g.orderPins([{ msg: 'a', created_at: '2026-12-22T10:00:00.000Z' }, { msg: 'b', created_at: '2026-12-22T11:00:00.000Z' }]).map(
+      (p: any) => p.msg
+    ),
+    ['b', 'a']
+  );
+
+  // Announcements.
+  assert.deepEqual(g.announcementBody({ text: '  Hello group  ' }), { text: 'Hello group' });
+  assert.deepEqual(g.announcementBody({ body: '' }), { error: 'Write the announcement first' });
+  assert.equal(g.canAnnounce(['send_announcements']), true);
+  assert.equal(g.canAnnounce(['start_call']), false);
+
+  // Mentions.
+  const m = g.parseMentions('Hi @all and @thabo and @admin, ask @nomsa');
+  assert.deepEqual(m.groups, ['all']);
+  assert.deepEqual(m.roles, ['admin']);
+  assert.deepEqual(m.members, ['thabo', 'nomsa']);
+  assert.deepEqual(m.all, ['all', 'admin', 'thabo', 'nomsa']);
+  assert.deepEqual(g.parseMentions('no names here'), { groups: [], members: [], roles: [], all: [] });
+  assert.equal(g.mentionNotice('hey @thabo', 'Sipho'), 'Sipho mentioned @thabo');
+  assert.equal(g.mentionNotice('hello', 'Sipho'), null);
+
+  // Polls.
+  assert.equal(g.pollClosed('2026-12-22T10:00:00.000Z', Date.parse('2026-12-22T11:00:00.000Z')), true);
+  assert.equal(g.pollClosed('2026-12-22T12:00:00.000Z', Date.parse('2026-12-22T11:00:00.000Z')), false);
+  assert.equal(g.pollClosed(null), false);
+  assert.equal(g.canClosePoll('u1', 'u1', false), true);
+  assert.equal(g.canClosePoll('u1', 'u2', true), true);
+  assert.equal(g.canClosePoll('u1', 'u2', false), false);
+
+  // Events.
+  const now = Date.parse('2026-12-22T12:00:00.000Z');
+  assert.equal(g.eventError('nonsense', null, now), 'Choose a date and time');
+  assert.equal(g.eventError('2026-12-22T11:00:00.000Z', null, now), 'Choose a time in the future');
+  assert.equal(g.eventError('2026-12-23T10:00:00.000Z', '2026-12-23T09:00:00.000Z', now), 'The end time must be after the start');
+  assert.equal(g.eventError('2026-12-23T10:00:00.000Z', '2026-12-23T11:00:00.000Z', now), null);
+  assert.equal(g.eventReminderTime('2026-12-23T10:00:00.000Z', 30), '2026-12-23T09:30:00.000Z');
+  assert.equal(g.eventReminderDue({ remind_at: '2026-12-22T11:30:00.000Z' }, now), true);
+  assert.equal(g.eventReminderDue({ remind_at: '2026-12-22T11:30:00.000Z', reminded: true }, now), false);
+  assert.equal(g.eventReminderDue({ remind_at: '2026-12-22T13:30:00.000Z' }, now), false);
+  assert.equal(g.normalizeAttendance('Yes'), 'going');
+  assert.equal(g.normalizeAttendance('perhaps'), 'maybe');
+  assert.equal(g.normalizeAttendance('no'), 'not_going');
+  assert.deepEqual(
+    g.eventSummary({ title: 'Meet' }, [{ state: 'going' }, { state: 'going' }, { state: 'maybe' }, { state: 'not_going' }]),
+    { going: 2, maybe: 1, not_going: 1 }
+  );
+  const events = [
+    { id: 'a', starts_at: '2026-12-25T10:00:00.000Z' },
+    { id: 'b', starts_at: '2026-12-23T10:00:00.000Z' },
+    { id: 'c', starts_at: '2027-02-01T10:00:00.000Z' },
+  ];
+  assert.deepEqual(g.calendarEntries(events, '2026-12-22T00:00:00.000Z', '2026-12-31T00:00:00.000Z').map((e: any) => e.id), ['b', 'a']);
+  assert.deepEqual(g.calendarEntries(events, 'bad', 'bad'), []);
+
+  // Description links.
+  assert.deepEqual(g.linksIn('See https://a.test/x and https://b.test/y.'), ['https://a.test/x', 'https://b.test/y']);
+
+  // Gallery.
+  const gallery = g.groupGallery([
+    { id: '1', mime_type: 'image/png' },
+    { id: '2', kind: 'video' },
+    { id: '3', mime_type: 'application/pdf' },
+  ]);
+  assert.equal(gallery.photos.length, 1);
+  assert.equal(gallery.videos.length, 1);
+  assert.equal(gallery.files.length, 1);
+  assert.equal(g.galleryKind('video/mp4'), 'video');
+
+  // Search, filters and unread.
+  const messages = [
+    { id: '1', body: 'Look at https://a.test', kind: 'text', sender_id: 'u2', created_at: '2026-12-22T10:00:00.000Z' },
+    { id: '2', body: 'Holiday photo', kind: 'photo', sender_id: 'u2', created_at: '2026-12-22T11:00:00.000Z' },
+    { id: '3', body: 'Vote now', kind: 'poll', sender_id: 'u1', created_at: '2026-12-22T11:30:00.000Z' },
+    { id: '4', body: 'top', kind: 'text', pinned: true, sender_id: 'u2', created_at: '2026-12-22T11:45:00.000Z' },
+  ];
+  assert.equal(g.normalizeChatFilter('Photos'), 'photos');
+  assert.equal(g.normalizeChatFilter('nonsense'), 'all');
+  assert.deepEqual(g.filterMessages(messages, 'links').map((x: any) => x.id), ['1']);
+  assert.deepEqual(g.filterMessages(messages, 'photos').map((x: any) => x.id), ['2']);
+  assert.deepEqual(g.filterMessages(messages, 'polls').map((x: any) => x.id), ['3']);
+  assert.deepEqual(g.filterMessages(messages, 'pinned').map((x: any) => x.id), ['4']);
+  assert.equal(g.filterMessages(messages, 'all').length, 4);
+  assert.deepEqual(g.searchMessages(messages, 'PHOTO').map((x: any) => x.id), ['2']);
+  assert.deepEqual(g.searchMessages(messages, ''), []);
+  assert.equal(g.unreadCount(messages, '2026-12-22T10:30:00.000Z', 'u1'), 2);
+  assert.equal(g.unreadCount(messages, '2026-12-22T10:30:00.000Z', 'u2'), 1);
+
+  // Notifications.
+  assert.equal(g.normalizeNotifyLevel('Mentions'), 'mentions');
+  assert.equal(g.normalizeNotifyLevel('muted'), 'none');
+  assert.equal(g.shouldNotify('all', false), true);
+  assert.equal(g.shouldNotify('mentions', false), false);
+  assert.equal(g.shouldNotify('mentions', true), true);
+  assert.equal(g.shouldNotify('none', true), false);
+
+  // Routes and tables.
+  const server = repoFile('server.ts');
+  for (const route of [
+    "/api/groups/:id/videos",
+    "/api/groups/:id/pins",
+    "/api/groups/:id/announcements",
+    "/api/groups/:id/mentions",
+    "/api/polls/:id/close",
+    "/api/groups/:id/events",
+    "/api/groups/:id/calendar",
+    "/api/groups/:id/gallery",
+    "/api/groups/:id/search",
+    "/api/groups/:id/messages",
+    "/api/groups/:id/unread",
+    "/api/groups/:id/notifications",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  const schema = repoFile('server/db.ts');
+  for (const table of [
+    'group_message_pins',
+    'group_announcements',
+    'poll_closures',
+    'group_events',
+    'group_event_attendance',
+    'group_notify_settings',
+  ]) {
+    assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
+  }
+  assert.match(repoFile('supabase/migrations/202612220011_mp_group_extras.sql'), /mp_group_event_attendance/);
 });
