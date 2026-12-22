@@ -1,0 +1,52 @@
+diff --git a/src/components/ChatsWorkspace.tsx b/src/components/ChatsWorkspace.tsx
+index cff5cdf..c7d17f9 100644
+--- a/src/components/ChatsWorkspace.tsx
++++ b/src/components/ChatsWorkspace.tsx
+@@ -71,0 +72 @@ import { cleanTextForSpeech, pickVoiceForLanguage, getAvailableVoices } from '..
++import { analyzeScamRisk } from '../lib/scamShield';
+@@ -194,0 +196 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
++  const [dismissedScamBannerId, setDismissedScamBannerId] = useState<string | null>(null);
+@@ -735,0 +738,18 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
++  // Scam shield: soft warning for the newest incoming message only.
++  const newestIncomingMsg = messages.length > 0 ? messages[messages.length - 1] : null;
++  const newestIncomingIsMine = newestIncomingMsg ? newestIncomingMsg.sender_id === currentUser.id : true;
++  const newestIncomingText = newestIncomingMsg
++    ? isE2eeBody(newestIncomingMsg.body)
++      ? (decryptedPayloads[newestIncomingMsg.id]?.text || '')
++      : (decryptedMap[newestIncomingMsg.id] ?? newestIncomingMsg.body)
++    : '';
++  const scamResult =
++    newestIncomingMsg && !newestIncomingIsMine && newestIncomingText
++      ? analyzeScamRisk(newestIncomingText)
++      : { risk: 'none' as const, riskLevel: 'none' as const, level: 'none' as const, signals: [] as string[], signalKeys: [] as string[], keys: [] as string[], hasRisk: false };
++  const showScamBanner =
++    !!newestIncomingMsg &&
++    !newestIncomingIsMine &&
++    scamResult.hasRisk &&
++    dismissedScamBannerId !== newestIncomingMsg.id;
++
+@@ -1712,0 +1733,24 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
++            {showScamBanner && (
++              <div
++                role="alert"
++                className="mx-3 sm:mx-6 mt-2 mb-1 px-3 py-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-100 text-xs shrink-0 flex items-start justify-between gap-3"
++              >
++                <div className="min-w-0">
++                  <div className="font-semibold">{t('scam.title')}</div>
++                  <ul className="mt-1 space-y-0.5 list-disc list-inside">
++                    <li>{t('scam.tip1')}</li>
++                    <li>{t('scam.tip2')}</li>
++                    <li>{t('scam.tip3')}</li>
++                  </ul>
++                </div>
++                <button
++                  type="button"
++                  onClick={() => setDismissedScamBannerId(newestIncomingMsg ? newestIncomingMsg.id : null)}
++                  aria-label={t('Dismiss alert')}
++                  className="p-1 shrink-0"
++                >
++                  <X className="w-3.5 h-3.5" />
++                </button>
++              </div>
++            )}
++
