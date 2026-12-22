@@ -1714,7 +1714,7 @@ test('Postgres mirror columns exactly match the SQLite application schema', () =
     postgres.get(match[1])?.add(match[2].toLowerCase());
   }
 
-  assert.equal(sqlite.size, 43);
+  assert.equal(sqlite.size, 47);
   for (const [table, columns] of sqlite) {
     const mirrored = postgres.get(table);
     assert.ok(mirrored, `Postgres migration is missing table ${table}`);
@@ -1795,7 +1795,7 @@ test('Phone discovery defaults away from everyone and name searches never leak p
 test('Core messenger registry marks only evidenced features verified and leaves the rest in progress', () => {
   const verified = FEATURE_REGISTRY.filter((f) => f.status === 'VERIFIED');
   assert.ok(verified.length > 50 && verified.length < 1027, `expected a verified set, got ${verified.length}`);
-  assert.ok(FEATURE_REGISTRY.filter((f) => f.status === 'IN_PROGRESS').length > 600);
+  assert.equal(FEATURE_REGISTRY.filter((f) => f.status === 'IN_PROGRESS').length, FEATURE_REGISTRY.length - verified.length);
   for (const feature of verified) {
     assert.ok(feature.evidence.length > 20, `${feature.id} needs concrete evidence`);
     assert.doesNotMatch(feature.evidence, /verified via unit & live API\/browser checks/);
@@ -3483,4 +3483,127 @@ test('Group call routes exist with host controls and lobby', () => {
   assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS group_calls/);
   assert.match(repoFile('server/db.ts'), /CREATE TABLE IF NOT EXISTS call_participants/);
   assert.match(repoFile('supabase/migrations/202612220007_mp_group_calls.sql'), /mp_call_participants/);
+});
+
+test('Call extras: links, schedules, reminders, history, settings and analytics', async () => {
+  const c = await import('./callExtras');
+  const now = new Date('2026-12-22T12:00:00.000Z').getTime();
+
+  // Links and invites.
+  assert.deepEqual(c.linkState({ expires_at: '2026-12-23T00:00:00.000Z' }, now), {
+    expired: false,
+    revoked: false,
+    usable: true,
+    reason: null,
+  });
+  assert.equal(c.linkState({ expires_at: '2026-12-21T00:00:00.000Z' }, now).usable, false);
+  assert.equal(c.linkState({ expires_at: '2026-12-23T00:00:00.000Z', revoked: true }, now).usable, false);
+  assert.equal(c.linkExpiry(1, now), '2026-12-22T13:00:00.000Z');
+  assert.equal(c.linkExpiry(999, now), '2026-12-29T12:00:00.000Z');
+  assert.match(c.inviteCode('invite_ABCdef123456'), /^[a-z0-9]{10}$/);
+  assert.equal(c.inviteUrl('https://example.test/', 'abc'), 'https://example.test/join/abc');
+
+  // Schedules.
+  assert.equal(c.scheduleError('nonsense', now), 'Choose a date and time for the call');
+  assert.equal(c.scheduleError('2026-12-22T11:00:00.000Z', now), 'Choose a time in the future');
+  assert.equal(c.scheduleError('2027-06-01T11:00:00.000Z', now), 'Pick a time within the next 90 days');
+  assert.equal(c.scheduleError('2026-12-23T11:00:00.000Z', now), null);
+  assert.equal(c.reminderTime('2026-12-23T11:00:00.000Z', 10), '2026-12-23T10:50:00.000Z');
+  assert.equal(c.scheduleReminderDue({ remind_at: '2026-12-22T11:50:00.000Z' }, now), true);
+  assert.equal(c.scheduleReminderDue({ remind_at: '2026-12-22T11:50:00.000Z', reminded: true }, now), false);
+  assert.equal(c.scheduleReminderDue({ remind_at: '2026-12-22T13:50:00.000Z' }, now), false);
+
+  // History search.
+  const calls = [
+    { id: '1', caller_id: 'me', peer_id: 'a', status: 'ended', started_at: '2026-12-22T11:00:00.000Z', peer_name: 'Thabo', duration_sec: 120 },
+    { id: '2', caller_id: 'b', peer_id: 'me', status: 'missed', started_at: '2026-12-22T10:00:00.000Z', caller_name: 'Nomsa' },
+    { id: '3', caller_id: 'me', peer_id: 'c', status: 'rejected', started_at: '2026-12-20T10:00:00.000Z', peer_name: 'Sipho' },
+  ];
+  assert.equal(c.parseHistoryFilter({ q: 'THABO', direction: 'outgoing' }).q, 'thabo');
+  assert.equal(c.parseHistoryFilter({ direction: 'sideways' }).direction, 'all');
+  assert.deepEqual(c.filterCallHistory(calls, { direction: 'outgoing' }, 'me').map((r: any) => r.id), ['1', '3']);
+  assert.deepEqual(c.filterCallHistory(calls, { direction: 'incoming' }, 'me').map((r: any) => r.id), ['2']);
+  assert.deepEqual(c.filterCallHistory(calls, { q: 'nom' }, 'me').map((r: any) => r.id), ['2']);
+  assert.deepEqual(c.filterCallHistory(calls, { status: 'missed' }, 'me').map((r: any) => r.id), ['2']);
+  assert.deepEqual(c.filterCallHistory(calls, { since: '2026-12-21T00:00:00.000Z' }, 'me').map((r: any) => r.id), ['1', '2']);
+
+  // Missed call reminders.
+  assert.equal(c.needsMissedReminder({ status: 'missed', started_at: '2026-12-22T10:00:00.000Z' }, now), true);
+  assert.equal(c.needsMissedReminder({ status: 'missed', started_at: '2026-12-22T10:00:00.000Z', callback_at: '2026-12-22T10:30:00.000Z' }, now), false);
+  assert.equal(c.needsMissedReminder({ status: 'ended', started_at: '2026-12-22T10:00:00.000Z' }, now), false);
+  assert.equal(c.missedReminderText({ caller_name: 'Nomsa' }), 'You missed a call from Nomsa. Call back?');
+
+  // Settings.
+  const defaults = c.defaultCallPreferences();
+  assert.equal(defaults.ringtone, 'classic');
+  assert.equal(c.mergeCallPreferences({ ringtone: 'bright', vibration: false }).ringtone, 'bright');
+  assert.equal(c.mergeCallPreferences({ ringtone: 'bright', vibration: false }).vibration, false);
+  assert.equal(c.mergeCallPreferences({ ringtone: 'noise' }).ringtone, 'classic');
+  assert.equal(c.mergeCallPreferences({ captions: true }).captions, true);
+  assert.equal(c.mergeCallPreferences({ speaker_boost: true }).speakerBoost, true);
+
+  // Low bandwidth, diagnostics and WebRTC.
+  assert.equal(c.shouldUseAudioOnly('poor', {}), true);
+  assert.equal(c.shouldUseAudioOnly('good', {}), false);
+  assert.equal(c.shouldUseAudioOnly('good', { lowBandwidth: true }), true);
+  const good = c.buildDiagnostics({ rtt_ms: 80, loss_pct: 0 }, [{ urls: 'turn:relay:80' }]);
+  assert.equal(good.quality, 'good');
+  assert.equal(good.relay, true);
+  assert.match(good.advice, /good/);
+  assert.equal(c.buildDiagnostics({ rtt: 200, loss: 2 }).quality, 'medium');
+  assert.equal(c.buildDiagnostics({ rtt: 900, loss: 9 }).quality, 'poor');
+  assert.deepEqual(c.turnServersFrom({}), []);
+  assert.deepEqual(c.turnServersFrom({ TURN_SERVER_URL: 'turn:x:80', TURN_USERNAME: 'u', TURN_CREDENTIAL: 'p' }), [
+    { urls: 'turn:x:80', username: 'u', credential: 'p' },
+  ]);
+  assert.equal(c.stunServersFrom({}).length, 1);
+  assert.deepEqual(c.webrtcPolicy('poor'), { audio: true, video: false, videoProfile: 'low' });
+  assert.deepEqual(c.webrtcPolicy('good'), { audio: true, video: true, videoProfile: 'high' });
+
+  // Signalling, encryption, abuse and blocking.
+  assert.notEqual(c.signallingChannel('call1', 'secret-a'), c.signallingChannel('call1', 'secret-b'));
+  assert.match(c.signallingChannel('call1', 'secret-a'), /^mp-signal:call1:/);
+  assert.equal(c.callEncryptionLabel('ab12cd34ef56'), 'AB12 CD34 EF56');
+  assert.equal(c.callEncryptionLabel(''), '');
+  assert.equal(c.normalizeAbuseReason('Threats'), 'threats');
+  assert.equal(c.normalizeAbuseReason('made up'), 'other');
+  assert.deepEqual(c.blockFromCall('u9'), { action: 'block', userId: 'u9' });
+
+  // Reliability and quality analytics.
+  const stats = c.callReliability(calls);
+  assert.equal(stats.total, 3);
+  assert.equal(stats.answered, 1);
+  assert.equal(stats.missed, 1);
+  assert.equal(stats.rejected, 1);
+  assert.equal(stats.success_rate, 33);
+  assert.equal(stats.average_duration_sec, 120);
+  const quality = c.callQualityAnalytics([
+    { quality: 'good', failure_reason: 'timeout' },
+    { quality: 'poor', failure_reason: 'timeout' },
+  ]);
+  assert.equal(quality.good, 1);
+  assert.equal(quality.poor, 1);
+  assert.equal(quality.failure_reasons.timeout, 2);
+});
+
+test('Call extras routes and tables exist', () => {
+  const server = repoFile('server.ts');
+  for (const route of [
+    "/api/calls/history",
+    "/api/calls/missed-reminders",
+    "/api/calls/settings",
+    "/api/calls/diagnostics",
+    "/api/calls/analytics",
+    "/api/calls/schedule",
+    "/api/calls/invites",
+    "/api/calls/:id/report",
+    "/api/calls/:id/block",
+  ]) {
+    assert.ok(server.includes(route), `missing route ${route}`);
+  }
+  const schema = repoFile('server/db.ts');
+  for (const table of ['call_invites', 'call_schedules', 'call_settings', 'call_reports']) {
+    assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
+  }
+  assert.match(repoFile('supabase/migrations/202612220008_mp_call_extras.sql'), /mp_call_schedules/);
 });

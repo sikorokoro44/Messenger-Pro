@@ -123,6 +123,28 @@ import {
   trendingHashtags,
 } from './src/lib/feed';
 import {
+  buildDiagnostics,
+  blockFromCall,
+  callQualityAnalytics,
+  callReliability,
+  filterCallHistory,
+  inviteCode,
+  linkExpiry,
+  linkState,
+  mergeCallPreferences,
+  missedReminderText,
+  needsMissedReminder,
+  normalizeAbuseReason,
+  parseHistoryFilter,
+  reminderTime,
+  scheduleError,
+  scheduleReminderDue,
+  shouldUseAudioOnly,
+  stunServersFrom,
+  turnServersFrom,
+  webrtcPolicy,
+} from './src/lib/callExtras';
+import {
   activeSpeaker,
   canControlCall,
   canMuteOthers,
@@ -4413,6 +4435,271 @@ app.get('/api/statuses/:id/save', requireAuth, (req: AuthedRequest, res) => {
     return;
   }
   res.json({ ok: true, media_path: status.media_path ?? null });
+});
+
+// ---------- CALL EXTRAS: links, invites, schedules, settings, reports ----------
+
+app.post('/api/calls/links/:id/revoke', requireAuth, (req: AuthedRequest, res) => {
+  const link = db.prepare('SELECT creator_id FROM call_links WHERE id = ?').get(req.params.id) as
+    | { creator_id: string }
+    | undefined;
+  if (!link) {
+    res.status(404).json({ error: 'Link not found' });
+    return;
+  }
+  if (link.creator_id !== req.auth!.userId) {
+    res.status(403).json({ error: 'Only the creator can cancel this link' });
+    return;
+  }
+  const now = new Date().toISOString();
+  db.prepare('UPDATE call_links SET expires_at = ? WHERE id = ?').run(now, req.params.id);
+  res.json({ revoked: true });
+});
+
+app.get('/api/calls/links/:code/check', requireAuth, (req: AuthedRequest, res) => {
+  const invite = db.prepare('SELECT * FROM call_invites WHERE code = ?').get(req.params.code) as
+    | Record<string, unknown>
+    | undefined;
+  if (!invite) {
+    res.status(404).json({ error: 'This link does not work' });
+    return;
+  }
+  const state = linkState(invite);
+  if (!state.usable) {
+    res.status(410).json({ error: state.reason });
+    return;
+  }
+  res.json({ invite });
+});
+
+app.post('/api/calls/invites', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body || {}) as Record<string, unknown>;
+  const id = newId('invite');
+  const code = inviteCode(id);
+  const now = new Date().toISOString();
+  const expiresAt = linkExpiry(body.hours);
+  db.prepare(
+    `INSERT INTO call_invites (id, code, link_id, creator_id, conversation_id, call_type, max_uses, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    code,
+    body.linkId ? String(body.linkId) : null,
+    req.auth!.userId,
+    body.conversationId ? String(body.conversationId) : null,
+    String(body.callType ?? 'video') === 'voice' ? 'voice' : 'video',
+    Math.max(0, Math.floor(Number(body.maxUses) || 0)),
+    now,
+    expiresAt
+  );
+  res.status(201).json({ invite: { id, code, expires_at: expiresAt } });
+});
+
+app.post('/api/calls/invites/:code/revoke', requireAuth, (req: AuthedRequest, res) => {
+  const invite = db.prepare('SELECT * FROM call_invites WHERE code = ?').get(req.params.code) as
+    | Record<string, unknown>
+    | undefined;
+  if (!invite) {
+    res.status(404).json({ error: 'Link not found' });
+    return;
+  }
+  if (String(invite.creator_id) !== req.auth!.userId) {
+    res.status(403).json({ error: 'Only the creator can cancel this link' });
+    return;
+  }
+  db.prepare('UPDATE call_invites SET revoked = 1 WHERE code = ?').run(req.params.code);
+  res.json({ revoked: true });
+});
+
+app.get('/api/calls/history', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare(
+      `SELECT c.*, u1.display_name as caller_name, u2.display_name as peer_name
+       FROM calls c JOIN users u1 ON u1.id = c.caller_id JOIN users u2 ON u2.id = c.peer_id
+       WHERE c.caller_id = ? OR c.peer_id = ? ORDER BY c.started_at DESC LIMIT 200`
+    )
+    .all(req.auth!.userId, req.auth!.userId) as Array<Record<string, unknown>>;
+  const filter = parseHistoryFilter(req.query);
+  res.json({ calls: filterCallHistory(rows, filter, req.auth!.userId) });
+});
+
+app.get('/api/calls/missed-reminders', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare(
+      `SELECT c.*, u1.display_name as caller_name, u2.display_name as peer_name
+       FROM calls c JOIN users u1 ON u1.id = c.caller_id JOIN users u2 ON u2.id = c.peer_id
+       WHERE c.status = 'missed' AND c.peer_id = ? ORDER BY c.started_at DESC LIMIT 20`
+    )
+    .all(req.auth!.userId) as Array<Record<string, unknown>>;
+  const reminders = rows
+    .filter((call) => needsMissedReminder(call))
+    .map((call) => ({ callId: call.id, text: missedReminderText(call), started_at: call.started_at }));
+  res.json({ reminders });
+});
+
+app.post('/api/calls/:id/callback', requireAuth, (req: AuthedRequest, res) => {
+  const call = db.prepare('SELECT caller_id, peer_id FROM calls WHERE id = ?').get(req.params.id) as
+    | { caller_id: string; peer_id: string }
+    | undefined;
+  if (!call || call.peer_id !== req.auth!.userId) {
+    res.status(404).json({ error: 'Call not found' });
+    return;
+  }
+  res.json({ ok: true, callerId: call.caller_id });
+});
+
+app.get('/api/calls/settings', requireAuth, (req: AuthedRequest, res) => {
+  const row = db.prepare('SELECT * FROM call_settings WHERE user_id = ?').get(req.auth!.userId) as
+    | Record<string, unknown>
+    | undefined;
+  res.json({ settings: mergeCallPreferences(row) });
+});
+
+app.patch('/api/calls/settings', requireAuth, (req: AuthedRequest, res) => {
+  const current = db.prepare('SELECT * FROM call_settings WHERE user_id = ?').get(req.auth!.userId) as
+    | Record<string, unknown>
+    | undefined;
+  const merged = mergeCallPreferences({ ...mergeCallPreferences(current), ...((req.body || {}) as object) });
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO call_settings (user_id, notifications, ringtone, vibration, captions, speaker_boost, low_bandwidth, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET notifications = excluded.notifications, ringtone = excluded.ringtone,
+       vibration = excluded.vibration, captions = excluded.captions, speaker_boost = excluded.speaker_boost,
+       low_bandwidth = excluded.low_bandwidth, updated_at = excluded.updated_at`
+  ).run(
+    req.auth!.userId,
+    merged.notifications ? 1 : 0,
+    merged.ringtone,
+    merged.vibration ? 1 : 0,
+    merged.captions ? 1 : 0,
+    merged.speakerBoost ? 1 : 0,
+    merged.lowBandwidth ? 1 : 0,
+    now
+  );
+  res.json({ settings: merged });
+});
+
+app.get('/api/calls/diagnostics', requireAuth, (req: AuthedRequest, res) => {
+  const ice = buildIceConfiguration(process.env);
+  const diagnostics = buildDiagnostics(
+    { rtt_ms: req.query.rtt, loss_pct: req.query.loss },
+    ice.iceServers || []
+  );
+  res.json({
+    diagnostics,
+    turn: turnServersFrom(process.env),
+    stun: stunServersFrom(process.env),
+    policy: webrtcPolicy(diagnostics.quality),
+    audio_only: shouldUseAudioOnly(diagnostics.quality, {}),
+  });
+});
+
+app.get('/api/calls/analytics', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare('SELECT * FROM calls WHERE caller_id = ? OR peer_id = ? ORDER BY started_at DESC LIMIT 200')
+    .all(req.auth!.userId, req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({ reliability: callReliability(rows), quality: callQualityAnalytics(rows) });
+});
+
+app.post('/api/calls/schedule', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body || {}) as Record<string, unknown>;
+  const problem = scheduleError(body.startsAt ?? body.starts_at);
+  if (problem) {
+    res.status(400).json({ error: problem });
+    return;
+  }
+  const id = newId('sched');
+  const startsAt = String(body.startsAt ?? body.starts_at);
+  const minutesBefore = Math.min(120, Math.max(1, Math.floor(Number(body.minutesBefore) || 10)));
+  db.prepare(
+    `INSERT INTO call_schedules (id, owner_id, conversation_id, peer_id, title, call_type, starts_at, remind_at, minutes_before, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    req.auth!.userId,
+    body.conversationId ? String(body.conversationId) : null,
+    body.peerId ? String(body.peerId) : null,
+    String(body.title ?? 'Call').trim().slice(0, 80) || 'Call',
+    String(body.callType ?? 'voice') === 'video' ? 'video' : 'voice',
+    startsAt,
+    reminderTime(startsAt, minutesBefore),
+    minutesBefore,
+    new Date().toISOString()
+  );
+  res.status(201).json({ schedule: { id, starts_at: startsAt } });
+});
+
+app.get('/api/calls/schedule', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare(
+      `SELECT * FROM call_schedules WHERE owner_id = ? AND cancelled = 0 ORDER BY starts_at ASC LIMIT 50`
+    )
+    .all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({
+    schedules: rows,
+    due: rows.filter((row) => scheduleReminderDue(row)),
+  });
+});
+
+app.post('/api/calls/schedule/:id/cancel', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('UPDATE call_schedules SET cancelled = 1 WHERE id = ? AND owner_id = ?').run(
+    req.params.id,
+    req.auth!.userId
+  );
+  res.json({ cancelled: true });
+});
+
+app.post('/api/calls/schedule/:id/reminded', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('UPDATE call_schedules SET reminded = 1 WHERE id = ? AND owner_id = ?').run(
+    req.params.id,
+    req.auth!.userId
+  );
+  res.json({ reminded: true });
+});
+
+app.post('/api/calls/:id/report', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body || {}) as Record<string, unknown>;
+  const call = db.prepare('SELECT caller_id, peer_id FROM calls WHERE id = ?').get(req.params.id) as
+    | { caller_id: string; peer_id: string }
+    | undefined;
+  if (!call) {
+    res.status(404).json({ error: 'Call not found' });
+    return;
+  }
+  const reported = call.caller_id === req.auth!.userId ? call.peer_id : call.caller_id;
+  const id = newId('creport');
+  db.prepare(
+    `INSERT INTO call_reports (id, call_id, reporter_id, reported_id, reason, details, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    req.params.id,
+    req.auth!.userId,
+    reported,
+    normalizeAbuseReason(body.reason),
+    String(body.details ?? '').slice(0, 500) || null,
+    new Date().toISOString()
+  );
+  res.status(201).json({ id, reported_id: reported });
+});
+
+app.post('/api/calls/:id/block', requireAuth, (req: AuthedRequest, res) => {
+  const call = db.prepare('SELECT caller_id, peer_id FROM calls WHERE id = ?').get(req.params.id) as
+    | { caller_id: string; peer_id: string }
+    | undefined;
+  if (!call) {
+    res.status(404).json({ error: 'Call not found' });
+    return;
+  }
+  const target = blockFromCall(call.caller_id === req.auth!.userId ? call.peer_id : call.caller_id);
+  const existing = db
+    .prepare('SELECT id FROM contacts WHERE owner_id = ? AND contact_user_id = ?')
+    .get(req.auth!.userId, target.userId) as { id: string } | undefined;
+  if (existing) {
+    db.prepare('UPDATE contacts SET is_blocked = 1 WHERE id = ?').run(existing.id);
+  }
+  res.json({ blocked: true, userId: target.userId });
 });
 
 // ---------- GROUP CALLS ----------
