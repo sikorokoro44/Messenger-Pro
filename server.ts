@@ -4033,11 +4033,15 @@ function isContactOf(ownerId: string, viewerId: string): boolean {
   return Boolean(row);
 }
 
+const STATUS_REACTION_EMOJIS = ['❤️', '😂', '😮', '😢', '👏', '🔥'] as const;
+const STATUS_REPORT_REASONS = ['Spam', 'Nudity', 'Violence', 'Other'];
+
 function statusAudienceAllowed(status: Record<string, unknown>, viewerId: string): boolean {
   const ownerId = String(status.user_id);
   if (ownerId === viewerId) return true;
   const mode = String(status.audience ?? 'all_contacts').toLowerCase();
   const exceptions = parseAudienceExceptions(status.audience_exceptions);
+  const list = parseAudienceExceptions(status.audience_list);
   const contact = isContactOf(ownerId, viewerId);
   if (mode === 'all_contacts' || mode === 'contacts' || mode === 'everyone' || mode === 'all') {
     if (!contact) return false;
@@ -4047,8 +4051,13 @@ function statusAudienceAllowed(status: Record<string, unknown>, viewerId: string
     if (!contact) return false;
     return !exceptions.includes(viewerId);
   }
+  if (mode === 'hide_from') {
+    if (!contact) return false;
+    return !list.includes(viewerId);
+  }
   if (mode === 'only_share_with' || mode === 'custom') {
-    return exceptions.includes(viewerId);
+    const people = list.length > 0 ? list : exceptions;
+    return people.includes(viewerId);
   }
   return contact;
 }
@@ -4071,6 +4080,9 @@ app.get('/api/statuses', requireAuth, (req: AuthedRequest, res) => {
     const viewCount = (db.prepare('SELECT COUNT(*) as cnt FROM status_views WHERE status_id = ?').get(String(s.id)) as { cnt: number }).cnt;
     const viewedByMe = Boolean(db.prepare('SELECT 1 FROM status_views WHERE status_id = ? AND viewer_id = ?').get(String(s.id), viewerId));
     const exceptions = parseAudienceExceptions(s.audience_exceptions);
+    const reactions = db
+      .prepare('SELECT user_id, emoji FROM status_reactions WHERE status_id = ?')
+      .all(String(s.id)) as Array<{ user_id: string; emoji: string }>;
     return {
       ...s,
       kind: s.kind ?? s.media_type ?? 'text',
@@ -4081,6 +4093,13 @@ app.get('/api/statuses', requireAuth, (req: AuthedRequest, res) => {
       bg_color: s.bg_color ?? s.background ?? '#1e3a8a',
       font_size: s.font_size ?? 'md',
       audience_exceptions: exceptions,
+      audience_list: parseAudienceExceptions(s.audience_list),
+      allow_download: s.allow_download === undefined || s.allow_download === null ? true : Boolean(s.allow_download),
+      caption: s.caption ?? null,
+      sticker_placement: s.sticker_placement ?? '{}',
+      reactions,
+      reaction_count: reactions.length,
+      my_reaction: reactions.find((r) => r.user_id === viewerId)?.emoji ?? null,
       view_count: viewCount,
       viewed_by_me: viewedByMe,
     };
@@ -4101,14 +4120,21 @@ app.post('/api/statuses', requireAuth, (req: AuthedRequest, res) => {
   const fontSize = String(body.font_size ?? 'md');
   const audience = String(body.audience ?? 'all_contacts');
   const exceptions = parseAudienceExceptions(body.audience_exceptions ?? body.exceptions ?? []);
+  const audienceList = parseAudienceExceptions(body.audience_list ?? body.audienceList ?? []);
+  const allowDownloadRaw = body.allow_download ?? body.allowDownload;
+  const allowDownload = allowDownloadRaw === undefined ? 1 : allowDownloadRaw === false || allowDownloadRaw === 0 || allowDownloadRaw === 'false' ? 0 : 1;
+  const caption = String(body.caption ?? '').trim().slice(0, 200) || null;
+  const stickerPlacement = JSON.stringify(
+    body.sticker_placement && typeof body.sticker_placement === 'object' ? body.sticker_placement : {}
+  );
   const durationHours = Number(body.duration_hours ?? 24);
   const expiresMs = (Number.isFinite(durationHours) ? durationHours : 24) * 3_600_000;
   const id = newId('st');
   const now = new Date().toISOString();
   const expiresAt = new Date(Date.now() + expiresMs).toISOString();
   db.prepare(`
-    INSERT INTO statuses (id, user_id, kind, body, media_type, content, media_path, background, bg_color, font_size, audience, audience_exceptions, expires_at, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO statuses (id, user_id, kind, body, media_type, content, media_path, background, bg_color, font_size, audience, audience_exceptions, audience_list, allow_download, caption, sticker_placement, expires_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     req.auth!.userId,
@@ -4122,10 +4148,14 @@ app.post('/api/statuses', requireAuth, (req: AuthedRequest, res) => {
     fontSize,
     audience,
     JSON.stringify(exceptions),
+    JSON.stringify(audienceList),
+    allowDownload,
+    caption,
+    stickerPlacement,
     expiresAt,
     now
   );
-  res.status(201).json({ id, expires_at: expiresAt });
+  res.status(201).json({ id, expires_at: expiresAt, audience_list: audienceList, allow_download: Boolean(allowDownload), caption });
 });
 
 app.post('/api/statuses/:id/view', requireAuth, (req: AuthedRequest, res) => {
@@ -4207,7 +4237,106 @@ app.post('/api/statuses/:id/reply', requireAuth, (req: AuthedRequest, res) => {
 app.delete('/api/statuses/:id', requireAuth, (req: AuthedRequest, res) => {
   db.prepare('DELETE FROM statuses WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
   db.prepare('DELETE FROM status_views WHERE status_id = ?').run(req.params.id);
+  db.prepare('DELETE FROM status_reactions WHERE status_id = ?').run(req.params.id);
+  db.prepare('DELETE FROM status_reports WHERE status_id = ?').run(req.params.id);
   res.json({ ok: true });
+});
+
+app.post('/api/statuses/:id/reactions', requireAuth, (req: AuthedRequest, res) => {
+  const status = db.prepare('SELECT * FROM statuses WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!status || !statusAudienceAllowed(status, req.auth!.userId)) {
+    res.status(404).json({ error: 'Status not found' });
+    return;
+  }
+  const emoji = String((req.body as Record<string, unknown>)?.emoji ?? '').trim();
+  if (!emoji || !STATUS_REACTION_EMOJIS.includes(emoji as (typeof STATUS_REACTION_EMOJIS)[number])) {
+    res.status(400).json({ error: 'Unknown status reaction' });
+    return;
+  }
+  db.prepare(`
+    INSERT INTO status_reactions (status_id, user_id, emoji, created_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(status_id, user_id) DO UPDATE SET emoji = excluded.emoji, created_at = excluded.created_at
+  `).run(req.params.id, req.auth!.userId, emoji, new Date().toISOString());
+  const count = (db.prepare('SELECT COUNT(*) as cnt FROM status_reactions WHERE status_id = ?').get(req.params.id) as { cnt: number }).cnt;
+  res.json({ ok: true, emoji, reaction_count: count });
+});
+
+app.delete('/api/statuses/:id/reactions', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM status_reactions WHERE status_id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true });
+});
+
+app.post('/api/statuses/:id/share', requireAuth, (req: AuthedRequest, res) => {
+  const status = db.prepare('SELECT * FROM statuses WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!status || !statusAudienceAllowed(status, req.auth!.userId)) {
+    res.status(404).json({ error: 'Status not found' });
+    return;
+  }
+  const conversationId = String((req.body as Record<string, unknown>)?.conversation_id ?? '');
+  if (!conversationId) {
+    res.status(400).json({ error: 'Conversation required' });
+    return;
+  }
+  const members = db
+    .prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ?')
+    .all(conversationId) as Array<{ user_id: string }>;
+  if (members.length === 0) {
+    res.status(404).json({ error: 'Conversation not found' });
+    return;
+  }
+  if (!members.some((m) => m.user_id === req.auth!.userId)) {
+    res.status(403).json({ error: 'You are not in this conversation' });
+    return;
+  }
+  const outside = members.filter((m) => !statusAudienceAllowed(status, m.user_id));
+  if (outside.length > 0) {
+    res.status(403).json({ error: 'Someone in this conversation cannot see this status' });
+    return;
+  }
+  const msgId = newId('msg');
+  const body = String(status.body ?? status.content ?? '');
+  db.prepare(`
+    INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at)
+    VALUES (?, ?, ?, ?, 'text', ?)
+  `).run(msgId, conversationId, req.auth!.userId, `Shared a status: ${body}`.slice(0, 4000), new Date().toISOString());
+  res.status(201).json({ id: msgId, conversation_id: conversationId });
+});
+
+app.post('/api/statuses/:id/report', requireAuth, (req: AuthedRequest, res) => {
+  const status = db.prepare('SELECT * FROM statuses WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!status || !statusAudienceAllowed(status, req.auth!.userId)) {
+    res.status(404).json({ error: 'Status not found' });
+    return;
+  }
+  const reason = String((req.body as Record<string, unknown>)?.reason ?? '').trim();
+  if (!STATUS_REPORT_REASONS.includes(reason)) {
+    res.status(400).json({ error: 'Unknown report reason' });
+    return;
+  }
+  const id = newId('strpt');
+  db.prepare('INSERT INTO status_reports (id, status_id, reporter_id, reason, created_at) VALUES (?, ?, ?, ?, ?)').run(
+    id,
+    req.params.id,
+    req.auth!.userId,
+    reason,
+    new Date().toISOString()
+  );
+  res.status(201).json({ id });
+});
+
+app.get('/api/statuses/:id/save', requireAuth, (req: AuthedRequest, res) => {
+  const status = db.prepare('SELECT * FROM statuses WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!status || !statusAudienceAllowed(status, req.auth!.userId)) {
+    res.status(404).json({ error: 'Status not found' });
+    return;
+  }
+  const isOwner = String(status.user_id) === req.auth!.userId;
+  if (!isOwner && (status.allow_download === 0 || status.allow_download === false || status.allow_download === 'false')) {
+    res.status(403).json({ error: 'The author does not allow saving this status' });
+    return;
+  }
+  res.json({ ok: true, media_path: status.media_path ?? null });
 });
 
 app.get('/api/social/posts', requireAuth, (req: AuthedRequest, res) => {
@@ -4933,13 +5062,20 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, (_req: AuthedRequest, 
     .prepare(`SELECT r.*, u.display_name as reporter_name FROM abuse_reports r JOIN users u ON u.id = r.reporter_id ORDER BY r.created_at DESC`)
     .all();
   const auditLogs = db.prepare('SELECT * FROM auth_audit_logs ORDER BY created_at DESC LIMIT 50').all();
+  const statusReports = db
+    .prepare(
+      `SELECT r.id, r.status_id, r.reason, r.created_at, u.display_name as reporter_name
+       FROM status_reports r JOIN users u ON u.id = r.reporter_id
+       ORDER BY r.created_at DESC LIMIT 100`
+    )
+    .all();
   const stats = {
     totalUsers: users.length,
     totalMessages: (db.prepare('SELECT COUNT(*) as cnt FROM messages').get() as { cnt: number }).cnt,
     totalCommunities: (db.prepare('SELECT COUNT(*) as cnt FROM communities').get() as { cnt: number }).cnt,
     openReports: (db.prepare(`SELECT COUNT(*) as cnt FROM abuse_reports WHERE status = 'open'`).get() as { cnt: number }).cnt,
   };
-  res.json({ users, reports, auditLogs, stats });
+  res.json({ users, reports, statusReports, auditLogs, stats });
 });
 
 app.patch('/api/admin/users/:id/suspend', requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
