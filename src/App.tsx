@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, createWebSocketClient, setAccessToken, tryRefreshSession } from './lib/api';
 import { conversationCacheKey, readCachedJson, writeCachedJson } from './lib/offlineCache';
+import { isChatLocked } from './lib/chatLock';
 import { isWebAuthnSupported, signBrowserPasskeyAssertion } from './lib/webauthnClient';
 import { AuthFlow } from './components/AuthFlow';
 import { LanguageProvider, getDeviceLanguage, normalizeLang, setDeviceLanguage, t as coreT } from './i18n';
@@ -221,9 +222,10 @@ export default function App() {
           setWsLastEventTs(Date.now());
           if (event === 'message:new') {
             setAriaAnnouncement('New message received');
+            const locked = Boolean(currentUser?.id && payload.conversationId && isChatLocked(currentUser.id, String(payload.conversationId)));
             if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted' && document.hidden && !settings?.notifications.quiet_hours) {
               new Notification('Messenger Pro', {
-                body: settings?.notifications.preview_text ? String(payload.body || 'New encrypted message') : 'New encrypted message received',
+                body: locked ? 'New message' : (settings?.notifications.preview_text ? String(payload.body || 'New encrypted message') : 'New encrypted message received'),
               });
             }
           }
@@ -952,6 +954,11 @@ export default function App() {
                   setGlobalQuery(q);
                   if (q.trim().length >= 2) {
                     const res = await apiFetch<NonNullable<typeof globalResults>>(`/api/search?q=${encodeURIComponent(q)}`);
+                    if (currentUser?.id) {
+                      const lockedIds = (globalThis.localStorage ? JSON.parse(globalThis.localStorage.getItem(`mp_locked_chats:${currentUser.id}`) || '[]') : []) as string[];
+                      const lockedSet = new Set(lockedIds.map(String));
+                      res.messages = (res.messages || []).filter((m) => !lockedSet.has(String(m.conversation_id)));
+                    }
                     setGlobalResults(res);
                   } else {
                     setGlobalResults(null);

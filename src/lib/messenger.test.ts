@@ -64,6 +64,7 @@ import {
 import { isEncryptedMessageBody, safeMessagePreview, validateE2eeKeyPublishInput } from '../../server/e2ee';
 import { cleanTextForSpeech, pickVoiceForLanguage, pickReadAloudLanguage } from './readAloud';
 import { analyzeScamRisk } from './scamShield';
+import { lockChat, unlockChat, isChatLocked, getLockedChatIds, hideLockedChatPreview, verifyUnlockPin, canOpenLockedChat, filterLockedFromSearch } from './chatLock';
 import { en } from '../i18n/en';
 import { siswati } from '../i18n/siswati';
 import { t } from '../i18n/core';
@@ -2261,4 +2262,61 @@ test('Scam shield: empty input returns no risk', () => {
   const r = analyzeScamRisk('');
   assert.equal(r.risk, 'none');
   assert.deepEqual(r.signals, []);
+});
+
+function makeStorage() {
+  const store = new Map();
+  return {
+    getItem: (k: string) => (store.has(k) ? store.get(k) : null),
+    setItem: (k: string, v: string) => { store.set(k, String(v)); },
+    removeItem: (k: string) => { store.delete(k); },
+  };
+}
+
+test('Chat lock: lock state saved per chat and per user', () => {
+  const s = makeStorage();
+  lockChat('u1', 'c1', s);
+  assert.equal(isChatLocked('u1', 'c1', s), true);
+  assert.equal(isChatLocked('u2', 'c1', s), false);
+  assert.deepEqual(getLockedChatIds('u1', s), ['c1']);
+  assert.deepEqual(getLockedChatIds('u2', s), []);
+});
+
+test('Chat lock: locked chat hides preview text', () => {
+  assert.equal(hideLockedChatPreview(true, 'secret hello'), 'Locked chat');
+  assert.equal(hideLockedChatPreview(false, 'secret hello'), 'secret hello');
+});
+
+test('Chat lock: wrong PIN does not open', () => {
+  const r = canOpenLockedChat({ locked: true, appLockEnabled: true, pinInput: '1111', expectedPin: '2222' });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'wrong_pin');
+  assert.equal(verifyUnlockPin('1111', '2222'), false);
+});
+
+test('Chat lock: right PIN opens', () => {
+  const r = canOpenLockedChat({ locked: true, appLockEnabled: true, pinInput: '2222', expectedPin: '2222' });
+  assert.equal(r.ok, true);
+  assert.equal(verifyUnlockPin('2222', '2222'), true);
+});
+
+test('Chat lock: unlock removes the lock', () => {
+  const s = makeStorage();
+  lockChat('u1', 'c1', s);
+  unlockChat('u1', 'c1', s);
+  assert.equal(isChatLocked('u1', 'c1', s), false);
+  assert.deepEqual(getLockedChatIds('u1', s), []);
+});
+
+test('Chat lock: app lock required when app lock is off', () => {
+  const r = canOpenLockedChat({ locked: true, appLockEnabled: false, pinInput: '1234', expectedPin: '1234' });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'app_lock_required');
+});
+
+test('Chat lock: search filters locked chats', () => {
+  const items = [{ id: 'm1', conversation_id: 'c1' }, { id: 'm2', conversation_id: 'c2' }];
+  const out = filterLockedFromSearch(items, ['c1'], (i) => i.conversation_id);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].id, 'm2');
 });

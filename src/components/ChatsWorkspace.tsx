@@ -70,6 +70,7 @@ import {
 import { copyToClipboard } from '../lib/profilePhoto';
 import { cleanTextForSpeech, pickVoiceForLanguage, getAvailableVoices } from '../lib/readAloud';
 import { analyzeScamRisk } from '../lib/scamShield';
+import { lockChat, unlockChat, isChatLocked, getLockedChatIds, hideLockedChatPreview, canOpenLockedChat } from '../lib/chatLock';
 import { compressImageFile, formatSavedBytes } from '../lib/imageCompression';
 import { addSessionSavedBytes, imageQualityForDataSaver, readSessionSavedBytes } from '../lib/dataSaver';
 import { messageCacheKey, readCachedJson, writeCachedJson } from '../lib/offlineCache';
@@ -194,6 +195,10 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [dismissedScamBannerId, setDismissedScamBannerId] = useState<string | null>(null);
+  const [lockedChatIds, setLockedChatIds] = useState<string[]>(() => getLockedChatIds(currentUser?.id || ''));
+  const [unlockTargetChatId, setUnlockTargetChatId] = useState<string | null>(null);
+  const [unlockChatPin, setUnlockChatPin] = useState('');
+  const [unlockChatError, setUnlockChatError] = useState<string | null>(null);
   const [hasMoreMsgs, setHasMoreMsgs] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [msgSearch, setMsgSearch] = useState('');
@@ -453,6 +458,18 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     if (!activeConversationId || wsLastEventTs === 0 || highlightedMessageId) return;
     void fetchMessages(activeConversationId);
   }, [wsLastEventTs]);
+
+  useEffect(() => {
+    setLockedChatIds(getLockedChatIds(currentUser?.id || ''));
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    const onVis = () => {
+      if (document.hidden) onSelectConversation(null);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [onSelectConversation]);
 
   useEffect(() => {
     if (!highlightedMessageId) return;
@@ -1425,11 +1442,20 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               const isSelected = conv.id === activeConversationId;
               const timeStr = listTime(conv.last_message_at, lang);
               const typingName = typingMap[conv.id];
+              const locked = lockedChatIds.includes(conv.id);
               return (
                 <button
                   key={conv.id}
                   type="button"
-                  onClick={() => onSelectConversation(conv.id)}
+                  onClick={() => {
+                    if (lockedChatIds.includes(conv.id)) {
+                      setUnlockTargetChatId(conv.id);
+                      setUnlockChatPin('');
+                      setUnlockChatError(null);
+                      return;
+                    }
+                    onSelectConversation(conv.id);
+                  }}
                   className={`w-full min-h-[72px] px-2.5 py-2.5 rounded-2xl text-left flex items-center gap-3 transition-colors ${
                     isSelected
                       ? 'bg-[color-mix(in_srgb,var(--accent-color)_10%,transparent)]'
@@ -1437,7 +1463,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   }`}
                 >
                   <div className={`avatar avatar-md ${conv.type === 'group' && !conv.avatar_url ? 'avatar-group' : ''}`}>
-                    {conv.avatar_url ? (
+                    {locked ? (
+                      <Lock className="w-5 h-5" />
+                    ) : conv.avatar_url ? (
                       <img src={conv.avatar_url} alt={conv.title} referrerPolicy="no-referrer" />
                     ) : conv.type === 'group' ? (
                       <Users className="w-5 h-5" />
@@ -1447,12 +1475,14 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <span className={`font-semibold text-[15px] truncate ${conv.unread_count > 0 ? 'text-ink' : 'text-ink'}`}>{conv.title}</span>
+                      <span className={`font-semibold text-[15px] truncate ${conv.unread_count > 0 ? 'text-ink' : 'text-ink'}`}>{locked ? t('Locked chat') : conv.title}</span>
                       <span className={`text-[11px] tabular-nums shrink-0 ${conv.unread_count > 0 ? 'accent-text font-semibold' : 'text-ink-3'}`}>{timeStr}</span>
                     </div>
                     <div className="flex items-center justify-between gap-2 mt-1">
                       <p className={`text-[13px] truncate ${typingName ? 'accent-text font-medium' : conv.unread_count > 0 ? 'text-ink-2' : 'text-ink-3'}`}>
-                        {typingName ? (
+                        {locked ? (
+                          t('Locked chat')
+                        ) : typingName ? (
                           <span className="inline-flex items-center gap-1.5">
                             <span className="typing-dots"><span /><span /><span /></span>
                             {typingName} {t('chats.typing')}
@@ -1468,7 +1498,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                       <div className="flex items-center gap-1.5 shrink-0">
                         {conv.pinned && <Pin className="w-3.5 h-3.5 text-ink-3" />}
                         {conv.muted && <VolumeX className="w-3.5 h-3.5 text-ink-3" />}
-                        {conv.unread_count > 0 && (
+                        {!locked && conv.unread_count > 0 && (
                           <span className="min-w-[20px] h-5 px-1.5 rounded-full accent-bg text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
                             {conv.unread_count > 99 ? '99+' : conv.unread_count}
                           </span>
@@ -1627,6 +1657,26 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 >
                   <Search className="w-[18px] h-[18px]" />
                 </button>
+                {activeConv && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const uid = currentUser?.id || '';
+                      if (lockedChatIds.includes(activeConv.id)) {
+                        unlockChat(uid, activeConv.id);
+                        setLockedChatIds(getLockedChatIds(uid));
+                      } else {
+                        lockChat(uid, activeConv.id);
+                        setLockedChatIds(getLockedChatIds(uid));
+                      }
+                    }}
+                    aria-label={lockedChatIds.includes(activeConv.id) ? t('Unlock chat') : t('Lock chat')}
+                    className="icon-btn"
+                    title={lockedChatIds.includes(activeConv.id) ? t('Unlock chat') : t('Lock chat')}
+                  >
+                    <Lock className="w-[18px] h-[18px]" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => void openThreadOptions()}
@@ -3206,6 +3256,68 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 {t('Open Link')}
               </a>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Chat Unlock Screen */}
+      {unlockTargetChatId && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-sm p-6 rounded-3xl surface border border-line shadow-lg space-y-4">
+            <div className="flex items-center gap-2">
+              <Lock className="w-5 h-5" />
+              <h2 className="font-display text-lg font-bold">{t('Locked chat')}</h2>
+            </div>
+            {(currentUser?.app_lock_enabled || currentUser?.pin_enabled) ? (
+              <>
+                {unlockChatError && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{unlockChatError}</p>}
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={unlockChatPin}
+                  onChange={(e) => setUnlockChatPin(e.target.value.replace(/\D/g, ''))}
+                  placeholder="••••••"
+                  aria-label={t('App Lock PIN')}
+                  className="input text-center font-mono text-xl tracking-[0.4em] min-h-[52px]"
+                />
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => setUnlockTargetChatId(null)} className="btn btn-secondary">
+                    {t('Cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={async () => {
+                      setUnlockChatError(null);
+                      try {
+                        await apiFetch('/api/auth/app-lock/verify', {
+                          method: 'POST',
+                          body: JSON.stringify({ secret: unlockChatPin }),
+                        });
+                        const cid = unlockTargetChatId;
+                        setUnlockTargetChatId(null);
+                        setUnlockChatPin('');
+                        if (cid) onSelectConversation(cid);
+                      } catch {
+                        setUnlockChatError(t('Wrong PIN'));
+                      }
+                    }}
+                  >
+                    {t('Unlock')}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-ink-2">{t('Turn on app lock to open locked chats.')}</p>
+                <div className="flex justify-end">
+                  <button type="button" onClick={() => setUnlockTargetChatId(null)} className="btn btn-secondary">
+                    {t('Cancel')}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -102,6 +102,14 @@ export const en: Dictionary = {
   'scam.tip2': 'Check the person by call',
   'scam.tip3': 'Do not send money urgently',
 
+  // chat lock
+  'Locked chat': 'Locked chat',
+  'Lock chat': 'Lock chat',
+  'Unlock chat': 'Unlock chat',
+  'Turn on app lock to open locked chats.': 'Turn on app lock to open locked chats.',
+  'Wrong PIN': 'Wrong PIN',
+  'Unlock': 'Unlock',
+
   // settings
   'settings.title': 'Settings',
   'settings.account': 'Account & Profile',

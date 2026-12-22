@@ -102,6 +102,14 @@ export const siswati: Dictionary = {
   'scam.tip2': 'Buka umuntfu ngekutsi umcwashise',
   'scam.tip3': 'Ungatumeli imali ngemphutfumalo',
 
+  // chat lock
+  'Locked chat': 'Incwadzi levaliwe',
+  'Lock chat': 'Vala incwadzi',
+  'Unlock chat': 'Vula incwadzi',
+  'Turn on app lock to open locked chats.': 'Vula kuvalela kwesicelo kuze uvule incwadzi levaliwe.',
+  'Wrong PIN': 'PIN lelingakalungi',
+  'Unlock': 'Vula',
+
   // settings
   'settings.title': 'Tilungiselelo',
   'settings.account': 'I-akhawunti neprofayili',
