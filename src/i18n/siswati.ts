@@ -1135,4 +1135,13 @@ export const siswati: Dictionary = {
 
   'Restore': 'Buyisela',
   'Chats': 'Tingxoxo',
+  'Bold': 'Lokugcwele',
+  'Italic': 'Lokutsambama',
+  'Underline': 'Dvweba',
+  'Strikethrough': 'Beka lilayini',
+  'Monospace': 'Monospace',
+  'Bulleted list': 'Luhlu lwebhulethi',
+  'Numbered list': 'Luhlu lolunombolo',
+  'Draft:': 'Luhlaka:',
+  'Discard draft': 'Lahla luhlaka',
 };

@@ -1123,4 +1123,13 @@ export const en: Dictionary = {
 
   'Restore': 'Restore',
   'Chats': 'Chats',
+  'Bold': 'Bold',
+  'Italic': 'Italic',
+  'Underline': 'Underline',
+  'Strikethrough': 'Strikethrough',
+  'Monospace': 'Monospace',
+  'Bulleted list': 'Bulleted list',
+  'Numbered list': 'Numbered list',
+  'Draft:': 'Draft:',
+  'Discard draft': 'Discard draft',
 };

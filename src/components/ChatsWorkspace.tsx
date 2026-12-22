@@ -42,10 +42,18 @@ import {
   Volume2,
   VolumeX,
   X,
+  Bold,
+  Italic,
+  Underline,
+  Strikethrough,
+  Code,
+  List,
+  ListOrdered,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useT, useLanguage, t, getDeviceLanguage, formatDate, formatTime, formatDateTime, formatTemplate } from '../i18n';
-import { decryptE2eeMessage, isSuspiciousUrl, parseMessageFormatting } from '../lib/crypto';
+import { decryptE2eeMessage, isSuspiciousUrl } from '../lib/crypto';
+import { parseMessageFormatting, extractUrls, isValidLinkUrl, trimDraft, capDrafts } from '../lib/messageFormat';
 import {
   E2EE_ALGORITHM,
   bytesToBase64,
@@ -224,7 +232,16 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [reportBusy, setReportBusy] = useState(false);
   const [threadConfirm, setThreadConfirm] = useState<'clear' | 'delete' | null>(null);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draftsStorageKey = `mp_drafts_${currentUser.id}`;
+  const [drafts, setDrafts] = useState<Record<string, string>>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem(draftsStorageKey) : null;
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  });
   const [replyTo, setReplyTo] = useState<MessageRecord | null>(null);
   const [editingMsg, setEditingMsg] = useState<MessageRecord | null>(null);
   const [historyMsg, setHistoryMsg] = useState<MessageRecord | null>(null);
@@ -318,9 +335,11 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [selectedNewMembers, setSelectedNewMembers] = useState<string[]>([]);
   const [addingMembers, setAddingMembers] = useState(false);
   const [linkConfirmUrl, setLinkConfirmUrl] = useState<string | null>(null);
+  const [linkPreviews, setLinkPreviews] = useState<Record<string, { domain: string; title: string | null }>>({});
   const [activeEmojiMsgId, setActiveEmojiMsgId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const composerInputRef = useRef<HTMLInputElement | null>(null);
   const typingTimeoutRef = useRef<number | null>(null);
   const flushOfflineQueueRef = useRef<() => Promise<void>>(async () => {});
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -346,6 +365,34 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     if (!activeConversationId) return;
     setDrafts((prev) => ({ ...prev, [activeConversationId]: val }));
   };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const next = capDrafts(
+          Object.fromEntries(Object.entries(drafts).map(([k, v]) => [k, trimDraft(v)]))
+        );
+        window.localStorage.setItem(draftsStorageKey, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [drafts, draftsStorageKey]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== draftsStorageKey || !e.newValue) return;
+      try {
+        const parsed = JSON.parse(e.newValue);
+        if (parsed && typeof parsed === 'object') setDrafts(parsed as Record<string, string>);
+      } catch {
+        // ignore malformed storage
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [draftsStorageKey]);
 
   const showActionNotice = (text: string) => {
     setActionNotice(text);
@@ -777,6 +824,63 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       onSendTyping(activeConversationId, false);
     }
   };
+
+  const applyFormat = (kind: string) => {
+    const input = composerInputRef.current;
+    const value = draftText;
+    let start = input?.selectionStart ?? value.length;
+    let end = input?.selectionEnd ?? value.length;
+    if (start === end) {
+      start = 0;
+      end = value.length;
+    }
+    const selected = value.slice(start, end);
+    let replacement = selected;
+    if (kind === 'bold') replacement = `*${selected || ''}*`;
+    else if (kind === 'italic') replacement = `_${selected || ''}_`;
+    else if (kind === 'underline') replacement = `__${selected || ''}__`;
+    else if (kind === 'strike') replacement = `~${selected || ''}~`;
+    else if (kind === 'mono') replacement = '```' + (selected || '') + '```';
+    else if (kind === 'bullet') {
+      const lines = (selected || '').split('\n');
+      replacement = lines.map((line) => (line.trim() ? `- ${line}` : line)).join('\n');
+      if (!selected.trim()) replacement = '- ';
+    } else if (kind === 'number') {
+      const lines = (selected || '').split('\n');
+      replacement = lines.map((line, i) => (line.trim() ? `${i + 1}. ${line}` : line)).join('\n');
+      if (!selected.trim()) replacement = '1. ';
+    }
+    const next = value.slice(0, start) + replacement + value.slice(end);
+    handleDraftChange(next);
+    window.requestAnimationFrame(() => {
+      const el = composerInputRef.current;
+      if (el) {
+        const pos = start + replacement.length;
+        el.focus();
+        try { el.setSelectionRange(pos, pos); } catch { /* ignore */ }
+      }
+    });
+  };
+
+  useEffect(() => {
+    const urls = Array.from(new Set(messages.flatMap((m) => extractUrls(m.body || ''))));
+    urls.forEach((url) => {
+      if (linkPreviews[url]) return;
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 8000);
+      fetch(`/api/links/preview?url=${encodeURIComponent(url)}`, { signal: controller.signal, credentials: 'include' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data) setLinkPreviews((prev) => ({ ...prev, [url]: data }));
+        })
+        .catch(() => {
+          let domain = '';
+          try { domain = new URL(url).hostname; } catch { domain = url; }
+          setLinkPreviews((prev) => ({ ...prev, [url]: { domain, title: null } }));
+        })
+        .finally(() => window.clearTimeout(timer));
+    });
+  }, [messages]);
 
   const filteredConversations = useMemo(() => {
     const now = new Date();
@@ -1596,6 +1700,20 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             {seg.value}
           </code>
         );
+      if (seg.type === 'bullet')
+        return (
+          <div key={i} className="flex gap-1.5">
+            <span aria-hidden="true">•</span>
+            <span>{seg.value}</span>
+          </div>
+        );
+      if (seg.type === 'number')
+        return (
+          <div key={i} className="flex gap-1.5">
+            <span className="tabular-nums">{seg.marker || '1'}.</span>
+            <span>{seg.value}</span>
+          </div>
+        );
       if (seg.type === 'link') {
         const risk = isSuspiciousUrl(seg.value);
         return (
@@ -1771,6 +1889,8 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                             <span className="typing-dots"><span /><span /><span /></span>
                             {typingName} {t('chats.typing')}
                           </span>
+                        ) : drafts[conv.id]?.trim() ? (
+                          <span className="italic">{t('Draft:')} {drafts[conv.id]}</span>
                         ) : conv.last_message_encrypted ? (
                           <span className="inline-flex items-center gap-1">
                             <Lock className="w-3 h-3 shrink-0" /> {conv.last_message_body || t('Encrypted message')}
@@ -2496,6 +2616,26 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                             <div className="whitespace-pre-wrap break-words">{renderMessageBody(displayBody)}</div>
                           )}
 
+                          {extractUrls(displayBody || '').length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setLinkConfirmUrl(extractUrls(displayBody || '')[0])}
+                              className={`mt-1 block w-full text-left rounded-lg border p-2 transition-colors ${
+                                isMine ? 'bg-white/10 border-white/20 text-white hover:bg-white/15' : 'surface-2 border-line text-ink hover:bg-[var(--surface-3)]'
+                              }`}
+                            >
+                              <div className="text-xs font-semibold truncate">
+                                {linkPreviews[extractUrls(displayBody || '')[0]]?.domain ||
+                                  (() => { try { return new URL(extractUrls(displayBody || '')[0]).hostname; } catch { return extractUrls(displayBody || '')[0]; } })()}
+                              </div>
+                              {linkPreviews[extractUrls(displayBody || '')[0]]?.title && (
+                                <div className="text-xs opacity-80 truncate">
+                                  {linkPreviews[extractUrls(displayBody || '')[0]]?.title}
+                                </div>
+                              )}
+                            </button>
+                          )}
+
                           {isMine && !m.deleted_for_everyone && (
                             <div className="flex items-center justify-end gap-1 mt-0.5 text-[10px] text-white/75">
                               {m.receipt_status === 'read' ? (
@@ -2837,6 +2977,20 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   <button type="button" onClick={requestMicPermission} className="px-2 py-1 rounded bg-amber-100 dark:bg-amber-900/40">{t('Allow microphone')}</button>
                 </div>
               )}
+              <div className="flex flex-wrap items-center gap-1 pb-1">
+                <button type="button" onClick={() => applyFormat('bold')} aria-label={t('Bold')} className="icon-btn surface-2" disabled={recording}><Bold className="w-4 h-4" /></button>
+                <button type="button" onClick={() => applyFormat('italic')} aria-label={t('Italic')} className="icon-btn surface-2" disabled={recording}><Italic className="w-4 h-4" /></button>
+                <button type="button" onClick={() => applyFormat('underline')} aria-label={t('Underline')} className="icon-btn surface-2" disabled={recording}><Underline className="w-4 h-4" /></button>
+                <button type="button" onClick={() => applyFormat('strike')} aria-label={t('Strikethrough')} className="icon-btn surface-2" disabled={recording}><Strikethrough className="w-4 h-4" /></button>
+                <button type="button" onClick={() => applyFormat('mono')} aria-label={t('Monospace')} className="icon-btn surface-2" disabled={recording}><Code className="w-4 h-4" /></button>
+                <button type="button" onClick={() => applyFormat('bullet')} aria-label={t('Bulleted list')} className="icon-btn surface-2" disabled={recording}><List className="w-4 h-4" /></button>
+                <button type="button" onClick={() => applyFormat('number')} aria-label={t('Numbered list')} className="icon-btn surface-2" disabled={recording}><ListOrdered className="w-4 h-4" /></button>
+                {draftText && !recording && (
+                  <button type="button" onClick={() => handleDraftChange('')} aria-label={t('Discard draft')} className="ml-auto text-xs px-2 py-1 rounded surface-2">
+                    {t('Discard draft')}
+                  </button>
+                )}
+              </div>
               <form onSubmit={sendMessage} className="flex items-end sm:items-center gap-1.5">
                 <input
                   ref={fileInputRef}
@@ -2938,6 +3092,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 )}
 
                 <input
+                  ref={composerInputRef}
                   type="text"
                   aria-label={t("Message input")}
                   value={recording ? `Recording voice message (${recordingSec}s)…` : draftText}
@@ -3700,6 +3855,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         <div role="dialog" aria-modal="true" className="sheet-overlay">
           <div className="sheet space-y-4">
             <h2 className="font-display text-lg font-bold">{t("External Link Confirmation")}</h2>
+            <p className="text-xs text-ink-2 break-all">{t('Domain')}: {(() => { try { return new URL(linkConfirmUrl || '').hostname; } catch { return linkConfirmUrl; } })()}</p>
             <p className="text-xs text-ink-2 break-all font-mono">{linkConfirmUrl}</p>
             {isSuspiciousUrl(linkConfirmUrl).suspicious && (
               <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-800 dark:text-amber-200">

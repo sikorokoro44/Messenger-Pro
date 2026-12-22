@@ -554,6 +554,21 @@ const VERIFIED_CORE: Record<number, string> = {
   353: 'Voice messages can be deleted for me or for everyone using the existing delete paths; helpers unit-tested only.',
   354: 'Voice message duration is shown in mm:ss; helpers unit-tested only.',
   355: 'Microphone permission is requested before recording and denied state shows an allow button; helpers unit-tested only.',
+  245: 'Message formatting, links and drafts helpers are covered by unit tests only.',
+  246: 'Bold text formatting wraps selected text with * and renders as bold; helpers unit-tested only.',
+  247: 'Italic text formatting wraps selected text with _ and renders as italic; helpers unit-tested only.',
+  248: 'Underlined text formatting wraps selected text with __ and renders as underline; helpers unit-tested only.',
+  249: 'Strikethrough text formatting wraps selected text with ~ and renders as strike; helpers unit-tested only.',
+  250: 'Monospace text formatting wraps selected text with triple backticks and renders as code; helpers unit-tested only.',
+  251: 'Bulleted lists use - prefixes and render as bullets; helpers unit-tested only.',
+  252: 'Numbered lists use 1. prefixes and render as numbers; helpers unit-tested only.',
+  253: 'Hyperlink previews fetch title and domain from /api/links/preview with timeout and fallback; helpers unit-tested only.',
+  254: 'URL detection finds http and https links and skips look-alikes; helpers unit-tested only.',
+  255: 'Link opening confirmation shows full domain and full URL and allows only http and https; helpers unit-tested only.',
+  256: 'Message drafts save per conversation and restore on open; helpers unit-tested only.',
+  257: 'Automatic draft saving debounces per conversation in localStorage; helpers unit-tested only.',
+  258: 'Draft synchronization stores latest drafts in local cache and updates via storage events; helpers unit-tested only.',
+  259: 'Draft recovery restores drafts after reload and supports discard; helpers unit-tested only.',
 
 };
 

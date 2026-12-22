@@ -4503,6 +4503,94 @@ app.post('/api/ai/search', requireAuth, async (req: AuthedRequest, res) => {
 
 // ---------- FEATURE REGISTRY, REPORTS, DIAGNOSTICS & ADMIN ----------
 
+const linkPreviewCache = new Map<string, { domain: string; title: string | null; expires: number }>();
+const linkPreviewRate = new Map<string, number[]>();
+
+function isPrivatePreviewHost(host: string): boolean {
+  const h = host.toLowerCase();
+  if (h === 'localhost' || h.endsWith('.localhost')) return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) {
+    const parts = h.split('.').map((n) => Number(n));
+    if (parts[0] === 10) return true;
+    if (parts[0] === 127) return true;
+    if (parts[0] === 169 && parts[1] === 254) return true;
+    if (parts[0] === 192 && parts[1] === 168) return true;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    if (parts[0] === 0) return true;
+  }
+  if (h === '::1' || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80')) return true;
+  return false;
+}
+
+app.get('/api/links/preview', requireAuth, async (req: AuthedRequest, res) => {
+  const rawUrl = String(req.query.url || '').trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return res.status(400).json({ error: 'Invalid URL' });
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return res.status(400).json({ error: 'Unsupported protocol' });
+  }
+  const domain = parsed.hostname;
+  const now = Date.now();
+  const rateKey = req.auth!.userId;
+  const hits = (linkPreviewRate.get(rateKey) || []).filter((t) => now - t < 60000);
+  if (hits.length >= 60) {
+    return res.status(429).json({ error: 'Rate limited' });
+  }
+  hits.push(now);
+  linkPreviewRate.set(rateKey, hits);
+
+  const cached = linkPreviewCache.get(rawUrl);
+  if (cached && cached.expires > now) {
+    return res.json({ url: rawUrl, domain: cached.domain, title: cached.title });
+  }
+
+  if (isPrivatePreviewHost(domain)) {
+    linkPreviewCache.set(rawUrl, { domain, title: null, expires: now + 600000 });
+    return res.json({ url: rawUrl, domain, title: null });
+  }
+
+  let title: string | null = null;
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    const response = await fetch(rawUrl, {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: { 'user-agent': 'MessengerProLinkPreview/1.0' },
+    });
+    clearTimeout(timeout);
+    if (response.ok) {
+      const reader = response.body?.getReader();
+      let text = '';
+      let bytes = 0;
+      if (reader) {
+        while (bytes < 100 * 1024) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          bytes += value.byteLength;
+          text += new TextDecoder().decode(value, { stream: true });
+          if (bytes >= 100 * 1024) {
+            try { reader.cancel(); } catch { /* ignore */ }
+            break;
+          }
+        }
+      } else {
+        text = (await response.text()).slice(0, 100 * 1024);
+      }
+      const match = text.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      if (match) title = match[1].replace(/\s+/g, ' ').trim().slice(0, 200) || null;
+    }
+  } catch {
+    title = null;
+  }
+  linkPreviewCache.set(rawUrl, { domain, title, expires: now + 10 * 60 * 1000 });
+  return res.json({ url: rawUrl, domain, title });
+});
+
 app.get('/api/registry', (_req, res) => {
   const counts = FEATURE_REGISTRY.reduce(
     (acc, item) => {

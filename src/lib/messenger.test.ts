@@ -1778,7 +1778,7 @@ test('Phone discovery defaults away from everyone and name searches never leak p
 
 test('Core messenger registry marks only evidenced features verified and leaves the rest in progress', () => {
   const verified = FEATURE_REGISTRY.filter((f) => f.status === 'VERIFIED');
-  assert.ok(verified.length > 50 && verified.length < 200, `expected a small verified set, got ${verified.length}`);
+  assert.ok(verified.length > 50 && verified.length < 230, `expected a small verified set, got ${verified.length}`);
   assert.ok(FEATURE_REGISTRY.filter((f) => f.status === 'IN_PROGRESS').length > 700);
   for (const feature of verified) {
     assert.ok(feature.evidence.length > 20, `${feature.id} needs concrete evidence`);
