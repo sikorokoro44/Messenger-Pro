@@ -1,0 +1,9 @@
+diff --git a/android/app/build.gradle.kts b/android/app/build.gradle.kts
+index a4bd372..5c51fd7 100644
+--- a/android/app/build.gradle.kts
++++ b/android/app/build.gradle.kts
+@@ -15,2 +15,2 @@ android {
+-        versionCode = 16
+-        versionName = "1.1.12"
++        versionCode = 17
++        versionName = "1.1.13"
