@@ -709,6 +709,7 @@ CREATE TABLE IF NOT EXISTS public.mp_notification_prefs (
   sound INTEGER NOT NULL DEFAULT 1,
   vibration INTEGER NOT NULL DEFAULT 1,
   preview TEXT NOT NULL DEFAULT 'full',
+  priority_json TEXT NOT NULL DEFAULT '{}',
   quiet_enabled INTEGER NOT NULL DEFAULT 0,
   quiet_start TEXT NOT NULL DEFAULT '22:00',
   quiet_end TEXT NOT NULL DEFAULT '07:00',

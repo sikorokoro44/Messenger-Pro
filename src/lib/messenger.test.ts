@@ -121,9 +121,11 @@ import {
   mergeNotificationPrefs,
   normalizeKind,
   normalizePreview,
+  normalizePriorityMap,
   normalizeTarget,
   previewText,
   priorityOf,
+  priorityWithMap,
   shouldDeliver,
   sortByPriority,
   targetMuted,
@@ -4064,4 +4066,94 @@ test('Notification center kinds, priority, grouping, privacy and quiet hours', (
   assert.match(schema, /CREATE TABLE IF NOT EXISTS notification_prefs/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS notification_mutes/);
   assert.match(repoFile('supabase/migrations/202612220012_mp_notification_center.sql'), /mp_notification_mutes/);
+});
+
+test('Notification extras: kinds, per target settings, quiet hours, priority and privacy', () => {
+  // Extra notification kinds and their groups.
+  assert.equal(groupOfKind('community'), 'social');
+  assert.equal(groupOfKind('event'), 'social');
+  assert.equal(groupOfKind('security'), 'system');
+  assert.equal(groupOfKind('account'), 'system');
+  assert.equal(groupOfKind('backup'), 'system');
+  assert.equal(groupOfKind('storage'), 'system');
+  assert.equal(groupOfKind('connection'), 'system');
+  assert.equal(groupOfKind('delivery_failure'), 'system');
+  for (const kind of ['community', 'event', 'security', 'account', 'backup', 'storage', 'connection', 'delivery_failure']) {
+    assert.ok((NOTIFICATION_KINDS as readonly string[]).includes(kind), `missing kind ${kind}`);
+  }
+  assert.ok(priorityOf('delivery_failure') > priorityOf('backup'));
+  assert.ok(priorityOf('security') > priorityOf('account'));
+
+  // Sound and vibration settings.
+  const silent = mergeNotificationPrefs({ sound: 0, vibration: 0 });
+  assert.equal(silent.sound, false);
+  assert.equal(silent.vibration, false);
+  const loud = mergeNotificationPrefs({ sound: 1, vibration: 1 });
+  assert.equal(loud.sound, true);
+  assert.equal(loud.vibration, true);
+  const kept = mergeNotificationPrefs({ sound: 0 });
+  assert.equal(kept.vibration, true);
+
+  // Per person, group and community mutes.
+  const mutes = [
+    { target_id: 'contact:usr_1' },
+    { target_id: 'group:conv_1' },
+    { target_id: 'community:com_1' },
+  ];
+  assert.equal(targetMuted(mutes, normalizeTarget({ targetType: 'contact', targetId: 'usr_1' })), true);
+  assert.equal(targetMuted(mutes, normalizeTarget({ targetType: 'group', targetId: 'conv_1' })), true);
+  assert.equal(targetMuted(mutes, normalizeTarget({ targetType: 'community', targetId: 'com_1' })), true);
+  assert.equal(targetMuted(mutes, normalizeTarget({ targetType: 'group', targetId: 'conv_9' })), false);
+  // Unmute checks by bare id too.
+  assert.equal(targetMuted(mutes, { type: 'contact', id: 'usr_1' }), true);
+
+  // Quiet hours and do not disturb scheduling.
+  const schedule = mergeNotificationPrefs({ quiet_enabled: 1, quiet_start: '23:00', quiet_end: '06:30', dnd: 0 });
+  assert.equal(schedule.quiet.enabled, true);
+  assert.equal(schedule.quiet.start, '23:00');
+  assert.equal(schedule.quiet.end, '06:30');
+  assert.equal(inQuietHours(schedule.quiet, '2026-12-22T23:15:00.000Z'), true);
+  assert.equal(inQuietHours(schedule.quiet, '2026-12-23T06:29:00.000Z'), true);
+  assert.equal(inQuietHours(schedule.quiet, '2026-12-23T06:30:00.000Z'), false);
+  assert.equal(inQuietHours(schedule.quiet, '2026-12-22T22:59:00.000Z'), false);
+  const dnd = mergeNotificationPrefs({ quiet_enabled: 0, dnd: 1 });
+  assert.equal(dnd.quiet.dnd, true);
+  assert.equal(inQuietHours(dnd.quiet, '2026-12-22T12:00:00.000Z'), true);
+
+  // Priority settings override the default order.
+  const overrides = normalizePriorityMap({ call: 0, status: 5, nonsense: 4 });
+  assert.deepEqual(overrides, { call: 0, status: 5 });
+  assert.deepEqual(normalizePriorityMap('not json'), {});
+  assert.deepEqual(normalizePriorityMap(null), {});
+  assert.equal(priorityWithMap(overrides, 'call'), 0);
+  assert.equal(priorityWithMap(overrides, 'status'), 5);
+  assert.equal(priorityWithMap(overrides, 'message'), priorityOf('message'));
+  const ordered = sortByPriority(
+    [
+      { id: 'a', category: 'missed_call', created_at: '2026-12-22T10:00:00.000Z' },
+      { id: 'b', category: 'status', created_at: '2026-12-22T09:00:00.000Z' },
+    ],
+    overrides
+  );
+  assert.deepEqual(ordered.map((row: any) => row.id), ['b', 'a']);
+  const prefsWithPriority = mergeNotificationPrefs({ priority_json: JSON.stringify({ status: 5 }) });
+  assert.equal(priorityWithMap(prefsWithPriority.priority, 'status'), 5);
+
+  // Preview privacy and lock screen privacy.
+  assert.equal(previewText('Sipho', 'Secret message', 'sender'), 'Sipho');
+  assert.equal(previewText('Sipho', 'Secret message', 'hidden'), 'New notification');
+  assert.equal(previewText('Sipho', 'Secret message', 'full').includes('Secret'), true);
+  const privatePrefs = mergeNotificationPrefs({ preview: 'hidden' });
+  assert.equal(privatePrefs.preview, 'hidden');
+
+  // Priority setting is stored and returned by the routes.
+  const server = repoFile('server.ts');
+  assert.match(server, /priority_json/);
+  assert.match(server, /normalizePriorityMap\(body\.priority/);
+  assert.match(server, /priorityWithMap\(prefs\.priority/);
+  assert.match(server, /app\.put\('\/api\/notifications\/prefs'/);
+  assert.match(server, /app\.delete\('\/api\/notifications\/mutes\/:targetId'/);
+  const schema = repoFile('server/db.ts');
+  assert.match(schema, /priority_json TEXT NOT NULL DEFAULT '\{\}'/);
+  assert.match(repoFile('supabase/migrations/202612220013_mp_notification_priority.sql'), /ADD COLUMN IF NOT EXISTS priority_json/);
 });

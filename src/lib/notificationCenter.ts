@@ -49,6 +49,29 @@ export function groupOfKind(value: unknown): NotificationGroup {
 
 const PRIORITY: Record<NotificationGroup, number> = { calls: 3, messages: 2, social: 1, system: 0 };
 
+export type PriorityMap = Partial<Record<NotificationKind, number>>;
+
+export function normalizePriorityMap(value: unknown): PriorityMap {
+  let raw: unknown = value;
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  if (!raw || typeof raw !== 'object') return {};
+  const map: PriorityMap = {};
+  for (const [key, item] of Object.entries(raw as Record<string, unknown>)) {
+    const name = normalizeKind(key);
+    const number = Number(item);
+    if (!(NOTIFICATION_KINDS as readonly string[]).includes(String(key).trim().toLowerCase())) continue;
+    if (!Number.isFinite(number)) continue;
+    map[name] = Math.min(5, Math.max(0, Math.round(number)));
+  }
+  return map;
+}
+
 export function priorityOf(value: unknown): number {
   const kind = normalizeKind(value);
   let base = PRIORITY[groupOfKind(kind)];
@@ -57,10 +80,17 @@ export function priorityOf(value: unknown): number {
   return base;
 }
 
-export function sortByPriority(rows: readonly any[] | null | undefined): any[] {
+export function priorityWithMap(map: unknown, value: unknown): number {
+  const kind = normalizeKind(value);
+  const overrides = normalizePriorityMap(map);
+  if (overrides[kind] !== undefined) return overrides[kind] as number;
+  return priorityOf(kind);
+}
+
+export function sortByPriority(rows: readonly any[] | null | undefined, map?: unknown): any[] {
   return [...(rows || [])].sort((a, b) => {
-    const pa = priorityOf((a as any)?.category ?? (a as any)?.kind);
-    const pb = priorityOf((b as any)?.category ?? (b as any)?.kind);
+    const pa = map === undefined ? priorityOf((a as any)?.category ?? (a as any)?.kind) : priorityWithMap(map, (a as any)?.category ?? (a as any)?.kind);
+    const pb = map === undefined ? priorityOf((b as any)?.category ?? (b as any)?.kind) : priorityWithMap(map, (b as any)?.category ?? (b as any)?.kind);
     if (pa !== pb) return pb - pa;
     return new Date(String((b as any)?.created_at ?? 0)).getTime() - new Date(String((a as any)?.created_at ?? 0)).getTime();
   });
@@ -159,13 +189,14 @@ export interface NotificationPrefs {
   sound: boolean;
   vibration: boolean;
   preview: PreviewMode;
+  priority: PriorityMap;
   quiet: QuietSettings;
 }
 
 export function defaultNotificationPrefs(): NotificationPrefs {
   const kind = {} as Record<NotificationKind, boolean>;
   for (const name of NOTIFICATION_KINDS) kind[name] = true;
-  return { kind, sound: true, vibration: true, preview: 'full', quiet: { enabled: false, start: '22:00', end: '07:00', dnd: false } };
+  return { kind, sound: true, vibration: true, preview: 'full', priority: {}, quiet: { enabled: false, start: '22:00', end: '07:00', dnd: false } };
 }
 
 export function mergeNotificationPrefs(value: unknown): NotificationPrefs {
@@ -197,6 +228,7 @@ export function mergeNotificationPrefs(value: unknown): NotificationPrefs {
     sound: flag('sound', base.sound),
     vibration: flag('vibration', base.vibration),
     preview: normalizePreview(record.preview ?? base.preview),
+    priority: normalizePriorityMap(record.priority_json ?? record.priority ?? base.priority),
     quiet: mergeQuietSettings({ ...base.quiet, ...(record.quiet && typeof record.quiet === 'object' ? record.quiet : record) }),
   };
 }
@@ -210,7 +242,7 @@ export function shouldDeliver(prefs: unknown, kind: unknown, options: { force?: 
   if (options.force) return { deliver: true, reason: null };
   if (!value.kind[name]) return { deliver: false, reason: 'muted' };
   if (options.isContact && inQuietHours(value.quiet, options.now ?? new Date())) {
-    const urgent = priorityOf(name) >= 4;
+    const urgent = priorityWithMap(value.priority, name) >= 4;
     if (!urgent) return { deliver: false, reason: 'quiet_hours' };
   }
   return { deliver: true, reason: null };

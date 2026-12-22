@@ -130,9 +130,11 @@ import {
   mergeNotificationPrefs,
   normalizeKind,
   normalizePreview,
+  normalizePriorityMap,
   normalizeTarget,
   previewText,
   priorityOf,
+  priorityWithMap,
   shouldDeliver,
   sortByPriority,
   targetMuted,
@@ -6499,7 +6501,7 @@ app.get('/api/notifications', requireAuth, (req: AuthedRequest, res) => {
     is_read: Boolean(r.is_read),
     kind: normalizeKind(r.category),
     group: groupOfKind(r.category),
-    priority: priorityOf(r.category),
+    priority: priorityWithMap(prefs.priority, r.category),
     preview: previewText(r.title, r.body, prefs.preview),
   }));
   const group = String(req.query.group ?? 'all').trim().toLowerCase();
@@ -6510,7 +6512,7 @@ app.get('/api/notifications', requireAuth, (req: AuthedRequest, res) => {
   if (kind) filtered = filtered.filter((n) => n.kind === normalizeKind(kind));
   if (unreadOnly) filtered = filtered.filter((n) => !n.is_read);
   res.json({
-    notifications: sortByPriority(filtered),
+    notifications: sortByPriority(filtered, prefs.priority),
     unread: unreadNotificationCount(mapped),
     total: mapped.length,
     groups: groupNotifications(mapped).map((entry) => ({ group: entry.group, count: entry.items.length, unread: entry.unread })),
@@ -6537,7 +6539,7 @@ app.get('/api/notifications/history', requireAuth, (req: AuthedRequest, res) => 
     ...r,
     is_read: Boolean(r.is_read),
     group: groupOfKind(r.category),
-    priority: priorityOf(r.category),
+    priority: priorityWithMap(prefs.priority, r.category),
     preview: previewText(r.title, r.body, prefs.preview),
   }));
   res.json({
@@ -6582,6 +6584,7 @@ app.put('/api/notifications/prefs', requireAuth, (req: AuthedRequest, res) => {
     sound: flag(body.sound, current.sound),
     vibration: flag(body.vibration, current.vibration),
     preview: normalizePreview(body.preview ?? current.preview),
+    priority: normalizePriorityMap(body.priority ?? current.priority),
     quiet_enabled: flag(quietRaw.quietEnabled ?? quietRaw.enabled ?? quietRaw.quiet_enabled, current.quiet.enabled),
     quiet_start: typeof quietRaw.quiet_start === 'string' ? quietRaw.quiet_start : current.quiet.start,
     quiet_end: typeof quietRaw.quiet_end === 'string' ? quietRaw.quiet_end : current.quiet.end,
@@ -6589,18 +6592,19 @@ app.put('/api/notifications/prefs', requireAuth, (req: AuthedRequest, res) => {
   });
   const now = new Date().toISOString();
   db.prepare(`
-    INSERT INTO notification_prefs (user_id, muted_kinds, sound, vibration, preview, quiet_enabled, quiet_start, quiet_end, dnd, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO notification_prefs (user_id, muted_kinds, sound, vibration, preview, priority_json, quiet_enabled, quiet_start, quiet_end, dnd, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET
       muted_kinds = excluded.muted_kinds, sound = excluded.sound, vibration = excluded.vibration,
-      preview = excluded.preview, quiet_enabled = excluded.quiet_enabled, quiet_start = excluded.quiet_start,
-      quiet_end = excluded.quiet_end, dnd = excluded.dnd, updated_at = excluded.updated_at
+      preview = excluded.preview, priority_json = excluded.priority_json, quiet_enabled = excluded.quiet_enabled,
+      quiet_start = excluded.quiet_start, quiet_end = excluded.quiet_end, dnd = excluded.dnd, updated_at = excluded.updated_at
   `).run(
     userId,
     merged.kind ? NOTIFICATION_KINDS.filter((k) => !merged.kind[k]).join(',') : '',
     merged.sound ? 1 : 0,
     merged.vibration ? 1 : 0,
     merged.preview,
+    JSON.stringify(merged.priority),
     merged.quiet.enabled ? 1 : 0,
     merged.quiet.start,
     merged.quiet.end,
@@ -6616,7 +6620,7 @@ app.post('/api/notifications/check', requireAuth, (req: AuthedRequest, res) => {
   const target = normalizeTarget({ targetType: body.targetType, targetId: body.targetId });
   const decision = shouldDeliver(prefs, body.kind, { isContact: body.isContact === true });
   const muted = target.id ? targetMuted(notificationMutesFor(req.auth!.userId), target) : false;
-  res.json({ deliver: decision.deliver && !muted, reason: muted ? 'muted_target' : decision.reason, kind: normalizeKind(body.kind), priority: priorityOf(body.kind) });
+  res.json({ deliver: decision.deliver && !muted, reason: muted ? 'muted_target' : decision.reason, kind: normalizeKind(body.kind), priority: priorityWithMap(prefs.priority, body.kind) });
 });
 
 app.get('/api/notifications/mutes', requireAuth, (req: AuthedRequest, res) => {
