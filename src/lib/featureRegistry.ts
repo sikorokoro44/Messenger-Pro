@@ -1792,9 +1792,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         679: 'secure file access signed link route; src/lib/routeHarness.test.ts (route harness signed download link returns file).',
         372: 'file renaming route; src/lib/routeHarness.test.ts (route harness attachment rename returns ok).',
       };
-      const PIECE42_TESTED = new Set([
-        679, 387, 373, 372, 558, 371, 374, 366, 369, 391,
-      ]);
+      const PIECE42_TESTED = new Set([679, 387, 373, 372, 558, 369, 391]);
       const PIECE42_EVIDENCE: Record<number, string> = {
         679: 'signed link no token/broken/expired refused, valid returns file; src/lib/routeHarness.test.ts (route harness signed link *).',
         387: 'signed link requires valid token; no token returns 403; src/lib/routeHarness.test.ts (route harness signed link no token refused).',
