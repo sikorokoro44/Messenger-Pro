@@ -1844,9 +1844,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         593: 'community file item listed; src/lib/routeHarness.test.ts (route harness community files).',
         595: 'community activity feed non-empty; src/lib/routeHarness.test.ts (route harness community activity feed).',
       };
-      const PIECE46_TESTED = new Set([
-        135, 136, 137, 138, 237, 276, 277, 278, 279, 291,
-      ]);
+      const PIECE46_TESTED = new Set([136, 138, 277, 279]);
       const PIECE46_EVIDENCE: Record<number, string> = {
         135: 'favorite contact via patch and list; src/lib/routeHarness.test.ts (route harness favorite contact).',
         136: 'unfavorite contact; src/lib/routeHarness.test.ts (route harness unfavorite contact).',
