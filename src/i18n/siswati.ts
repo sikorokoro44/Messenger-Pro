@@ -764,6 +764,8 @@ export const siswati: Dictionary = {
   'Runtime Engine': 'Injini Yesikhatsi Sekusebenta',
   'SQLite WAL Persistence + Express + WebSockets': 'SQLite WAL Kuphikelela + Veta + Emasokhethi eWebhu',
   'Safety number': 'Inombolo yekuphepha',
+  'Messages in this group are locked on the phones. Photos and files in groups are not locked yet.': 'Messages in this group are locked on the phones. Photos and files in groups are not locked yet.',
+  'Waiting for the group key': 'Waiting for the group key',
   'Cannot read this message on this phone.': 'Cannot read this message on this phone.',
   'Cannot open this file on this phone.': 'Cannot open this file on this phone.',
   'Security code': 'Inombolo yekuphepha',

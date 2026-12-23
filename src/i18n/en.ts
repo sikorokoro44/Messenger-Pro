@@ -756,6 +756,8 @@ export const en: Dictionary = {
   'Runtime Engine': 'Runtime Engine',
   'SQLite WAL Persistence + Express + WebSockets': 'SQLite WAL Persistence + Express + WebSockets',
   'Safety number': 'Safety number',
+  'Messages in this group are locked on the phones. Photos and files in groups are not locked yet.': 'Messages in this group are locked on the phones. Photos and files in groups are not locked yet.',
+  'Waiting for the group key': 'Waiting for the group key',
   'Cannot read this message on this phone.': 'Cannot read this message on this phone.',
   'Cannot open this file on this phone.': 'Cannot open this file on this phone.',
   'Security code': 'Security code',

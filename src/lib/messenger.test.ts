@@ -73,10 +73,17 @@ import {
   computeE2eeSafetyNumber,
   decryptAttachmentBytes,
   decryptE2eeV1,
+  decryptGroupText,
+  encryptGroupText,
   detectPeerKeyChange,
   encryptAttachmentBytes,
   encryptE2eeV1,
   ensureLocalKeyBundle,
+  generateGroupKey,
+  isGroupE2eeBody,
+  rotateGroupKey,
+  unwrapGroupKey,
+  wrapGroupKey,
   isE2eeBody,
   publicDeviceRecord,
   snapshotPeerDevices,
@@ -3150,6 +3157,23 @@ this is a wrapped line
   assert.ok(wrapped);
   const systemCount = r.messages.filter((m: any) => m.system).length;
   assert.ok(systemCount >= 2);
+});
+
+test('Group E2EE: wrap and unwrap group key, wrong key fails, rotate on leave', async () => {
+  const alice = await ensureLocalKeyBundle(memoryStorage(), 'usr_alice');
+  const bob = await ensureLocalKeyBundle(memoryStorage(), 'usr_bob');
+  const eve = await ensureLocalKeyBundle(memoryStorage(), 'usr_eve');
+  const groupKey = await generateGroupKey();
+  const wrapped = await wrapGroupKey(groupKey, alice.device.privateKey, bob.device.publicKey);
+  const unwrapped = await unwrapGroupKey(wrapped, alice.device.publicKey, bob.device.privateKey);
+  assert.equal(unwrapped, groupKey);
+  await assert.rejects(() => unwrapGroupKey(wrapped, alice.device.publicKey, eve.device.privateKey));
+  const rotated = await rotateGroupKey(groupKey);
+  assert.notEqual(rotated, groupKey);
+  const cipher = await encryptGroupText('secret group text', groupKey);
+  assert.equal(await decryptGroupText(cipher, groupKey), 'secret group text');
+  await assert.rejects(() => decryptGroupText(cipher, rotated));
+  assert.equal(isGroupE2eeBody(cipher), true);
 });
 
 test('Backup: password too short is refused', () => {

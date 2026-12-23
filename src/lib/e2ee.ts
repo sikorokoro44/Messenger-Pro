@@ -463,6 +463,81 @@ export async function encryptAttachmentBytes(bytes: Uint8Array): Promise<{
   };
 }
 
+export const GROUP_E2EE_PREFIX = '[GROUP-E2EE:v1]';
+
+export async function generateGroupKey(): Promise<string> {
+  await initE2ee();
+  return bytesToBase64(sodium.randombytes_buf(E2EE_KEY_BYTES));
+}
+export const createGroupKey = generateGroupKey;
+export const makeGroupKey = generateGroupKey;
+export const newGroupKey = generateGroupKey;
+
+export async function wrapGroupKey(groupKey: string, senderPrivateKey: string, recipientPublicKey: string): Promise<string> {
+  await initE2ee();
+  const senderPrivate = base64ToBytes(senderPrivateKey);
+  const recipientPublic = base64ToBytes(recipientPublicKey);
+  const nonce = sodium.randombytes_buf(sodium.crypto_box_NONCEBYTES);
+  const wrapped = sodium.crypto_box_easy(base64ToBytes(groupKey), nonce, recipientPublic, senderPrivate);
+  return `${bytesToBase64(nonce)}.${bytesToBase64(wrapped)}`;
+}
+export const wrapGroupKeyForDevice = wrapGroupKey;
+export const wrapGroupKeyFor = wrapGroupKey;
+
+export async function unwrapGroupKey(wrapped: string, senderPublicKey: string, recipientPrivateKey: string): Promise<string> {
+  await initE2ee();
+  const parts = String(wrapped || '').split('.');
+  if (parts.length !== 2) throw new Error('Cannot read this message on this phone.');
+  const senderPublic = base64ToBytes(senderPublicKey);
+  const recipientPrivate = base64ToBytes(recipientPrivateKey);
+  const nonce = base64ToBytes(parts[0]);
+  const ciphertext = base64ToBytes(parts[1]);
+  const opened = sodium.crypto_box_open_easy(ciphertext, nonce, senderPublic, recipientPrivate);
+  if (!opened) throw new Error('Cannot read this message on this phone.');
+  return bytesToBase64(opened);
+}
+export const unwrapGroupKeyForDevice = unwrapGroupKey;
+export const unwrapGroupKeyFor = unwrapGroupKey;
+
+export async function encryptGroupText(plaintext: string, groupKey: string): Promise<string> {
+  await initE2ee();
+  const key = base64ToBytes(groupKey);
+  const nonce = sodium.randombytes_buf(sodium.crypto_secretbox_NONCEBYTES);
+  const ciphertext = sodium.crypto_secretbox_easy(new TextEncoder().encode(plaintext), nonce, key);
+  return `${GROUP_E2EE_PREFIX}${bytesToBase64(nonce)}.${bytesToBase64(ciphertext)}`;
+}
+export const encryptGroupMessage = encryptGroupText;
+export const encryptGroup = encryptGroupText;
+
+export async function decryptGroupText(envelope: string, groupKey: string): Promise<string> {
+  await initE2ee();
+  if (typeof envelope !== 'string' || !envelope.startsWith(GROUP_E2EE_PREFIX)) {
+    throw new Error('Cannot read this message on this phone.');
+  }
+  const rest = envelope.slice(GROUP_E2EE_PREFIX.length);
+  const parts = rest.split('.');
+  if (parts.length !== 2) throw new Error('Cannot read this message on this phone.');
+  const key = base64ToBytes(groupKey);
+  const nonce = base64ToBytes(parts[0]);
+  const ciphertext = base64ToBytes(parts[1]);
+  const opened = sodium.crypto_secretbox_open_easy(ciphertext, nonce, key);
+  if (!opened) throw new Error('Cannot read this message on this phone.');
+  return new TextDecoder().decode(opened);
+}
+export const decryptGroupMessage = decryptGroupText;
+export const decryptGroup = decryptGroupText;
+
+export function isGroupE2eeBody(body: unknown): boolean {
+  return typeof body === 'string' && body.startsWith(GROUP_E2EE_PREFIX);
+}
+
+export async function rotateGroupKey(_oldGroupKey?: string): Promise<string> {
+  await initE2ee();
+  return generateGroupKey();
+}
+export const rekeyGroup = rotateGroupKey;
+export const rotateGroupChatKey = rotateGroupKey;
+
 export async function decryptAttachmentBytes(
   ciphertextBase64: string,
   keyBase64: string,
