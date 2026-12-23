@@ -1831,9 +1831,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         571: 'community creation returns communityId and channelId; src/lib/routeHarness.test.ts (route harness community creation).',
         594: 'community search returns matching community; src/lib/routeHarness.test.ts (route harness community search).',
       };
-      const PIECE45_TESTED = new Set([
-        571, 594, 535, 578, 579, 580, 581, 589, 593, 595,
-      ]);
+      const PIECE45_TESTED = new Set([571, 594, 589, 578]);
       const PIECE45_EVIDENCE: Record<number, string> = {
         571: 'community creation asserts name, description, privacy, rules, General channel, owner; src/lib/routeHarness.test.ts (route harness community creation full).',
         594: 'community item-search by body returns post and file; src/lib/routeHarness.test.ts (route harness community search by body).',
