@@ -1779,9 +1779,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         94: 'account privacy preferences screen and storage; src/components/piece40.test.tsx (piece40 key 94 ...) and route harness settings privacy write and read back.',
         96: 'account language settings screen; src/components/piece40.test.tsx (piece40 key 96 account language settings screen shows english and siswati).',
       };
-      const PIECE41_TESTED = new Set([
-        501, 558, 390, 385, 387, 680, 373, 370, 679, 372,
-      ]);
+      const PIECE41_TESTED = new Set([501, 385, 370, 680, 390]);
       const PIECE41_EVIDENCE: Record<number, string> = {
         501: 'group create route; src/lib/routeHarness.test.ts (route harness group create returns id).',
         558: 'group shared files via thread gallery route; src/lib/routeHarness.test.ts (route harness thread gallery returns uploaded media).',
