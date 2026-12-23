@@ -3135,6 +3135,23 @@ test('WhatsApp import: duplicate check helper', () => {
   assert.ok(isDuplicateWhatsAppMessage(a, b));
 });
 
+test('WhatsApp import: tricky lines (system, media, wrapped, ios, no sender)', () => {
+  const text = `[12/23/23, 15:45:12] Alice: Hello
+12/23/23, 3:46 PM - Bob: <Media omitted>
+12/23/23, 3:47 PM - Messages and calls are end-to-end encrypted
+12/23/23, 3:48 PM - joined using this group's invite link
+this is a wrapped line
+12/23/23, 3:49 PM - Charlie: ok`;
+  const r = parseWhatsAppExport(text);
+  assert.ok(r.messages.length >= 4);
+  const mediaMsg = r.messages.find((m: any) => m.media);
+  assert.ok(mediaMsg);
+  const wrapped = r.messages.find((m: any) => /wrapped line/.test(m.body));
+  assert.ok(wrapped);
+  const systemCount = r.messages.filter((m: any) => m.system).length;
+  assert.ok(systemCount >= 2);
+});
+
 test('Backup: password too short is refused', () => {
   const r = validateBackupPassword('short', 'short') as any;
   assert.equal(r.valid, false);

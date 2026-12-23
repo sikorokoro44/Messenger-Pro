@@ -3,7 +3,7 @@ import { Upload, FileText, CheckCircle2 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useT } from '../i18n';
 import { parseWhatsAppExport, previewWhatsAppImport, skipDuplicateImports } from '../lib/whatsappImport';
-import type { ContactRecord } from '../lib/types';
+import type { ConversationSummary } from '../lib/types';
 
 interface Props {
   currentUser: { id: string };
@@ -15,15 +15,17 @@ export const WhatsAppImportView: React.FC<Props> = ({ currentUser, onImported })
   const [text, setText] = useState('');
   const [fileName, setFileName] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [contacts, setContacts] = useState<ContactRecord[]>([]);
-  const [selectedContactId, setSelectedContactId] = useState('');
+  const [parsing, setParsing] = useState(false);
+  const [parseProgress, setParseProgress] = useState(0);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [selectedConversationId, setSelectedConversationId] = useState('');
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<{ contacts: ContactRecord[] }>('/api/contacts')
-      .then((r) => setContacts(r.contacts || []))
-      .catch(() => setContacts([]));
+    apiFetch<{ conversations: ConversationSummary[] }>('/api/conversations')
+      .then((r) => setConversations(r.conversations || []))
+      .catch(() => setConversations([]));
   }, []);
 
   const preview = useMemo(() => {
@@ -46,14 +48,36 @@ export const WhatsAppImportView: React.FC<Props> = ({ currentUser, onImported })
 
   const handleFile = (file: File | undefined) => {
     if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      setError(t('File is too large. Choose a file up to 20 MB.'));
+      return;
+    }
     setFileName(file.name);
     setError(null);
     setResult(null);
+    setParsing(true);
+    setParseProgress(0);
     const reader = new FileReader();
-    reader.onload = () => {
-      setText(String(reader.result || ''));
+    reader.onprogress = (ev) => {
+      if (ev.lengthComputable) setParseProgress(Math.round((ev.loaded / ev.total) * 50));
     };
-    reader.onerror = () => setError(t('Could not read the file.'));
+    reader.onload = () => {
+      setParseProgress(50);
+      // Defer parsing so the phone stays responsive.
+      window.setTimeout(() => {
+        try {
+          setText(String(reader.result || ''));
+        } catch {
+          setError(t('Could not read the file.'));
+        }
+        setParseProgress(100);
+        setParsing(false);
+      }, 0);
+    };
+    reader.onerror = () => {
+      setError(t('Could not read the file.'));
+      setParsing(false);
+    };
     reader.readAsText(file);
   };
 
@@ -62,19 +86,15 @@ export const WhatsAppImportView: React.FC<Props> = ({ currentUser, onImported })
       setError(t('Nothing to import.'));
       return;
     }
-    if (!selectedContactId) {
-      setError(t('Choose a contact first.'));
+    if (!selectedConversationId) {
+      setError(t('Choose a chat first.'));
       return;
     }
     setImporting(true);
     setError(null);
     setResult(null);
     try {
-      const convRes = await apiFetch<{ conversationId: string }>('/api/conversations/direct', {
-        method: 'POST',
-        body: JSON.stringify({ peerUserId: selectedContactId }),
-      });
-      const convId = convRes.conversationId;
+      const convId = selectedConversationId;
       let existing: any[] = [];
       try {
         const msgRes = await apiFetch<{ messages: any[] }>(`/api/conversations/${convId}/messages?limit=200`);
@@ -95,7 +115,7 @@ export const WhatsAppImportView: React.FC<Props> = ({ currentUser, onImported })
         });
         count++;
       }
-      const storageKey = `mp_wa_imported_${currentUser.id}_${selectedContactId}`;
+      const storageKey = `mp_wa_imported_${currentUser.id}_${selectedConversationId}`;
       try {
         const prev = JSON.parse(window.localStorage.getItem(storageKey) || '[]');
         const next = Array.from(new Set([...(prev || []), ...toImport.map((m) => `${m.timestamp}|${String(m.body || '').trim()}`)]));
@@ -106,7 +126,7 @@ export const WhatsAppImportView: React.FC<Props> = ({ currentUser, onImported })
       setResult(t('Import complete.') + ` ${count} ${t('Imported').toLowerCase()}.`);
       onImported?.();
     } catch (err) {
-      setError((err as Error).message);
+      setError(t('Import failed. Please try again.'));
     } finally {
       setImporting(false);
     }
@@ -138,6 +158,7 @@ export const WhatsAppImportView: React.FC<Props> = ({ currentUser, onImported })
           />
         </label>
         {fileName && <div className="text-xs text-ink-3">{fileName}</div>}
+        {parsing && <div className="text-xs text-ink-3">{t('Reading file…')} {parseProgress}%</div>}
         <div>
           <label className="field-label">{t('Or paste export text')}</label>
           <textarea
@@ -171,15 +192,15 @@ export const WhatsAppImportView: React.FC<Props> = ({ currentUser, onImported })
           <div className="text-[11px] text-ink-3">{preview.participants.join(', ')}</div>
 
           <div>
-            <label className="field-label">{t('Choose a contact')}</label>
+            <label className="field-label">{t('Choose a chat')}</label>
             <select
               className="input text-sm"
-              value={selectedContactId}
-              onChange={(e) => setSelectedContactId(e.target.value)}
+              value={selectedConversationId}
+              onChange={(e) => setSelectedConversationId(e.target.value)}
             >
-              <option value="">{t('Choose a contact')}</option>
-              {contacts.map((c) => (
-                <option key={c.contact_user_id} value={c.contact_user_id}>{c.display_name} ({c.phone_e164})</option>
+              <option value="">{t('Choose a chat')}</option>
+              {conversations.map((c) => (
+                <option key={c.id} value={c.id}>{c.title || c.type}</option>
               ))}
             </select>
           </div>

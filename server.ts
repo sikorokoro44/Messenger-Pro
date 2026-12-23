@@ -4033,6 +4033,7 @@ app.post('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, re
   }
 
   const { body = '', msg_type = 'text', reply_to_id = null, forwarded_from_id = null, attachment_id = null, metadata = {}, scheduled_for = null, view_once = false, client_id = null, clientId = null, clientMessageId = null } = req.body as Record<string, unknown>;
+  const importedFlag = typeof metadata === 'object' && metadata !== null && (metadata as Record<string, unknown>).imported === true;
   if (scheduled_for) {
     const scheduleIssue = messageScheduleError(scheduled_for, String(body ?? '').trim() || attachment_id);
     if (scheduleIssue) {
@@ -4066,6 +4067,10 @@ app.post('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, re
 
   const msgId = newId('msg');
   const now = new Date().toISOString();
+  const messageCreatedAt =
+    importedFlag && typeof (metadata as Record<string, unknown>)?.original_timestamp === 'string'
+      ? String((metadata as Record<string, unknown>).original_timestamp)
+      : now;
   const expiresAt = conv.disappearing_ttl > 0 ? new Date(Date.now() + conv.disappearing_ttl * 1000).toISOString() : null;
 
   db.prepare(`
@@ -4084,19 +4089,23 @@ app.post('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, re
     scheduled_for ? String(scheduled_for) : null,
     expiresAt,
     view_once ? 1 : 0,
-    now
+    messageCreatedAt
   );
 
   if (!scheduled_for) {
     db.prepare('UPDATE conversation_members SET deleted_at = NULL WHERE conversation_id = ?').run(convId);
   }
 
+  if (importedFlag) {
+    db.prepare('UPDATE conversation_members SET last_read_at = ? WHERE conversation_id = ?').run(now, convId);
+  }
+
   // Create receipts for peers
   const peers = db.prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id != ?').all(convId, userId) as Array<{ user_id: string }>;
   for (const p of peers) {
-    const delivered = userSockets.has(p.user_id) ? 'delivered' : 'sent';
+    const delivered = importedFlag ? 'read' : userSockets.has(p.user_id) ? 'delivered' : 'sent';
     db.prepare(`INSERT INTO message_receipts (message_id, user_id, status, updated_at) VALUES (?, ?, ?, ?)`).run(msgId, p.user_id, delivered, now);
-    if (!scheduled_for) {
+    if (!scheduled_for && !importedFlag) {
       const sender = db.prepare('SELECT display_name FROM users WHERE id = ?').get(userId) as { display_name: string };
       const notificationPreview = safeMessagePreview(body);
       const convType = (db.prepare('SELECT type FROM conversations WHERE id = ?').get(convId) as { type?: string } | undefined)?.type;
@@ -4116,7 +4125,7 @@ app.post('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, re
     .get(msgId) as Record<string, unknown>;
   const hydrated = hydrateMessages([createdRow], userId)[0];
 
-  if (!scheduled_for) {
+  if (!scheduled_for && !importedFlag) {
     broadcastToConversation(convId, 'message:new', { conversationId: convId, message: hydrated });
   }
 

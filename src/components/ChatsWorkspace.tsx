@@ -6,6 +6,7 @@ import {
   Bookmark,
   Check,
   CheckCheck,
+  CheckCircle2,
   Clock,
   Copy,
   CornerUpLeft,
@@ -94,6 +95,7 @@ import { isBrowserOnline, normalizeOfflineQueuedMessage, getClientId, sortOfflin
 import { formatVoiceDuration, isSpeechRecognitionSupported, shouldShowTranscriptionButton, isVoiceMessage, shouldWarnVoiceSize, voiceSizeLabel } from '../lib/voiceMessage';
 import type { OfflineQueuedMessage } from '../lib/offlineQueue';
 import { ImageEditorModal } from './ImageEditorModal';
+import { WhatsAppImportView } from './WhatsAppImportView';
 import type { ContactRecord, ConversationSummary, MessageRecord, UserProfile } from '../lib/types';
 
 interface ChatsWorkspaceProps {
@@ -265,6 +267,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
   const [forwardSelectionOpen, setForwardSelectionOpen] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [groupTitle, setGroupTitle] = useState('');
   const [groupDesc, setGroupDesc] = useState('');
   const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
@@ -2169,6 +2172,15 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 )}
                 <button
                   type="button"
+                  onClick={() => setShowImportModal(true)}
+                  aria-label={t('Import chat from WhatsApp')}
+                  className="icon-btn"
+                  title={t('Import chat from WhatsApp')}
+                >
+                  <Download className="w-[18px] h-[18px]" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => void openThreadOptions()}
                   aria-label={t("Chat options")}
                   className="icon-btn"
@@ -2752,7 +2764,14 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               })}
                             </div>
                           ) : (
-                            <div className="whitespace-pre-wrap break-words">{renderMessageBody(displayBody)}</div>
+                            <>
+                              <div className="whitespace-pre-wrap break-words">{renderMessageBody(displayBody)}</div>
+                              {m.metadata?.imported && (
+                                <div className="mt-1 text-[10px] opacity-70 inline-flex items-center gap-1">
+                                  <CheckCircle2 className="w-3 h-3" /> {t('Imported')}
+                                </div>
+                              )}
+                            </>
                           )}
 
                           {extractUrls(displayBody || '').length > 0 && (
@@ -3031,6 +3050,17 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               )}
               <div ref={messagesEndRef} />
             </div>
+
+            {showImportModal && (
+              <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+                <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-2xl p-4">
+                  <div className="flex justify-end mb-2">
+                    <button type="button" onClick={() => setShowImportModal(false)} className="text-sm">{t('Close')}</button>
+                  </div>
+                  <WhatsAppImportView currentUser={currentUser} onImported={() => { setShowImportModal(false); void onRefreshConversations(); }} />
+                </div>
+              </div>
+            )}
 
             {/* Composer */}
             <footer className="px-2.5 pt-2 sm:px-4 sm:pt-3 border-t border-line surface shrink-0 space-y-2 pb-safe">
