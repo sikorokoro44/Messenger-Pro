@@ -44,5 +44,8 @@ export default defineConfig(() => {
     preview: {
       allowedHosts: true as const,
     },
+    build: {
+      target: ['es2019', 'chrome70', 'safari13'],
+    },
   };
 });
