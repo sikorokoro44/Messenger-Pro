@@ -26,6 +26,7 @@ export const GroupCallView: React.FC<GroupCallViewProps> = ({ currentUser }) => 
   const [notice, setNotice] = useState('');
   const [screenQuality, setScreenQuality] = useState('1280x720@15');
   const [cameraError, setCameraError] = useState('');
+  const [screenSharing, setScreenSharing] = useState(false);
 
   const loadCall = async (id: string) => {
     if (!id) return;
@@ -124,6 +125,7 @@ export const GroupCallView: React.FC<GroupCallViewProps> = ({ currentUser }) => 
   };
 
   const startScreenShare = async () => {
+    if (!window.confirm(t('Share your screen?'))) return;
     setCameraError('');
     try {
       const stream = await (navigator.mediaDevices as any).getDisplayMedia({ video: true, audio: false });
@@ -135,6 +137,7 @@ export const GroupCallView: React.FC<GroupCallViewProps> = ({ currentUser }) => 
         body: JSON.stringify({ action: 'start', width: w || settings.width, height: h || settings.height, fps: fps || 15 }),
       });
       setNotice(t('Screen sharing started'));
+      setScreenSharing(true);
       stream.getTracks().forEach((tr: MediaStreamTrack) => tr.stop());
       await loadCall(callId);
     } catch (e) {
@@ -145,7 +148,18 @@ export const GroupCallView: React.FC<GroupCallViewProps> = ({ currentUser }) => 
   const stopScreenShare = async () => {
     await apiFetch(`/api/group-calls/${callId}/screen-share`, { method: 'POST', body: JSON.stringify({ action: 'stop' }) });
     setNotice(t('Screen sharing stopped'));
+    setScreenSharing(false);
     await loadCall(callId);
+  };
+
+  const inviteMembers = async () => {
+    if (!conversationId || !callId) return;
+    try {
+      await apiFetch(`/api/conversations/${conversationId}/messages`, { method: 'POST', body: JSON.stringify({ body: `Join call: ${window.location.origin}/?call=${callId}` }) });
+      setNotice(t('Invites sent'));
+    } catch (e) {
+      setError((e as Error).message || t('common.error'));
+    }
   };
 
   const role = (p: Record<string, unknown>) => String(p.role ?? 'member');
@@ -165,6 +179,7 @@ export const GroupCallView: React.FC<GroupCallViewProps> = ({ currentUser }) => 
         {error && <p className="text-sm text-red-500">{error}</p>}
         {notice && <p className="text-sm text-green-600">{notice}</p>}
         {cameraError && <p className="text-sm text-red-500">{cameraError}</p>}
+        {screenSharing && <div className="bg-red-600 text-white text-xs px-3 py-2 rounded-xl">{t('Screen sharing active')}</div>}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-2">
@@ -210,6 +225,7 @@ export const GroupCallView: React.FC<GroupCallViewProps> = ({ currentUser }) => 
                 <option value="640x480@10">480p</option>
               </select>
               <button type="button" onClick={startScreenShare} className="btn btn-secondary text-xs">{t('Share screen')}</button>
+              <button type="button" onClick={inviteMembers} className="btn btn-secondary text-xs">{t('Invite')}</button>
               <button type="button" onClick={stopScreenShare} className="btn btn-secondary text-xs">{t('Stop sharing')}</button>
             </div>
 
@@ -225,6 +241,19 @@ export const GroupCallView: React.FC<GroupCallViewProps> = ({ currentUser }) => 
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {call && String(call.kind) === 'video' && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {joined.map((p) => {
+                  const highlighted = speaker && speaker.userId === p.user_id;
+                  return (
+                    <div key={String(p.user_id)} className={`aspect-video rounded-xl border-2 ${highlighted ? 'border-[var(--accent-color)]' : 'border-white/10'} bg-slate-900 flex items-center justify-center text-xs`}>
+                      <span>{String(p.user_id)}{highlighted ? ` (${t('Speaker')})` : ''}</span>
+                    </div>
+                  );
+                })}
               </div>
             )}
 

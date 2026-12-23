@@ -46,6 +46,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   const [addQuery, setAddQuery] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [discoverResults, setDiscoverResults] = useState<Array<{ id: string; display_name: string; username: string | null; phone_e164?: string }>>([]);
+  const [importPreview, setImportPreview] = useState<Array<{ name: string; phone: string }>>([]);
+  const [importMsg, setImportMsg] = useState('');
 
   // Contact discovery permission & privacy-preserving matching
   const [showPermissionModal, setShowPermissionModal] = useState(false);
@@ -201,6 +203,32 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   };
 
+  const handleImportFile = async (file: File) => {
+    const text = await file.text();
+    const parsed: Array<{ name: string; phone: string }> = [];
+    if (file.name.endsWith('.csv')) {
+      text.split(/\r?\n/).forEach((line) => {
+        const [name, phone] = line.split(',');
+        if (phone) parsed.push({ name: (name || '').trim(), phone: phone.trim() });
+      });
+    } else {
+      const matches = text.matchAll(/FN:(.*)\r?\nTEL[^:]*:(.*)/g);
+      for (const m of matches) parsed.push({ name: m[1].trim(), phone: m[2].trim() });
+    }
+    setImportPreview(parsed);
+  };
+
+  const confirmImport = async () => {
+    try {
+      const res = await apiFetch<{ created: number; total: number }>('/api/import/whatsapp', { method: 'POST', body: JSON.stringify({ contacts: importPreview }) });
+      setImportMsg(`Imported ${res.created} of ${res.total}`);
+      setImportPreview([]);
+      await onRefreshContacts();
+    } catch (e) {
+      setImportMsg((e as Error).message);
+    }
+  };
+
   return (
     <div className="flex-1 flex h-full min-h-0 overflow-hidden bg-[var(--bg)] relative">
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto thin-scroll">
@@ -225,6 +253,18 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               <span className="hidden sm:inline">{t("Find friends from phone contacts")}</span>
               <span className="sm:hidden">{t("Find friends")}</span>
             </button>
+          </div>
+
+          <div className="card p-4 space-y-2">
+            <h2 className="font-display text-sm font-semibold">{t('Import contacts')}</h2>
+            <input type="file" accept=".csv,.vcf" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImportFile(f); }} />
+            {importPreview.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs text-ink-3">{importPreview.length} {t('preview')}</p>
+                <button type="button" onClick={confirmImport} className="btn btn-primary text-xs">{t('Confirm import')}</button>
+              </div>
+            )}
+            {importMsg && <p className="text-xs text-green-600">{importMsg}</p>}
           </div>
 
           {showDiscoveryPanel && contactsPermissionGranted && (

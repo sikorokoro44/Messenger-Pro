@@ -406,6 +406,22 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     return () => window.removeEventListener('storage', onStorage);
   }, [draftsStorageKey]);
 
+  useEffect(() => {
+    apiFetch<{ drafts: Array<{ conversation_id: string; body: string }> }>('/api/drafts').then((res) => {
+      const next: Record<string, string> = { ...drafts };
+      (res.drafts || []).forEach((d) => { next[d.conversation_id] = d.body; });
+      setDrafts(next);
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!activeConversationId) return;
+    const timer = window.setTimeout(() => {
+      apiFetch(`/api/drafts/${activeConversationId}`, { method: 'PUT', body: JSON.stringify({ body: drafts[activeConversationId] ?? '' }) }).catch(() => {});
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [drafts, activeConversationId]);
+
   const showActionNotice = (text: string) => {
     setActionNotice(text);
     if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
@@ -1864,6 +1880,13 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                       <Users className="w-4 h-4" /> {t('Open contacts')}
                     </button>
                   )}
+                  <button type="button" onClick={async () => {
+                    const res = await apiFetch<{ groups: Array<{ id: string; title: string }> }>('/api/groups/public');
+                    const g = res.groups?.[0];
+                    if (g) { await apiFetch(`/api/groups/${g.id}/join`, { method: 'POST' }); window.location.reload(); }
+                  }} className="btn btn-secondary w-full">
+                    {t('Join group')}
+                  </button>
                 </div>
               )}
             </div>
@@ -2052,6 +2075,16 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               </div>
 
               <div className="flex items-center gap-0.5 shrink-0">
+                {activeConv.type === 'group' && (
+                  <button
+                    type="button"
+                    onClick={() => { if (window.confirm(t('Leave this group?'))) apiFetch(`/api/groups/${activeConv.id}/leave`, { method: 'POST' }).then(() => window.location.reload()); }}
+                    className="icon-btn"
+                    title={t('Leave group')}
+                  >
+                    <X className="w-[18px] h-[18px]" />
+                  </button>
+                )}
                 {activeConv.peer_user_id && (
                   <>
                     <button
@@ -3231,6 +3264,12 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   </button>
                 )}
 
+                {activeConv?.type === 'group' && (
+                  <div className="flex gap-2 px-2 pb-1">
+                    <button type="button" onClick={() => setDraftText(`${draftText} @admin `)} className="btn btn-secondary text-xs">@admin</button>
+                    <button type="button" onClick={() => setDraftText(`${draftText} @moderator `)} className="btn btn-secondary text-xs">@moderator</button>
+                  </div>
+                )}
                 <input
                   ref={composerInputRef}
                   type="text"

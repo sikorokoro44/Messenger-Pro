@@ -122,6 +122,10 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
   const [textSize, setTextSize] = useState<'normal' | 'large'>('normal');
   const [waitingCall, setWaitingCall] = useState(false);
   const [callTimedOut, setCallTimedOut] = useState(false);
+  const [historyTab, setHistoryTab] = useState<'all' | 'missed'>('all');
+  const [interrupted, setInterrupted] = useState(false);
+  const [permState, setPermState] = useState<{ mic: string; camera: string }>({ mic: 'unknown', camera: 'unknown' });
+  const [incomingVideoOffer, setIncomingVideoOffer] = useState<any>(null);
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -146,6 +150,28 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
       setAudioOutputs(devices.filter((d) => d.kind === 'audiooutput'));
     } catch {
       // ignore
+    }
+  };
+
+  const checkPermissions = async () => {
+    try {
+      if (navigator.permissions) {
+        const mic = await navigator.permissions.query({ name: 'microphone' as PermissionName });
+        const cam = await navigator.permissions.query({ name: 'camera' as PermissionName });
+        setPermState({ mic: mic.state, camera: cam.state });
+      }
+    } catch {
+      setPermState({ mic: 'unknown', camera: 'unknown' });
+    }
+  };
+
+  const fixPermission = async (kind: 'mic' | 'camera') => {
+    try {
+      if (kind === 'mic') await navigator.mediaDevices.getUserMedia({ audio: true });
+      else await navigator.mediaDevices.getUserMedia({ video: true });
+      await checkPermissions();
+    } catch {
+      setMediaNotice(t('Permission denied'));
     }
   };
 
@@ -195,7 +221,22 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
     loadCallExtras();
     loadBlockedCallers();
     loadAudioDevices();
-  }, []);
+    const onVis = () => {
+      if (document.hidden && activeCall) {
+        setInterrupted(true);
+        setOnHold(true);
+        streamRef.current?.getAudioTracks().forEach((t) => { t.enabled = false; });
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [activeCall]);
+
+  useEffect(() => {
+    if (incomingSignal?.signalType === 'offer' && incomingSignal?.callType === 'video') {
+      setIncomingVideoOffer(incomingSignal);
+    }
+  }, [incomingSignal]);
 
   // Setup RTCPeerConnection + local media when a 1:1 call becomes active
   useEffect(() => {
@@ -281,7 +322,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
       if (navigator.mediaDevices?.getUserMedia) {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({
-            video: activeCall.callType === 'video' ? { facingMode } : false,
+            video: activeCall.callType === 'video' ? { facingMode, width: videoQuality === 'high' ? 1280 : videoQuality === 'medium' ? 640 : 320, height: videoQuality === 'high' ? 720 : videoQuality === 'medium' ? 480 : 240, frameRate: videoQuality === 'high' ? 30 : 15 } : false,
             audio: {
               echoCancellation: audioEnhancements.echoCancellation,
               noiseSuppression: audioEnhancements.noiseSuppression,
@@ -553,8 +594,19 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
     }
   };
 
+  const startVideoCallWithPermission = async (peerId: string, peerName: string) => {
+    try {
+      await navigator.mediaDevices.getUserMedia({ video: true });
+    } catch {
+      setMediaNotice(t('Camera permission denied; video call cannot start.'));
+      return;
+    }
+    onStartCall(peerId, peerName, 'video');
+  };
+
   const toggleScreenShare = async () => {
     if (!screenSharing && navigator.mediaDevices?.getDisplayMedia) {
+      if (!window.confirm(t('Share your screen?'))) return;
       try {
         const display = await navigator.mediaDevices.getDisplayMedia({ video: true });
         const screenTrack = display.getVideoTracks()[0];
@@ -767,6 +819,28 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
           </div>
         )}
 
+        {incomingVideoOffer && (
+          <div className="card p-4 space-y-3">
+            <h2 className="font-display text-lg font-bold">{t('Incoming video call')}</h2>
+            <video autoPlay playsInline muted className="w-full aspect-video rounded-xl bg-slate-900" />
+            <div className="flex gap-2">
+              <button type="button" onClick={() => { setIncomingVideoOffer(null); onStartCall(incomingVideoOffer.fromUserId, t('Incoming'), 'video'); }} className="btn btn-primary text-xs">{t('Accept')}</button>
+              <button type="button" onClick={() => setIncomingVideoOffer(null)} className="btn btn-secondary text-xs">{t('Reject')}</button>
+            </div>
+          </div>
+        )}
+
+        {screenSharing && (
+          <div className="bg-red-600 text-white text-xs px-3 py-2 rounded-xl">{t('Screen sharing active')}</div>
+        )}
+
+        {interrupted && (
+          <div className="card p-4 space-y-2">
+            <p className="text-sm">{t('Call paused')}</p>
+            <button type="button" onClick={() => { setInterrupted(false); setOnHold(false); streamRef.current?.getAudioTracks().forEach((tr) => { tr.enabled = true; }); }} className="btn btn-primary text-xs">{t('Resume call')}</button>
+          </div>
+        )}
+
         {/* Active 1:1 WebRTC Call Stage */}
         {activeCall && (
           <div className="rounded-2xl bg-slate-950 text-white p-4 sm:p-6 border border-white/10 space-y-5">
@@ -956,7 +1030,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onStartCall(c.contact_user_id, c.display_name, 'video')}
+                    onClick={() => startVideoCallWithPermission(c.contact_user_id, c.display_name)}
                     aria-label={t('Video call {name}', { name: c.display_name })}
                     className="icon-btn icon-btn-bordered"
                   >
@@ -997,6 +1071,10 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
         {/* Call History */}
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setHistoryTab('all')} className={`btn text-xs ${historyTab === 'all' ? 'btn-primary' : 'btn-secondary'}`}>{t('All')}</button>
+              <button type="button" onClick={() => setHistoryTab('missed')} className={`btn text-xs ${historyTab === 'missed' ? 'btn-primary' : 'btn-secondary'}`}>{t('Missed')}</button>
+            </div>
             <h2 className="font-display text-sm font-semibold text-ink-2">{t("Recent Call History")}</h2>
             <input
               type="search"
@@ -1010,10 +1088,10 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
             {filteredCalls.length === 0 ? (
               <div className="p-8 text-center text-sm text-ink-3">{t("No call records yet.")}</div>
             ) : (
-              filteredCalls.map((call) => (
+              filteredCalls.filter((c) => historyTab === 'missed' ? c.status === 'missed' : true).map((call) => (
                 <div key={call.id} className="p-4 flex items-start gap-3 text-sm">
                   <div className="flex items-start gap-3 min-w-0">
-                    {call.status === 'missed' ? (
+                    {call.call_type === 'video' ? <Video className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /> : call.status === 'missed' ? (
                       <PhoneMissed className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                     ) : (
                       <PhoneIncoming className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -1027,6 +1105,9 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                       </div>
                     </div>
                   </div>
+                  {call.status === 'missed' && (
+                    <button type="button" onClick={() => callbackMissed(call.id)} className="btn btn-primary text-xs shrink-0">{t('Call back')}</button>
+                  )}
                 </div>
               ))
             )}
@@ -1148,6 +1229,24 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
 
         {/* Media not recorded */}
         <p className="text-xs text-ink-3">{t('Media is not recorded or stored.')}</p>
+
+        {/* Permission management */}
+        <div className="card p-4 space-y-3">
+          <h2 className="font-display text-sm font-semibold text-ink-2">{t('Call permissions')}</h2>
+          <button type="button" onClick={checkPermissions} className="btn btn-secondary text-xs">{t('Check permissions')}</button>
+          <p className="text-xs text-ink-3">{t('Microphone')}: {permState.mic} · {t('Camera')}: {permState.camera}</p>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => fixPermission('mic')} className="btn btn-secondary text-xs">{t('Fix microphone')}</button>
+            <button type="button" onClick={() => fixPermission('camera')} className="btn btn-secondary text-xs">{t('Fix camera')}</button>
+          </div>
+        </div>
+
+        {/* Reliability monitoring */}
+        <div className="card p-4 space-y-3">
+          <h2 className="font-display text-sm font-semibold text-ink-2">{t('Call reliability')}</h2>
+          <p className="text-xs text-ink-3">{t('Total calls')}: {calls.length} · {t('Failed')}: {calls.filter((c: any) => c.status === 'failed').length} · {t('Average duration')}: {Math.round(calls.reduce((s, c) => s + (c.duration_sec || 0), 0) / (calls.length || 1))}s</p>
+          <p className="text-xs text-ink-3">{t('Last failure')}: {(calls.find((c: any) => c.status === 'failed') as any)?.failure_reason || '-'}</p>
+        </div>
 
         {/* Missed Reminders */}
         <div className="space-y-3">

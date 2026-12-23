@@ -3206,6 +3206,22 @@ app.delete('/api/contacts/:contactUserId', requireAuth, (req: AuthedRequest, res
   res.json({ ok: true });
 });
 
+app.post('/api/import/whatsapp', requireAuth, (req: AuthedRequest, res) => {
+  const list = Array.isArray((req.body as { contacts?: unknown[] })?.contacts) ? (req.body as { contacts: Array<Record<string, unknown>> }).contacts : [];
+  let created = 0;
+  for (const c of list) {
+    const phone = String(c.phone ?? '').trim();
+    const name = String(c.name ?? phone).trim();
+    if (!phone) continue;
+    const user = db.prepare('SELECT id FROM users WHERE phone_e164 = ?').get(phone) as { id: string } | undefined;
+    if (!user) continue;
+    const now = new Date().toISOString();
+    db.prepare(`INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, display_name, created_at) VALUES (?,?,?,?)`).run(req.auth!.userId, user.id, name, now);
+    created += 1;
+  }
+  res.json({ created, total: list.length });
+});
+
 app.post('/api/users/:id/block', requireAuth, (req: AuthedRequest, res) => {
   const targetId = req.params.id;
   if (!targetId || targetId === req.auth!.userId) {
@@ -7274,6 +7290,17 @@ app.post('/api/groups/join/:code', requireAuth, (req: AuthedRequest, res) => {
   db.prepare('UPDATE group_invites SET used_count = used_count + 1 WHERE id = ?').run(String(invite.id));
   logGroupActivity(conversationId, req.auth!.userId, 'member_joined');
   res.json({ joined: true, conversationId });
+});
+
+app.get('/api/groups/public', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare(`SELECT c.id, c.title FROM conversations c WHERE c.type = 'group' AND c.id NOT IN (SELECT conversation_id FROM conversation_members WHERE user_id = ?) LIMIT 50`).all(req.auth!.userId);
+  res.json({ groups: rows });
+});
+
+app.post('/api/groups/:id/join', requireAuth, (req: AuthedRequest, res) => {
+  const now = new Date().toISOString();
+  db.prepare(`INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, folder, last_read_at, joined_at) VALUES (?, ?, 'member', 'Groups', ?, ?)`).run(req.params.id, req.auth!.userId, now, now);
+  res.json({ joined: true });
 });
 
 app.post('/api/groups/:id/leave', requireAuth, (req: AuthedRequest, res) => {
