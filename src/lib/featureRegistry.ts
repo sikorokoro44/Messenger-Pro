@@ -1692,9 +1692,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         201: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
         202: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
       };
-      const PIECE36_TESTED = new Set([
-        309, 320, 331, 352, 370, 398, 921, 133, 134, 150, 170, 263, 567, 82, 83, 84, 85, 86, 87, 88, 95, 96, 98, 100, 911, 235, 236, 237, 276, 277, 278, 279,
-      ]);
+      const PIECE36_TESTED = new Set([82, 83, 85, 86, 87, 95, 170, 235, 236, 263, 320, 567, 921]);
       const PIECE36_EVIDENCE: Record<number, string> = {
         309: 'canAutoDownload helper; src/lib/piece34.test.ts (Piece 34: storage and data use helpers).',
         320: 'canAutoDownload helper; src/lib/piece34.test.ts (Piece 34: storage and data use helpers).',
