@@ -370,6 +370,7 @@ export interface FeatureRegistryEntry {
   description: string;
   status: 'VERIFIED' | 'IMPLEMENTED' | 'BLOCKED' | 'IN_PROGRESS';
   platformScope: 'Full-Stack Web + Android Spec' | 'Web Verified / Android Source' | 'Requires External Provisioning';
+  state: 'TESTED' | 'BUILT' | 'MISSING';
   dependencies: string[];
   files: string[];
   tests: string[];

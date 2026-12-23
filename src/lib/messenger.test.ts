@@ -841,6 +841,9 @@ test('Call quality classification, ICS calendar export, and registry CSV export 
 
 test('Feature registry contains exactly 1,000 unique IDs MP-0001 through MP-1000 across 10 phases', () => {
   assert.equal(FEATURE_REGISTRY.length, 1000);
+  for (const f of FEATURE_REGISTRY) {
+    assert.ok(f.state === 'TESTED' || f.state === 'BUILT' || f.state === 'MISSING');
+  }
   assert.equal(PHASE_SUMMARIES.length, 10);
   for (const phase of PHASE_SUMMARIES) {
     assert.equal(phase.count, 100);

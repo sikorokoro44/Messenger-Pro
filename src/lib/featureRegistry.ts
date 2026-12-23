@@ -1407,6 +1407,11 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         : verifiedNote
           ? 'VERIFIED'
           : phaseDef.defaultStatus;
+      const state: FeatureRegistryEntry['state'] = blockedReason
+        ? 'MISSING'
+        : verifiedNote && /unit-tested|verified/i.test(verifiedNote)
+          ? 'TESTED'
+          : 'BUILT';
       const platformScope: FeatureRegistryEntry['platformScope'] = blockedReason
         ? 'Requires External Provisioning'
         : webAndroidNote
@@ -1430,6 +1435,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         dependencies: deps,
         files: phaseDef.files,
         tests: phaseDef.tests,
+        state,
         evidence: blockedReason
           ? blockedReason
           : verifiedNote
