@@ -1692,7 +1692,44 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         201: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
         202: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum)
+      const PIECE36_TESTED = new Set([
+        309, 320, 331, 352, 370, 398, 921, 133, 134, 150, 170, 263, 567, 82, 83, 84, 85, 86, 87, 88, 95, 96, 98, 100, 911, 235, 236, 237, 276, 277, 278, 279,
+      ]);
+      const PIECE36_EVIDENCE: Record<number, string> = {
+        309: 'canAutoDownload helper; src/lib/piece34.test.ts (Piece 34: storage and data use helpers).',
+        320: 'canAutoDownload helper; src/lib/piece34.test.ts (Piece 34: storage and data use helpers).',
+        331: 'canAutoDownload helper; src/lib/piece34.test.ts (Piece 34: storage and data use helpers).',
+        352: 'canAutoDownload helper; src/lib/piece34.test.ts (Piece 34: storage and data use helpers).',
+        370: 'canAutoDownload helper; src/lib/piece34.test.ts (Piece 34: storage and data use helpers).',
+        398: 'cacheReport/freedBytes helpers; src/lib/piece34.test.ts (Piece 34: storage and data use helpers).',
+        921: 'mergeStorageSettings/storagePressure/batteryAdvice helpers; src/lib/piece34.test.ts (Piece 34: storage and data use helpers).',
+        133: 'blockError helper; src/lib/piece34.test.ts (Piece 34: privacy helpers).',
+        134: 'blockError helper; src/lib/piece34.test.ts (Piece 34: privacy helpers).',
+        150: 'privacyScore helper; src/lib/piece34.test.ts (Piece 34: privacy helpers).',
+        170: 'canSee helper; src/lib/piece34.test.ts (Piece 34: privacy helpers).',
+        263: 'normalizeDisappearingTtl helper; src/lib/piece34.test.ts (Piece 34: privacy helpers).',
+        567: 'normalizeDisappearingTtl helper; src/lib/piece34.test.ts (Piece 34: privacy helpers).',
+        82: 'normalizeRole/roleRank helpers; src/lib/piece35.test.ts (Piece 35: account helpers).',
+        83: 'normalizeRole helper; src/lib/piece35.test.ts (Piece 35: account helpers).',
+        84: 'normalizeRole helper; src/lib/piece35.test.ts (Piece 35: account helpers).',
+        85: 'normalizeRole helper; src/lib/piece35.test.ts (Piece 35: account helpers).',
+        86: 'canDo helper; src/lib/piece35.test.ts (Piece 35: account helpers).',
+        87: 'securityScore helper; src/lib/piece35.test.ts (Piece 35: account helpers).',
+        88: 'riskLevel helper; src/lib/piece35.test.ts (Piece 35: account helpers).',
+        95: 'mergeAccessibility helper; src/lib/piece35.test.ts (Piece 35: accessibility helpers).',
+        96: 'normalizeLanguageCode helper; src/lib/piece35.test.ts (Piece 35: accessibility helpers).',
+        98: 'mergeConsent/consentComplete helpers; src/lib/piece35.test.ts (Piece 35: account helpers).',
+        100: 'onboardingProgress helper; src/lib/piece35.test.ts (Piece 35: account helpers).',
+        911: 'normalizeLanguageCode helper; src/lib/piece35.test.ts (Piece 35: accessibility helpers).',
+        235: 'isPinned/canPin helpers; src/lib/piece35.test.ts (Piece 35: chat tools helpers).',
+        236: 'isPinned helper; src/lib/piece35.test.ts (Piece 35: chat tools helpers).',
+        237: 'isPinned helper; src/lib/piece35.test.ts (Piece 35: chat tools helpers).',
+        276: 'isArchived helper; src/lib/piece35.test.ts (Piece 35: chat tools helpers).',
+        277: 'isArchived helper; src/lib/piece35.test.ts (Piece 35: chat tools helpers).',
+        278: 'isPinned helper; src/lib/piece35.test.ts (Piece 35: chat tools helpers).',
+        279: 'isPinned helper; src/lib/piece35.test.ts (Piece 35: chat tools helpers).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1739,6 +1776,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE34_EVIDENCE[globalNum]
               : PIECE35_EVIDENCE[globalNum]
                 ? PIECE35_EVIDENCE[globalNum]
+              : PIECE36_EVIDENCE[globalNum]
+                ? PIECE36_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
