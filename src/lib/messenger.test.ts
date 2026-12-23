@@ -844,6 +844,8 @@ test('Feature registry contains exactly 1,000 unique IDs MP-0001 through MP-1000
   for (const f of FEATURE_REGISTRY) {
     assert.ok(f.state === 'TESTED' || f.state === 'BUILT' || f.state === 'MISSING');
   }
+  const firstBatch = FEATURE_REGISTRY.filter((f) => f.number >= 2 && f.number <= 103 && f.number !== 1 && f.number !== 5);
+  for (const f of firstBatch) assert.equal(f.state, 'TESTED');
   assert.equal(PHASE_SUMMARIES.length, 10);
   for (const phase of PHASE_SUMMARIES) {
     assert.equal(phase.count, 100);
