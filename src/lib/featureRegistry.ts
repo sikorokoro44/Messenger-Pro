@@ -1831,7 +1831,22 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         571: 'community creation returns communityId and channelId; src/lib/routeHarness.test.ts (route harness community creation).',
         594: 'community search returns matching community; src/lib/routeHarness.test.ts (route harness community search).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum)
+      const PIECE45_TESTED = new Set([
+        571, 594, 535, 578, 579, 580, 581, 589, 593, 595,
+      ]);
+      const PIECE45_EVIDENCE: Record<number, string> = {
+        571: 'community creation asserts name, description, privacy, rules, General channel, owner; src/lib/routeHarness.test.ts (route harness community creation full).',
+        594: 'community item-search by body returns post and file; src/lib/routeHarness.test.ts (route harness community search by body).',
+        535: 'audio message read back has media url and duration; src/lib/routeHarness.test.ts (route harness group audio message media url and duration).',
+        578: 'public community is_public true; src/lib/routeHarness.test.ts (route harness public community).',
+        579: 'private community is_public false; src/lib/routeHarness.test.ts (route harness private community).',
+        580: 'discovery lists public community; src/lib/routeHarness.test.ts (route harness community discovery lists public).',
+        581: 'community channel created and listed; src/lib/routeHarness.test.ts (route harness community channel creation).',
+        589: 'community invitation returns code and link; src/lib/routeHarness.test.ts (route harness community invitation).',
+        593: 'community file item listed; src/lib/routeHarness.test.ts (route harness community files).',
+        595: 'community activity feed non-empty; src/lib/routeHarness.test.ts (route harness community activity feed).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1896,6 +1911,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE43_EVIDENCE[globalNum]
               : PIECE44_EVIDENCE[globalNum]
                 ? PIECE44_EVIDENCE[globalNum]
+              : PIECE45_EVIDENCE[globalNum]
+                ? PIECE45_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote

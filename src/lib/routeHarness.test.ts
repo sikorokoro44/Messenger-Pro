@@ -195,6 +195,17 @@ mock.module('../../server/db', {
           created_at TEXT NOT NULL,
           PRIMARY KEY (user_id, target_id)
         );
+        CREATE TABLE IF NOT EXISTS community_items (
+          id TEXT PRIMARY KEY,
+          community_id TEXT NOT NULL,
+          channel_id TEXT,
+          author_id TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'post',
+          title TEXT NOT NULL DEFAULT '',
+          body TEXT NOT NULL DEFAULT '',
+          metadata_json TEXT NOT NULL DEFAULT '{}',
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS message_reactions (
           message_id TEXT NOT NULL,
           user_id TEXT NOT NULL,
@@ -1692,6 +1703,233 @@ test('route harness community search', async () => {
   const body: any = await res.json();
   assert.ok(Array.isArray(body.communities));
   assert.ok(body.communities.some((c: any) => c.name === name));
+});
+
+
+test('route harness community creation full', async () => {
+  const name = 'FullComm_' + Date.now();
+  const desc = 'a description';
+  const rules = 'be nice';
+  const res = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, description: desc, is_public: false, rules }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  const listRes = await fetch(url('/api/communities'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const comm = (listBody.communities || []).find((c: any) => c.id === body.communityId);
+  assert.ok(comm, 'community present');
+  assert.equal(comm.name, name);
+  assert.equal(comm.description, desc);
+  assert.equal(comm.is_public, false);
+  assert.equal(comm.rules, rules);
+  assert.equal(comm.owner_id, 'u_test');
+  assert.ok(Array.isArray(comm.channels));
+  assert.ok(comm.channels.some((ch: any) => ch.title === 'General'));
+});
+
+test('route harness community search by body', async () => {
+  const name = 'SearchComm_' + Date.now();
+  const createRes = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, description: 'desc', is_public: true }),
+  });
+  const commId = (await createRes.json()).communityId;
+  const needle = 'needleword_' + Date.now();
+  await fetch(url(`/api/communities/${commId}/items`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'post', title: 'a post', body: 'contains ' + needle }),
+  });
+  await fetch(url(`/api/communities/${commId}/items`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'file', title: 'a file', body: 'file body ' + needle }),
+  });
+  const res = await fetch(url(`/api/communities/${commId}/item-search?q=${encodeURIComponent(needle)}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.results));
+  assert.ok(body.results.length >= 2);
+  assert.ok(body.results.some((r: any) => r.kind === 'post'));
+  assert.ok(body.results.some((r: any) => r.kind === 'file'));
+});
+
+test('route harness group audio message media url and duration', async () => {
+  const b64 = Buffer.from('audiobytes').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'audio2.mp3', mimeType: 'audio/mpeg', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const cRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Audio Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'audio msg', msg_type: 'audio', attachment_id: attId, metadata: { duration: 42 } }),
+  });
+  assert.equal(mRes.status, 201);
+  const msgId = (await mRes.json()).message.id;
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
+  assert.ok(msg);
+  assert.ok(msg.attachment && typeof msg.attachment.download_url === 'string' && msg.attachment.download_url.length > 0);
+  assert.equal(msg.metadata.duration, 42);
+});
+
+test('route harness public community', async () => {
+  const name = 'PublicComm_' + Date.now();
+  const res = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, description: 'pub', is_public: true }),
+  });
+  assert.equal(res.status, 201);
+  const commId = (await res.json()).communityId;
+  const listRes = await fetch(url('/api/communities'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const comm = (listBody.communities || []).find((c: any) => c.id === commId);
+  assert.ok(comm);
+  assert.equal(comm.is_public, true);
+});
+
+test('route harness private community', async () => {
+  const name = 'PrivateComm_' + Date.now();
+  const res = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, description: 'priv', is_public: false }),
+  });
+  assert.equal(res.status, 201);
+  const commId = (await res.json()).communityId;
+  const listRes = await fetch(url('/api/communities'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const comm = (listBody.communities || []).find((c: any) => c.id === commId);
+  assert.ok(comm);
+  assert.equal(comm.is_public, false);
+});
+
+test('route harness community discovery lists public', async () => {
+  const name = 'DiscoverComm_' + Date.now();
+  const createRes = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, description: 'discover', is_public: true }),
+  });
+  const commId = (await createRes.json()).communityId;
+  const res = await fetch(url('/api/communities'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.communities));
+  assert.ok(body.communities.some((c: any) => c.id === commId && c.is_public === true));
+});
+
+test('route harness community channel creation', async () => {
+  const createRes = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'ChanComm_' + Date.now(), description: 'd', is_public: true }),
+  });
+  const commId = (await createRes.json()).communityId;
+  const res = await fetch(url(`/api/communities/${commId}/channels`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Announcements', description: 'ann' }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  assert.ok(typeof body.channelId === 'string' && body.channelId.length > 0);
+  const listRes = await fetch(url('/api/communities'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const comm = (listBody.communities || []).find((c: any) => c.id === commId);
+  assert.ok(comm.channels.some((ch: any) => ch.id === body.channelId && ch.title === 'Announcements'));
+});
+
+test('route harness community invitation', async () => {
+  const createRes = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'InviteComm_' + Date.now(), description: 'd', is_public: true }),
+  });
+  const commId = (await createRes.json()).communityId;
+  const res = await fetch(url(`/api/communities/${commId}/invites`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ base_url: 'https://example.com' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.ok, true);
+  assert.ok(typeof body.code === 'string' && body.code.length > 0);
+  assert.ok(typeof body.link === 'string' && body.link.length > 0);
+});
+
+test('route harness community files', async () => {
+  const createRes = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'FilesComm_' + Date.now(), description: 'd', is_public: true }),
+  });
+  const commId = (await createRes.json()).communityId;
+  const postRes = await fetch(url(`/api/communities/${commId}/items`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'file', title: 'report.pdf', body: 'a file' }),
+  });
+  assert.equal(postRes.status, 201);
+  const itemId = (await postRes.json()).id;
+  const listRes = await fetch(url(`/api/communities/${commId}/items`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(listRes.status, 200);
+  const listBody: any = await listRes.json();
+  assert.ok(Array.isArray(listBody.items));
+  assert.ok(listBody.items.some((it: any) => it.id === itemId && it.kind === 'file'));
+});
+
+test('route harness community activity feed', async () => {
+  const createRes = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'ActComm_' + Date.now(), description: 'd', is_public: true }),
+  });
+  const commId = (await createRes.json()).communityId;
+  await fetch(url(`/api/communities/${commId}/items`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'post', title: 'hello', body: 'activity' }),
+  });
+  const res = await fetch(url(`/api/communities/${commId}/activity`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.feed));
+  assert.ok(body.feed.length >= 1);
 });
 
 test('route harness logout all revokes sessions', async () => {
