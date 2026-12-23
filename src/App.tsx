@@ -11,6 +11,7 @@ import {
   Lock,
   Megaphone,
   MessageSquare,
+  Mic,
   Phone,
   Search,
   Settings,
@@ -39,6 +40,7 @@ const AiAssistantView = lazy(() => import('./components/AiAssistantView').then((
 const AiCenterView = lazy(() => import('./components/AiCenterView').then((m) => ({ default: m.AiCenterView })));
 const MoneyView = lazy(() => import('./components/MoneyView').then((m) => ({ default: m.MoneyView })));
 const OfflineChatView = lazy(() => import('./components/BtChatView').then((m) => ({ default: m.BtChatView })));
+const VoiceRoomView = lazy(() => import('./components/VoiceRoomView').then((m) => ({ default: m.VoiceRoomView })));
 const SettingsView = lazy(() => import('./components/SettingsView').then((m) => ({ default: m.SettingsView })));
 const AdminDashboard = lazy(() => import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
 const CallsWorkspace = lazy(() => import('./components/CallsWorkspace').then((m) => ({ default: m.CallsWorkspace })));
@@ -65,7 +67,8 @@ type NavDestination =
   | 'settings'
   | 'admin'
   | 'money'
-  | 'offline';
+  | 'offline'
+  | 'rooms';
 
 export default function App() {
   const [booting, setBooting] = useState(true);
@@ -485,6 +488,7 @@ export default function App() {
     { id: 'ai', label: t('AI'), icon: Bot },
     { id: 'money', label: t('Money'), icon: Wallet },
     { id: 'offline', label: t('Offline'), icon: Bluetooth },
+    { id: 'rooms', label: t('Rooms'), icon: Mic },
     { id: 'settings', label: t('Settings'), icon: Settings },
     { id: 'admin', label: t('Registry'), icon: ShieldAlert },
   ];
@@ -788,6 +792,7 @@ export default function App() {
           {activeNav === 'admin' && <AdminDashboard currentUser={currentUser} />}
           {activeNav === 'money' && <MoneyView />}
           {activeNav === 'offline' && <OfflineChatView />}
+          {activeNav === 'rooms' && <VoiceRoomView currentUser={currentUser as any} />}
           </Suspense>
         </main>
       </div>
@@ -804,6 +809,7 @@ export default function App() {
           { id: 'communities', label: t('Groups'), icon: Hash },
           { id: 'money', label: t('Money'), icon: Wallet },
           { id: 'offline', label: t('Offline'), icon: Bluetooth },
+    { id: 'rooms', label: t('Rooms'), icon: Mic },
         ].map((tab) => {
           const Icon = tab.icon;
           const active = activeNav === tab.id;
@@ -872,6 +878,7 @@ export default function App() {
                 { id: 'ai', label: t('AI'), icon: Bot },
                 { id: 'money', label: t('Money'), icon: Wallet },
     { id: 'offline', label: t('Offline'), icon: Bluetooth },
+    { id: 'rooms', label: t('Rooms'), icon: Mic },
     { id: 'settings', label: t('Settings'), icon: Settings },
                 ...(currentUser?.role === 'admin' ? [{ id: 'admin', label: t('Registry'), icon: ShieldAlert }] : []),
               ].map((item) => {

@@ -1393,7 +1393,7 @@ const VERIFIED_CORE: Record<number, string> = {
   1028: 'BT chat: chat between two phones with no internet, over Bluetooth (or Wi-Fi Direct if Bluetooth is too slow for photos). Screen reachable via Offline tab; needs two real phones to prove.',
   1029: 'MoMo: mobile money (MTN MoMo) request and send inside a chat. Screen reachable via Money tab; send-money payout needs owner merchant account.',
   1030: 'Airtime and data top-up: buy airtime or a data bundle for a friend inside the chat. The phone opens the network USSD code (tel: link) or a MoMo request. Free, no paid API. Screen reachable via Money tab.',
-  1031: 'Live voice rooms: a group talks together like a radio show, using the existing WebRTC stack, small rooms first (up to 6 people), free TURN only.',
+  1031: 'Live voice rooms: a group talks together like a radio show, using the existing WebRTC stack, small rooms first (up to 6 people), free TURN only. Screen built with create/join, host controls, hand raise; real audio path and join-by-link still missing, so stays BUILT.',
 };
 
 export function buildFeatureRegistry(): FeatureRegistryEntry[] {
