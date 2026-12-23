@@ -1949,6 +1949,8 @@ export const siswati: Dictionary = {
   'groupadmin.profile.description': 'Incazelo',
   'groupadmin.profile.descriptionPlaceholder': 'Leli qembu limayelana nani?',
   'groupadmin.profile.links': 'Tixhumanisi letiseyincazelweni',
+  'groupadmin.profile.uploadPhoto': 'Layisha sithombe',
+  'groupadmin.profile.uploadCover': 'Layisha isifaniso',
   'groupadmin.profile.photo': 'Sixhumanisi sesithombe',
   'groupadmin.profile.photoPlaceholder': 'https://example.com/photo.jpg',
   'groupadmin.profile.cover': 'Sixhumanisi sesithombe sekhava',
@@ -2676,4 +2678,6 @@ export const siswati: Dictionary = {
   'Choose who loses this message.': 'Khetsa ngubani lolahlekelwa yimlayeto.',
   'Delete for you?': 'Sula kuwe?',
   'Delete for everyone?': 'Sula kubo bonkhe?',
+
+  'Close poll': 'Vala uphawu',
 };

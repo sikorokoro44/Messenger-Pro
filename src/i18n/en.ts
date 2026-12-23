@@ -1938,6 +1938,8 @@ export const en: Dictionary = {
   'groupadmin.profile.description': 'Description',
   'groupadmin.profile.descriptionPlaceholder': 'What is this group about?',
   'groupadmin.profile.links': 'Links in the description',
+  'groupadmin.profile.uploadPhoto': 'Upload photo',
+  'groupadmin.profile.uploadCover': 'Upload cover',
   'groupadmin.profile.photo': 'Photo link',
   'groupadmin.profile.photoPlaceholder': 'https://example.com/photo.jpg',
   'groupadmin.profile.cover': 'Cover image link',
@@ -2665,4 +2667,6 @@ export const en: Dictionary = {
   'Choose who loses this message.': 'Choose who loses this message.',
   'Delete for you?': 'Delete for you?',
   'Delete for everyone?': 'Delete for everyone?',
+
+  'Close poll': 'Close poll',
 };

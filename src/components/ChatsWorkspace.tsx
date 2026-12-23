@@ -2642,6 +2642,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                           ) : poll ? (
                             <div className="space-y-2 min-w-[240px]">
                               <div className="font-semibold">{poll.question}</div>
+                              {isMine && !poll.closed && (
+                                <button type="button" onClick={async () => { await apiFetch(`/api/polls/${m.id}/close`, { method: 'POST' }); fetchMessages(activeConv.id); }} className="btn btn-soft text-xs">{t('Close poll')}</button>
+                              )}
                               {poll.options.map((opt) => {
                                 const totalVotes = poll.options.reduce((s, o) => s + o.votes.length, 0);
                                 const pct = totalVotes > 0 ? Math.round((opt.votes.length / totalVotes) * 100) : 0;

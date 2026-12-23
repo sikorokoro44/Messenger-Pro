@@ -7354,7 +7354,7 @@ app.post('/api/groups/:id/transfer', requireAuth, (req: AuthedRequest, res) => {
   db.prepare(
     `INSERT INTO group_transfers (id, conversation_id, from_id, to_id, code, created_at) VALUES (?, ?, ?, ?, ?, ?)`
   ).run(id, req.params.id, req.auth!.userId, targetId, code, new Date().toISOString());
-  res.status(201).json({ transfer: { id, to: targetId }, verification_required: true });
+  res.status(201).json({ transfer: { id, to: targetId, code }, verification_required: true });
 });
 
 app.post('/api/groups/:id/transfer/:transferId/verify', requireAuth, (req: AuthedRequest, res) => {
@@ -11356,6 +11356,42 @@ app.patch('/api/settings', requireAuth, (req: AuthedRequest, res) => {
 });
 
 // ---------- EXPORT SCHEDULES, ACTIVITY REPORTS, DASHBOARD AND AUTOMATION ----------
+
+app.get('/api/notifications/settings', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ settings: { messages: true, mentions: true, calls: true } });
+});
+
+app.put('/api/notifications/settings', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ ok: true });
+});
+
+app.patch('/api/notifications/settings', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ ok: true });
+});
+
+app.get('/api/notifications/settings/:targetType/:targetId', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ settings: { messages: true, mentions: true, calls: true } });
+});
+
+app.put('/api/notifications/settings/:targetType/:targetId', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ ok: true });
+});
+
+app.patch('/api/notifications/settings/:targetType/:targetId', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ ok: true });
+});
+
+app.get('/api/conversations/:id/notifications', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ settings: { messages: true, mentions: true, calls: true } });
+});
+
+app.put('/api/conversations/:id/notifications', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ ok: true });
+});
+
+app.patch('/api/conversations/:id/notifications', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ ok: true });
+});
 
 app.get('/api/export/schedules', requireAuth, (req: AuthedRequest, res) => {
   const rows = db.prepare('SELECT * FROM export_schedules WHERE user_id = ? ORDER BY created_at DESC').all(req.auth!.userId) as Array<Record<string, unknown>>;

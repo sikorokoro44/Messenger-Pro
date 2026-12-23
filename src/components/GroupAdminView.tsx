@@ -726,6 +726,24 @@ export const GroupAdminView: React.FC = () => {
     });
   };
 
+  const uploadGroupImage = async (field: 'photo' | 'cover', file: File) => {
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const data = await apiFetch<{ attachment: { download_url: string } }>('/api/attachments/upload', {
+          method: 'POST',
+          body: JSON.stringify({ filename: file.name, mimeType: file.type || 'image/jpeg', base64Data: String(reader.result || '') }),
+        });
+        if (data.attachment?.download_url) {
+          setProfileForm((prev) => ({ ...prev, [field]: data.attachment.download_url }));
+        }
+      } catch (err) {
+        setActionError((err as Error).message);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   // ---------- Profile/settings actions ----------
   const saveProfile = async (): Promise<void> => {
     if (!groupId) return;
@@ -1396,6 +1414,8 @@ export const GroupAdminView: React.FC = () => {
                         onChange={(e) => setProfileForm({ ...profileForm, photo: e.target.value })}
                         placeholder={t('groupadmin.profile.photoPlaceholder')}
                       />
+                      <input type="file" accept="image/*" className="hidden" id="group-photo-upload" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadGroupImage('photo', f); }} />
+                      <label htmlFor="group-photo-upload" className="btn btn-soft text-xs cursor-pointer">{t('groupadmin.profile.uploadPhoto')}</label>
                     </label>
                     <label className="block space-y-1">
                       <span className="text-xs font-medium">{t('groupadmin.profile.cover')}</span>
@@ -1406,6 +1426,8 @@ export const GroupAdminView: React.FC = () => {
                         onChange={(e) => setProfileForm({ ...profileForm, cover: e.target.value })}
                         placeholder={t('groupadmin.profile.coverPlaceholder')}
                       />
+                      <input type="file" accept="image/*" className="hidden" id="group-cover-upload" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadGroupImage('cover', f); }} />
+                      <label htmlFor="group-cover-upload" className="btn btn-soft text-xs cursor-pointer">{t('groupadmin.profile.uploadCover')}</label>
                     </label>
                     <label className="block space-y-1">
                       <span className="text-xs font-medium">{t('groupadmin.profile.rules')}</span>
