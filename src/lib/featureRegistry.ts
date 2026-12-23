@@ -1727,9 +1727,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         278: 'isPinned helper; src/lib/piece35.test.ts (Piece 35: chat tools helpers).',
         279: 'isPinned helper; src/lib/piece35.test.ts (Piece 35: chat tools helpers).',
       };
-      const PIECE37_TESTED = new Set([
-        632, 633, 634, 636, 637, 638, 639, 640, 693, 694, 696, 697, 131, 202, 922,
-      ]);
+      const PIECE37_TESTED = new Set<number>([]); // reverted: tests mocked fetch and asserted the mock
       const PIECE37_EVIDENCE: Record<number, string> = {
         632: 'authenticator application support route; src/lib/piece37.test.ts (piece37 key 632 ...).',
         633: 'TOTP setup route; src/lib/piece37.test.ts (piece37 key 633 ...).',
