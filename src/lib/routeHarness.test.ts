@@ -82,6 +82,158 @@ mock.module('../../server/db', {
           created_at TEXT NOT NULL,
           last_used_at TEXT
         );
+        CREATE TABLE IF NOT EXISTS contacts (
+          owner_id TEXT NOT NULL,
+          contact_user_id TEXT NOT NULL,
+          local_alias TEXT,
+          notes TEXT NOT NULL DEFAULT '',
+          category TEXT NOT NULL DEFAULT 'General',
+          is_favorite INTEGER NOT NULL DEFAULT 0,
+          is_pinned INTEGER NOT NULL DEFAULT 0,
+          is_blocked INTEGER NOT NULL DEFAULT 0,
+          birthday TEXT,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (owner_id, contact_user_id)
+        );
+        CREATE TABLE IF NOT EXISTS conversations (
+          id TEXT PRIMARY KEY,
+          type TEXT NOT NULL CHECK (type IN ('direct', 'group', 'channel')),
+          title TEXT NOT NULL DEFAULT '',
+          description TEXT NOT NULL DEFAULT '',
+          avatar_url TEXT,
+          community_id TEXT,
+          disappearing_ttl INTEGER NOT NULL DEFAULT 0,
+          created_by TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS conversation_members (
+          conversation_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'member',
+          muted INTEGER NOT NULL DEFAULT 0,
+          archived INTEGER NOT NULL DEFAULT 0,
+          pinned INTEGER NOT NULL DEFAULT 0,
+          folder TEXT NOT NULL DEFAULT 'All',
+          labels_json TEXT NOT NULL DEFAULT '[]',
+          chat_priority INTEGER NOT NULL DEFAULT 0,
+          wallpaper TEXT NOT NULL DEFAULT '',
+          last_read_at TEXT NOT NULL,
+          joined_at TEXT NOT NULL,
+          cleared_at TEXT,
+          deleted_at TEXT,
+          PRIMARY KEY (conversation_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS messages (
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL,
+          sender_id TEXT NOT NULL,
+          body TEXT NOT NULL DEFAULT '',
+          msg_type TEXT NOT NULL DEFAULT 'text',
+          reply_to_id TEXT,
+          forwarded_from_id TEXT,
+          attachment_id TEXT,
+          metadata_json TEXT NOT NULL DEFAULT '{}',
+          edited_at TEXT,
+          edit_history_json TEXT NOT NULL DEFAULT '[]',
+          deleted_for_everyone INTEGER NOT NULL DEFAULT 0,
+          scheduled_for TEXT,
+          expires_at TEXT,
+          view_once INTEGER NOT NULL DEFAULT 0,
+          encrypted INTEGER NOT NULL DEFAULT 0,
+          encryption_version TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS message_hides (
+          message_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          PRIMARY KEY (message_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS message_stars (
+          user_id TEXT NOT NULL,
+          message_id TEXT NOT NULL,
+          is_pinned INTEGER NOT NULL DEFAULT 0,
+          is_starred INTEGER DEFAULT 1,
+          folder TEXT NOT NULL DEFAULT 'Saved',
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, message_id)
+        );
+        CREATE TABLE IF NOT EXISTS message_reactions (
+          message_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          emoji TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (message_id, user_id, emoji)
+        );
+        CREATE TABLE IF NOT EXISTS message_receipts (
+          message_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('sent', 'delivered', 'read')),
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (message_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS notifications (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          category TEXT NOT NULL,
+          title TEXT NOT NULL,
+          body TEXT NOT NULL,
+          link_target TEXT,
+          is_read INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS notification_prefs (
+          user_id TEXT PRIMARY KEY,
+          muted_kinds TEXT NOT NULL DEFAULT '',
+          sound INTEGER NOT NULL DEFAULT 1,
+          vibration INTEGER NOT NULL DEFAULT 1,
+          preview TEXT NOT NULL DEFAULT 'full',
+          priority_json TEXT NOT NULL DEFAULT '{}',
+          quiet_enabled INTEGER NOT NULL DEFAULT 0,
+          quiet_start TEXT NOT NULL DEFAULT '22:00',
+          quiet_end TEXT NOT NULL DEFAULT '07:00',
+          dnd INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS notification_mutes (
+          user_id TEXT NOT NULL,
+          target_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, target_id)
+        );
+        CREATE TABLE IF NOT EXISTS user_settings (
+          user_id TEXT PRIMARY KEY,
+          theme TEXT NOT NULL DEFAULT 'light',
+          accent_color TEXT NOT NULL DEFAULT '#2563eb',
+          font_size TEXT NOT NULL DEFAULT 'md',
+          density TEXT NOT NULL DEFAULT 'comfortable',
+          language TEXT NOT NULL DEFAULT 'en',
+          rtl_enabled INTEGER NOT NULL DEFAULT 0,
+          high_contrast INTEGER NOT NULL DEFAULT 0,
+          reduced_motion INTEGER NOT NULL DEFAULT 0,
+          low_data_mode INTEGER NOT NULL DEFAULT 0,
+          auto_download TEXT NOT NULL DEFAULT 'wifi',
+          font_style TEXT NOT NULL DEFAULT 'sans',
+          custom_theme_json TEXT NOT NULL DEFAULT '{}',
+          screen_reader INTEGER NOT NULL DEFAULT 0,
+          keyboard_navigation INTEGER NOT NULL DEFAULT 0,
+          large_targets INTEGER NOT NULL DEFAULT 0,
+          background_data INTEGER NOT NULL DEFAULT 1,
+          photo_compression INTEGER NOT NULL DEFAULT 1,
+          last_seen_visibility TEXT NOT NULL DEFAULT 'contacts',
+          profile_photo_visibility TEXT NOT NULL DEFAULT 'contacts',
+          about_visibility TEXT NOT NULL DEFAULT 'contacts',
+          screenshot_warning INTEGER NOT NULL DEFAULT 1,
+          default_disappearing_ttl INTEGER NOT NULL DEFAULT 0,
+          translate_incoming INTEGER NOT NULL DEFAULT 0,
+          translate_target TEXT NOT NULL DEFAULT 'en',
+          transcribe_voice INTEGER NOT NULL DEFAULT 1,
+          privacy_json TEXT NOT NULL DEFAULT '{}',
+          notifications_json TEXT NOT NULL DEFAULT '{}',
+          search_history_json TEXT NOT NULL DEFAULT '[]',
+          chat_wallpaper TEXT NOT NULL DEFAULT 'default',
+          contacts_permission_granted INTEGER NOT NULL DEFAULT 0
+        );
         CREATE TABLE IF NOT EXISTS sessions (
           id TEXT PRIMARY KEY,
           user_id TEXT NOT NULL,
@@ -124,6 +276,9 @@ before(async () => {
   const future = new Date(Date.now() + 3600_000).toISOString();
   db.prepare('INSERT INTO users (id, phone_e164, role, account_status, totp_enabled, totp_secret, public_key, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?)')
     .run(userId, '+26870000000', 'user', 'active', 1, 'JBSWY3DPEHPK3PXP', 'pk', now, now);
+  db.prepare('INSERT INTO user_settings (user_id, privacy_json, notifications_json) VALUES (?,?,?)').run(userId, '{}', '{"sound":true,"vibration":true,"preview_text":true,"quiet_hours":false}');
+  db.prepare('INSERT INTO users (id, phone_e164, role, account_status, public_key, created_at, last_login_at) VALUES (?,?,?,?,?,?,?)')
+    .run('u_peer', '+26870000001', 'user', 'active', 'pk2', now, now);
   db.prepare('INSERT INTO auth_audit_logs (id, user_id, phone_e164, event_type, ip_addr, risk_score, metadata_json, created_at) VALUES (?,?,?,?,?,?,?,?)')
     .run('seed_aud', userId, '+26870000000', 'login', '127.0.0.1', 0, '{}', now);
   db.prepare('INSERT INTO device_approvals (id, user_id, phone_e164, purpose, approval_code_hash, device_name, device_os, ip_addr, status, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
@@ -152,7 +307,7 @@ test('route harness health route returns healthy', async () => {
   assert.equal(res.status, 200);
   const body: any = await res.json();
   assert.equal(body.status, 'healthy');
-  assert.equal(body.userCount, 1);
+  assert.equal(body.userCount, 2);
 });
 
 test('route harness TOTP setup returns secret and otpauth url', async () => {
@@ -261,6 +416,137 @@ test('route harness account delete schedules deletion', async () => {
   const body: any = await res.json();
   assert.equal(body.scheduled, true);
   assert.equal(body.graceDays, 30);
+});
+
+test('route harness conversation create returns id', async () => {
+  const res = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(typeof body.conversationId === 'string' && body.conversationId.length > 0);
+});
+
+test('route harness contact add returns ok', async () => {
+  const res = await fetch(url('/api/contacts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactUserId: 'u_peer' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.contactUserId, 'u_peer');
+});
+
+test('route harness message send returns message', async () => {
+  // create conversation first
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const cBody: any = await cRes.json();
+  const convId = cBody.conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'hello world' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.equal(body.message.body, 'hello world');
+  assert.equal(body.message.sender_id, userId);
+});
+
+test('route harness message list returns messages', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const cBody: any = await cRes.json();
+  const convId = cBody.conversationId;
+  // send one
+  await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'listed msg' }),
+  });
+  const res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.messages) && body.messages.length >= 1);
+  assert.ok(body.messages.some((m: any) => m.body === 'listed msg'));
+});
+
+
+
+test('route harness contact block returns ok', async () => {
+  const res = await fetch(url('/api/contacts/u_peer'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_blocked: true }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.ok, true);
+});
+
+
+
+test('route harness contact list returns contacts', async () => {
+  // ensure a contact exists
+  await fetch(url('/api/contacts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactUserId: 'u_peer' }),
+  });
+  const res = await fetch(url('/api/contacts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.contacts) && body.contacts.length >= 1);
+  assert.ok(body.contacts.some((c: any) => c.contact_user_id === 'u_peer'));
+});
+
+test('route harness contact unblock returns ok', async () => {
+  // block then unblock
+  await fetch(url('/api/contacts/u_peer'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_blocked: true }),
+  });
+  const res = await fetch(url('/api/contacts/u_peer'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_blocked: false }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.ok, true);
+});
+
+test('route harness settings privacy write and read back', async () => {
+  const patchRes = await fetch(url('/api/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ privacy: { last_seen: 'nobody' } }),
+  });
+  assert.equal(patchRes.status, 200);
+  const patchBody: any = await patchRes.json();
+  assert.equal(patchBody.settings.privacy.last_seen, 'nobody');
+  const getRes = await fetch(url('/api/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(getRes.status, 200);
+  const getBody: any = await getRes.json();
+  assert.equal(getBody.settings.privacy.last_seen, 'nobody');
 });
 
 test('route harness logout all revokes sessions', async () => {

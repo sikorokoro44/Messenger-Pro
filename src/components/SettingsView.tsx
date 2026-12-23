@@ -66,6 +66,7 @@ interface SettingsViewProps {
   onLogout: () => void;
   onLogoutAll: () => void;
   onOpenChat?: (conversationId: string) => void;
+  initialTab?: string;
 }
 
 type SettingsTab = 'account' | 'privacy' | 'tools' | 'securitycenter' | 'mediatools' | 'chattools' | 'businesstools' | 'appearancecenter' | 'groupadmin' | 'productivitycenter' | 'statussocialcenter' | 'advancedsettings' | 'platform' | 'searchreports' | 'aicenter' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
@@ -78,9 +79,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onLogout,
   onLogoutAll,
   onOpenChat,
+  initialTab,
 }) => {
   const t = useT();
-  const [tab, setTab] = useState<SettingsTab>('account');
+  const [tab, setTab] = useState<SettingsTab>((initialTab as SettingsTab) ?? 'account');
   const [displayName, setDisplayName] = useState(currentUser.display_name);
   const [usernameInput, setUsernameInput] = useState(currentUser.username || '');
   const [bio, setBio] = useState(currentUser.bio);

@@ -1768,7 +1768,18 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         96: 'account language settings screen; src/components/piece39.test.tsx (piece39 key 96 account language settings screen shows language).',
         911: 'language selection screen; src/components/piece39.test.tsx (piece39 key 911 language selection screen shows language).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum)
+      const PIECE40_TESTED = new Set([
+        133, 134, 201, 207, 94, 96,
+      ]);
+      const PIECE40_EVIDENCE: Record<number, string> = {
+        133: 'block contact route; src/lib/routeHarness.test.ts (route harness contact block returns ok).',
+        134: 'unblock contact route; src/lib/routeHarness.test.ts (route harness contact unblock returns ok).',
+        201: 'one-to-one chat creation route; src/lib/routeHarness.test.ts (route harness conversation create returns id).',
+        207: 'message history route; src/lib/routeHarness.test.ts (route harness message list returns messages).',
+        94: 'account privacy preferences screen and storage; src/components/piece40.test.tsx (piece40 key 94 ...) and route harness settings privacy write and read back.',
+        96: 'account language settings screen; src/components/piece40.test.tsx (piece40 key 96 account language settings screen shows english and siswati).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1823,6 +1834,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE38_EVIDENCE[globalNum]
               : PIECE39_EVIDENCE[globalNum]
                 ? PIECE39_EVIDENCE[globalNum]
+              : PIECE40_EVIDENCE[globalNum]
+                ? PIECE40_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
