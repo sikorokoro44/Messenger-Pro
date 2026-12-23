@@ -1756,7 +1756,21 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         131: 'add contact screen; src/components/piece38.test.tsx (piece38 key 131 add contact screen shows add a contact heading).',
         202: 'start conversation screen; src/components/piece38.test.tsx (piece38 key 202 start conversation screen shows new chat button).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum)
+      const PIECE39_TESTED = new Set([
+        636, 637, 638, 639, 640, 697, 94, 96, 911,
+      ]);
+      const PIECE39_EVIDENCE: Record<number, string> = {
+        636: 'recovery code regeneration route; src/lib/routeHarness.test.ts (route harness recovery code regeneration returns codes).',
+        637: 'login audit log list route; src/lib/routeHarness.test.ts (route harness login audit log list returns logs).',
+        638: 'device approvals list route; src/lib/routeHarness.test.ts (route harness device approvals list returns approvals).',
+        639: 'passkey credential list route; src/lib/routeHarness.test.ts (route harness passkey credential list returns credentials).',
+        640: 'single session delete route; src/lib/routeHarness.test.ts (route harness single session delete returns ok).',
+        697: 'account delete route; src/lib/routeHarness.test.ts (route harness account delete schedules deletion).',
+        94: 'account privacy preferences screen; src/components/piece39.test.tsx (piece39 key 94 account privacy preferences screen shows privacy controls).',
+        96: 'account language settings screen; src/components/piece39.test.tsx (piece39 key 96 account language settings screen shows language).',
+        911: 'language selection screen; src/components/piece39.test.tsx (piece39 key 911 language selection screen shows language).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1809,6 +1823,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE37_EVIDENCE[globalNum]
               : PIECE38_EVIDENCE[globalNum]
                 ? PIECE38_EVIDENCE[globalNum]
+              : PIECE39_EVIDENCE[globalNum]
+                ? PIECE39_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
