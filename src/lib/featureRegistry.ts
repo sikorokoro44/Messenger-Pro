@@ -1435,7 +1435,91 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         656: 'Block list normalizes rows and rejects self-block; src/lib/messenger.test.ts.',
         708: 'Status expiry maths and active filtering; src/lib/messenger.test.ts.',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum)
+      // Piece 27: newly mapped/tested keys with real test files.
+      const PIECE27_TESTED = new Set([
+        621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 635,
+        642, 645, 647, 648, 649, 650, 654, 655,
+        664, 665, 666, 673, 675, 676, 681, 682, 683, 684, 685, 686, 689, 691, 692, 698, 700,
+        809, 810, 817, 834, 836, 837, 839, 840,
+        841, 842, 846, 855, 856, 858, 859, 860,
+        861, 864, 865, 868, 870, 871, 872, 874,
+        935, 937, 938, 940, 947,
+        952, 956, 957, 958, 959,
+      ]);
+      const PIECE27_EVIDENCE: Record<number, string> = {
+        621: 'App lock helpers (normalizeLockMode etc.); src/lib/piece27.test.ts.',
+        622: 'PIN lock helper; src/lib/piece27.test.ts.',
+        623: 'Biometric lock helper; src/lib/piece27.test.ts.',
+        624: 'Fingerprint authentication helper; src/lib/piece27.test.ts.',
+        625: 'Device credential fallback helper; src/lib/piece27.test.ts.',
+        626: 'Automatic app relock helper; src/lib/piece27.test.ts.',
+        627: 'Background relock helper; src/lib/piece27.test.ts.',
+        628: 'Lock timeout helper; src/lib/piece27.test.ts.',
+        629: 'Failed unlock handling helper; src/lib/piece27.test.ts.',
+        630: 'Lock recovery helper; src/lib/piece27.test.ts.',
+        631: 'Two step verification security score; src/lib/piece27.test.ts.',
+        635: 'Recovery codes security score; src/lib/piece27.test.ts.',
+        642: 'Online status privacy helper; src/lib/piece27.test.ts.',
+        645: 'Status privacy helper; src/lib/piece27.test.ts.',
+        647: 'Typing indicator privacy helper; src/lib/piece27.test.ts.',
+        648: 'Group invitation privacy helper; src/lib/piece27.test.ts.',
+        649: 'Contact discovery privacy helper; src/lib/piece27.test.ts.',
+        650: 'Phone number visibility helper; src/lib/piece27.test.ts.',
+        654: 'Custom privacy lists helper; src/lib/piece27.test.ts.',
+        655: 'Privacy exceptions helper; src/lib/piece27.test.ts.',
+        664: 'Malicious attachment protection helper; src/lib/piece27.test.ts.',
+        665: 'Account takeover detection helper; src/lib/piece27.test.ts.',
+        666: 'Login anomaly detection helper; src/lib/piece27.test.ts.',
+        673: 'Input validation helper; src/lib/piece27.test.ts.',
+        675: 'SQL injection protection helper; src/lib/piece27.test.ts.',
+        676: 'Cross site scripting protection helper; src/lib/piece27.test.ts.',
+        681: 'Message forwarding privacy controls helper; src/lib/piece27.test.ts.',
+        682: 'Screenshot warning capability helper; src/lib/piece27.test.ts.',
+        683: 'Sensitive content warnings helper; src/lib/piece27.test.ts.',
+        684: 'View once media helper; src/lib/piece27.test.ts.',
+        685: 'View once expiration helper; src/lib/piece27.test.ts.',
+        686: 'Disappearing media helper; src/lib/piece27.test.ts.',
+        689: 'Data retention controls helper; src/lib/piece27.test.ts.',
+        691: 'Security event history helper; src/lib/piece27.test.ts.',
+        692: 'Security notifications helper; src/lib/piece27.test.ts.',
+        698: 'Consent records helper; src/lib/piece27.test.ts.',
+        700: 'Security health dashboard helper; src/lib/piece27.test.ts.',
+        809: 'Notification grouping helper; src/lib/piece27.test.ts.',
+        810: 'Notification prioritization helper; src/lib/piece27.test.ts.',
+        817: 'Mention notifications helper; src/lib/piece27.test.ts.',
+        834: 'Quiet hours helper; src/lib/piece27.test.ts.',
+        836: 'Notification priority settings helper; src/lib/piece27.test.ts.',
+        837: 'Notification preview privacy helper; src/lib/piece27.test.ts.',
+        839: 'Notification mute helper; src/lib/piece27.test.ts.',
+        840: 'Notification unmute helper; src/lib/piece27.test.ts.',
+        841: 'Global search helper; src/lib/piece27.test.ts.',
+        842: 'Search messages helper; src/lib/piece27.test.ts.',
+        846: 'Search files helper; src/lib/piece27.test.ts.',
+        855: 'Search filters helper; src/lib/piece27.test.ts.',
+        856: 'Recent searches helper; src/lib/piece27.test.ts.',
+        858: 'Search suggestions helper; src/lib/piece27.test.ts.',
+        859: 'Search result ranking helper; src/lib/piece27.test.ts.',
+        860: 'Search pagination helper; src/lib/piece27.test.ts.',
+        861: 'Message reminders helper; src/lib/piece27.test.ts.',
+        864: 'Private saved messages helper; src/lib/piece27.test.ts.',
+        865: 'Saved message folders helper; src/lib/piece27.test.ts.',
+        868: 'Task creation from messages helper; src/lib/piece27.test.ts.',
+        870: 'Task deadlines helper; src/lib/piece27.test.ts.',
+        871: 'Task reminders helper; src/lib/piece27.test.ts.',
+        872: 'Task completion tracking helper; src/lib/piece27.test.ts.',
+        874: 'Task lists helper; src/lib/piece27.test.ts.',
+        935: 'AI translation helper; src/lib/piece27.test.ts.',
+        937: 'AI voice transcription helper; src/lib/piece27.test.ts.',
+        938: 'AI text summarization helper; src/lib/piece27.test.ts.',
+        940: 'AI search assistance helper; src/lib/piece27.test.ts.',
+        947: 'AI language detection helper; src/lib/piece27.test.ts.',
+        952: 'Manual backup helper; src/lib/piece27.test.ts.',
+        956: 'Backup integrity verification helper; src/lib/piece27.test.ts.',
+        957: 'Backup restoration helper; src/lib/piece27.test.ts.',
+        958: 'Selective backup helper; src/lib/piece27.test.ts.',
+        959: 'Backup history helper; src/lib/piece27.test.ts.',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1472,6 +1556,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
             ? verifiedNote
             : PIECE25_EVIDENCE[globalNum]
               ? PIECE25_EVIDENCE[globalNum]
+              : PIECE27_EVIDENCE[globalNum]
+                ? PIECE27_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
