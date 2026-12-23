@@ -227,6 +227,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [readingMessageId, setReadingMessageId] = useState<string | null>(null);
   const speechUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ message: MessageRecord; scope: 'me' | 'everyone' } | null>(null);
+  const [deleteChoiceMsg, setDeleteChoiceMsg] = useState<MessageRecord | null>(null);
   const [reportTarget, setReportTarget] = useState<{ targetType: 'user' | 'message' | 'conversation' | 'group'; targetId: string; label: string } | null>(null);
   const [reportReason, setReportReason] = useState('');
   const [reportError, setReportError] = useState<string | null>(null);
@@ -248,6 +249,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const [historyMsg, setHistoryMsg] = useState<MessageRecord | null>(null);
   const [forwardMsg, setForwardMsg] = useState<MessageRecord | null>(null);
   const [forwardTargets, setForwardTargets] = useState<string[]>([]);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
+  const [forwardSelectionOpen, setForwardSelectionOpen] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [groupTitle, setGroupTitle] = useState('');
   const [groupDesc, setGroupDesc] = useState('');
@@ -303,6 +307,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [pendingVoiceFile, setPendingVoiceFile] = useState<File | null>(null);
   const [recordingPaused, setRecordingPaused] = useState(false);
   const [recordingSec, setRecordingSec] = useState(0);
   const [micPermission, setMicPermission] = useState<'unknown' | 'granted' | 'denied'>('unknown');
@@ -1362,21 +1367,10 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             return;
           }
         }
-        setUploading(true);
-        try {
-          await handleFileUpload(file);
-          const uploaded = lastUploadedAttachmentRef.current;
-          if (uploaded) {
-            await sendMessage(undefined, uploaded);
-          }
-        } catch (err) {
-          setErrorBanner((err as Error).message);
-        } finally {
-          setUploading(false);
-          setRecording(false);
-          setRecordingPaused(false);
-          setRecordingSec(0);
-        }
+        setPendingVoiceFile(file);
+        setRecording(false);
+        setRecordingPaused(false);
+        setRecordingSec(0);
       };
       // waveform analyser
       try {
@@ -1429,6 +1423,28 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const stopVoiceRecordingNow = () => {
     if (mediaRecorderRef.current && recording) {
       mediaRecorderRef.current.stop();
+    }
+  };
+
+  const transcribeVoiceMessage = async (m: MessageRecord) => {
+    const url = m.attachment?.download_url;
+    if (!url) return;
+    try {
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const base64 = String(reader.result || '');
+        try {
+          const out = await apiFetch<{ text: string; model?: string }>('/api/ai/transcribe', { method: 'POST', body: JSON.stringify({ audioBase64: base64, mimeType: blob.type || 'audio/webm' }) });
+          setVoiceTranscripts((prev) => ({ ...prev, [m.id]: out.text || t('No transcript') }));
+        } catch (err) {
+          setVoiceTranscripts((prev) => ({ ...prev, [m.id]: (err as Error).message }));
+        }
+      };
+      reader.readAsDataURL(blob);
+    } catch (err) {
+      setVoiceTranscripts((prev) => ({ ...prev, [m.id]: (err as Error).message }));
     }
   };
 
@@ -2265,6 +2281,14 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                         highlightedMessageId === m.id ? 'ring-2 ring-[var(--accent-color)] ring-offset-2 ring-offset-transparent bg-[color-mix(in_srgb,var(--accent-color)_8%,transparent)] px-1 py-1' : ''
                       }`}
                     >
+                      {selectMode && (
+                        <input
+                          type="checkbox"
+                          checked={selectedMessageIds.includes(m.id)}
+                          onChange={() => setSelectedMessageIds((prev) => prev.includes(m.id) ? prev.filter((id) => id !== m.id) : [...prev, m.id])}
+                          className="w-5 h-5 mr-2"
+                        />
+                      )}
                       <div className={`max-w-[86%] sm:max-w-[72%] min-w-0`}>
                         <div className={`flex items-center gap-1.5 mb-0.5 px-1 text-[11px] text-ink-3 ${isMine ? 'justify-end' : 'justify-start'}`}>
                           {!isMine && <span className="font-semibold text-ink-2 truncate max-w-[140px]">{m.sender_name}</span>}
@@ -2454,6 +2478,13 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                       className="text-[10px] px-2 py-1 rounded border border-line"
                                     >
                                       {voicePlaybackSpeed}x
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void transcribeVoiceMessage(m)}
+                                      className="text-[10px] px-2 py-1 rounded border border-line"
+                                    >
+                                      {t('Transcribe')}
                                     </button>
                                     {shouldShowTranscriptionButton(isSpeechRecognitionSupported(window)) && (
                                       <button
@@ -2796,9 +2827,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               </button>
                               <button
                                 type="button"
-                                aria-label={t("Delete message for me")}
-                                title={t("Delete for me")}
-                                onClick={() => setDeleteTarget({ message: m, scope: 'me' })}
+                                aria-label={t("Delete message")}
+                                title={t("Delete")}
+                                onClick={() => setDeleteChoiceMsg(m)}
                                 className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -2833,15 +2864,6 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                       <Edit3 className="w-3.5 h-3.5" />
                                     </button>
                                   )}
-                                  <button
-                                    type="button"
-                                    aria-label={t("Delete message for everyone")}
-                                    title={t("Delete for everyone")}
-                                    onClick={() => setDeleteTarget({ message: m, scope: 'everyone' })}
-                                    className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-red-50 dark:hover:bg-red-950/40 text-red-500"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5 text-red-500" />
-                                  </button>
                                 </>
                               )}
                             </div>
@@ -3015,12 +3037,37 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 <button type="button" onClick={() => applyFormat('mono')} aria-label={t('Monospace')} className="icon-btn surface-2" disabled={recording}><Code className="w-4 h-4" /></button>
                 <button type="button" onClick={() => applyFormat('bullet')} aria-label={t('Bulleted list')} className="icon-btn surface-2" disabled={recording}><List className="w-4 h-4" /></button>
                 <button type="button" onClick={() => applyFormat('number')} aria-label={t('Numbered list')} className="icon-btn surface-2" disabled={recording}><ListOrdered className="w-4 h-4" /></button>
+                <button type="button" onClick={() => { setSelectMode((v) => !v); setSelectedMessageIds([]); }} className="ml-auto text-xs px-2 py-1 rounded surface-2">{selectMode ? t('Cancel') : t('Select')}</button>
+                {selectMode && selectedMessageIds.length > 0 && (
+                  <button type="button" onClick={() => setForwardSelectionOpen(true)} className="text-xs px-2 py-1 rounded accent-bg text-white">{t('Forward')} ({selectedMessageIds.length})</button>
+                )}
                 {draftText && !recording && (
                   <button type="button" onClick={() => handleDraftChange('')} aria-label={t('Discard draft')} className="ml-auto text-xs px-2 py-1 rounded surface-2">
                     {t('Discard draft')}
                   </button>
                 )}
               </div>
+              {pendingVoiceFile && (
+                <div className="flex items-center gap-2 p-2 rounded-xl surface-2 border border-line">
+                  <audio src={URL.createObjectURL(pendingVoiceFile)} controls className="flex-1 h-8" />
+                  <div className="flex gap-1">
+                    {[1, 1.5, 2].map((s) => (
+                      <button key={s} type="button" onClick={() => setVoicePlaybackSpeed(s)} className={`text-[10px] px-1.5 py-0.5 rounded ${voicePlaybackSpeed === s ? 'accent-bg text-white' : 'surface-2'}`}>{s}x</button>
+                    ))}
+                  </div>
+                  <button type="button" onClick={async () => {
+                    setUploading(true);
+                    try {
+                      await handleFileUpload(pendingVoiceFile);
+                      const uploaded = lastUploadedAttachmentRef.current;
+                      if (uploaded) await sendMessage(undefined, uploaded);
+                    } catch (err) { setErrorBanner((err as Error).message); }
+                    finally { setUploading(false); setPendingVoiceFile(null); }
+                  }} className="btn btn-primary text-xs">{t('Send')}</button>
+                  <button type="button" onClick={() => setPendingVoiceFile(null)} className="btn btn-secondary text-xs">{t('Cancel')}</button>
+                </div>
+              )}
+
               <form onSubmit={sendMessage} className="flex items-end sm:items-center gap-1.5">
                 <input
                   ref={fileInputRef}
@@ -3786,6 +3833,54 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
             >
               Forward to {forwardTargets.length} Conversation{forwardTargets.length === 1 ? '' : 's'}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Forward Selected Messages Modal */}
+      {forwardSelectionOpen && (
+        <div role="dialog" aria-modal="true" className="sheet-overlay">
+          <div className="sheet space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-bold">{t("Forward Messages")}</h2>
+              <button type="button" onClick={() => setForwardSelectionOpen(false)} aria-label={t("Close forward dialog")}><X className="w-5 h-5" /></button>
+            </div>
+            <div className="max-h-56 overflow-y-auto space-y-0.5 surface-2 rounded-2xl p-1.5 thin-scroll">
+              {conversations.map((c) => (
+                <label key={c.id} className="flex items-center gap-2 p-2 rounded-xl hover:bg-[var(--surface-3)] text-sm cursor-pointer">
+                  <input type="checkbox" checked={forwardTargets.includes(c.id)} onChange={(e) => setForwardTargets((prev) => (e.target.checked ? [...prev, c.id] : prev.filter((id) => id !== c.id)))} />
+                  <span className="font-medium truncate">{c.title}</span>
+                </label>
+              ))}
+            </div>
+            <button type="button" disabled={forwardTargets.length === 0} onClick={async () => {
+              await apiFetch('/api/messages/forward', { method: 'POST', body: JSON.stringify({ messageIds: selectedMessageIds, targetConversationIds: forwardTargets }) });
+              setForwardSelectionOpen(false);
+              setForwardTargets([]);
+              setSelectMode(false);
+              setSelectedMessageIds([]);
+              await onRefreshConversations();
+              if (activeConv) await fetchMessages(activeConv.id);
+            }} className="btn btn-primary w-full">
+              Forward to {forwardTargets.length} Conversation{forwardTargets.length === 1 ? '' : 's'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Message Choice Sheet */}
+      {deleteChoiceMsg && (
+        <div role="dialog" aria-modal="true" className="sheet-overlay" onClick={() => setDeleteChoiceMsg(null)}>
+          <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h2 className="font-display text-lg font-bold">{t('Delete message')}</h2>
+            <p className="text-sm text-ink-2">{t('Choose who loses this message.')}</p>
+            <div className="space-y-2">
+              <button type="button" onClick={() => { setDeleteTarget({ message: deleteChoiceMsg, scope: 'me' }); setDeleteChoiceMsg(null); }} className="btn btn-secondary min-h-[42px] w-full text-xs">{t('Delete message for me')}</button>
+              {deleteChoiceMsg.sender_id === currentUser.id && (
+                <button type="button" onClick={() => { setDeleteTarget({ message: deleteChoiceMsg, scope: 'everyone' }); setDeleteChoiceMsg(null); }} className="btn btn-danger min-h-[42px] w-full text-xs">{t('Delete message for everyone')}</button>
+              )}
+              <button type="button" onClick={() => setDeleteChoiceMsg(null)} className="btn btn-secondary min-h-[42px] w-full text-xs">{t('Cancel')}</button>
+            </div>
           </div>
         </div>
       )}

@@ -259,3 +259,31 @@ export async function runAiWebSearch(query: string): Promise<{ text: string; mod
   }
   throw lastError instanceof Error ? lastError : new Error('All free AI models failed.');
 }
+
+
+export async function transcribeAudio(base64Data: string, mimeType: string): Promise<{ text: string; model: string }> {
+  const ai = getAiClient();
+  if (!ai) throw new Error('GEMINI_API_KEY is not configured in server environment secrets.');
+  const raw = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+  let lastError: unknown = null;
+  for (const model of FREE_AI_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { inlineData: { mimeType: mimeType || 'audio/webm', data: raw } },
+              { text: 'Transcribe this audio accurately. Return only the transcript text.' },
+            ],
+          },
+        ],
+      });
+      return { text: (response.text ?? '').trim(), model };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('All free AI models failed.');
+}

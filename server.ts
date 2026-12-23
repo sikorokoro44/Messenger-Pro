@@ -93,6 +93,7 @@ import {
   isAiConfigured,
   runAiTextTask,
   runAiWebSearch,
+  transcribeAudio,
 } from './server/ai';
 import {
   MEDIA_SOURCES,
@@ -11801,12 +11802,13 @@ app.post('/api/ai/summarize', requireAuth, async (req: AuthedRequest, res) => {
 
 app.post('/api/ai/transcribe', requireAuth, async (req: AuthedRequest, res) => {
   try {
-    const { text, audioBase64 } = req.body as { text?: string; audioBase64?: string };
+    const { text, audioBase64, mimeType } = req.body as { text?: string; audioBase64?: string; mimeType?: string };
     if (audioBase64) {
-      res.status(400).json({ error: 'Audio transcription is not available; send text instead.' });
+      const result = await transcribeAudio(audioBase64, mimeType || 'audio/webm');
+      res.json(result);
       return;
     }
-    if (!text?.trim()) { res.status(400).json({ error: 'Text is required' }); return; }
+    if (!text?.trim()) { res.status(400).json({ error: 'Text or audio is required' }); return; }
     res.json({ text: text.trim(), model: 'text' });
   } catch (err) { res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message }); }
 });

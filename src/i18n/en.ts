@@ -2658,4 +2658,10 @@ export const en: Dictionary = {
   'aicenter.smartReplies': 'Smart replies',
   'aicenter.extractTasks': 'Extract tasks',
   'aicenter.moderate': 'Moderate',
+
+  'Transcribe': 'Transcribe',
+  'Delete message': 'Delete message',
+  'Choose who loses this message.': 'Choose who loses this message.',
+  'Delete for you?': 'Delete for you?',
+  'Delete for everyone?': 'Delete for everyone?',
 };

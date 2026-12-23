@@ -2669,4 +2669,10 @@ export const siswati: Dictionary = {
   'aicenter.smartReplies': 'Imphendvulo lehlakaniphile',
   'aicenter.extractTasks': 'Khipha imisebenti',
   'aicenter.moderate': 'Lawula',
+
+  'Transcribe': 'Shintsha',
+  'Delete message': 'Sula umlayeto',
+  'Choose who loses this message.': 'Khetsa ngubani lolahlekelwa yimlayeto.',
+  'Delete for you?': 'Sula kuwe?',
+  'Delete for everyone?': 'Sula kubo bonkhe?',
 };
