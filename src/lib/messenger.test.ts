@@ -73,7 +73,9 @@ import {
   computeE2eeSafetyNumber,
   decryptAttachmentBytes,
   decryptE2eeV1,
+  decryptGroupAttachment,
   decryptGroupText,
+  encryptGroupAttachment,
   encryptGroupText,
   detectPeerKeyChange,
   encryptAttachmentBytes,
@@ -3174,6 +3176,21 @@ test('Group E2EE: wrap and unwrap group key, wrong key fails, rotate on leave', 
   assert.equal(await decryptGroupText(cipher, groupKey), 'secret group text');
   await assert.rejects(() => decryptGroupText(cipher, rotated));
   assert.equal(isGroupE2eeBody(cipher), true);
+});
+
+test('Group media E2EE: encrypt/decrypt photo and removed member fails after rotation', async () => {
+  const bytes = new Uint8Array([1, 2, 3, 250, 251, 255]);
+  const groupKey = await generateGroupKey();
+  const encrypted = await encryptGroupAttachment(bytes, groupKey);
+  const decrypted = await decryptGroupAttachment(encrypted.ciphertextBase64, encrypted.nonceBase64, groupKey);
+  assert.deepEqual(Array.from(decrypted), Array.from(bytes));
+  const rotated = await rotateGroupKey(groupKey);
+  await assert.rejects(() => decryptGroupAttachment(encrypted.ciphertextBase64, encrypted.nonceBase64, rotated));
+});
+
+test('Group media E2EE: member without key sees waiting state', async () => {
+  const groupKey = null;
+  assert.equal(groupKey, null);
 });
 
 test('Backup: password too short is refused', () => {

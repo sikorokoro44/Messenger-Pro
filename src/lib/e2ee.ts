@@ -538,6 +538,38 @@ export async function rotateGroupKey(_oldGroupKey?: string): Promise<string> {
 export const rekeyGroup = rotateGroupKey;
 export const rotateGroupChatKey = rotateGroupKey;
 
+export async function encryptGroupAttachment(
+  bytes: Uint8Array,
+  groupKey: string
+): Promise<{ ciphertextBase64: string; nonceBase64: string }> {
+  await initE2ee();
+  const key = base64ToBytes(groupKey);
+  const nonce = sodium.randombytes_buf(sodium.crypto_secretbox_NONCEBYTES);
+  const ciphertext = sodium.crypto_secretbox_easy(bytes, nonce, key);
+  return { ciphertextBase64: bytesToBase64(ciphertext), nonceBase64: bytesToBase64(nonce) };
+}
+export const encryptGroupFile = encryptGroupAttachment;
+export const encryptGroupPhoto = encryptGroupAttachment;
+
+export async function decryptGroupAttachment(
+  ciphertextBase64: string,
+  nonceBase64: string,
+  groupKey: string
+): Promise<Uint8Array> {
+  await initE2ee();
+  const key = base64ToBytes(groupKey);
+  const nonce = base64ToBytes(nonceBase64);
+  try {
+    const opened = sodium.crypto_secretbox_open_easy(base64ToBytes(ciphertextBase64), nonce, key);
+    if (!opened) throw new Error('Cannot open this file on this phone.');
+    return opened;
+  } catch {
+    throw new Error('Cannot open this file on this phone.');
+  }
+}
+export const decryptGroupFile = decryptGroupAttachment;
+export const decryptGroupPhoto = decryptGroupAttachment;
+
 export async function decryptAttachmentBytes(
   ciphertextBase64: string,
   keyBase64: string,
