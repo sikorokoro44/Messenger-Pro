@@ -1805,7 +1805,22 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         369: 'download returns inline content-disposition; src/lib/routeHarness.test.ts (route harness file preview inline disposition).',
         391: 'shared document gallery returns items; src/lib/routeHarness.test.ts (route harness shared document gallery).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum)
+      const PIECE43_TESTED = new Set([
+        371, 374, 366, 305, 311, 536, 537, 539, 566, 368,
+      ]);
+      const PIECE43_EVIDENCE: Record<number, string> = {
+        371: 'forwarded message keeps attachment_id; src/lib/routeHarness.test.ts (route harness file forwarding keeps attachment reference).',
+        374: 'formatBytes returns B/KB/MB/GB; src/lib/routeHarness.test.ts (route harness file size formatter bytes kb mb gb).',
+        366: '.txt/.md/.csv uploads accepted with mime types; src/lib/routeHarness.test.ts (route harness text md csv file sharing accepted).',
+        305: 'image download returns inline content-disposition with image/png; src/lib/routeHarness.test.ts (route harness image preview inline).',
+        311: 'image forwarding keeps attachment_id; src/lib/routeHarness.test.ts (route harness image forwarding keeps attachment reference).',
+        536: 'reply stores reply_to_id; src/lib/routeHarness.test.ts (route harness group message reply stores reply_to_id).',
+        537: 'react toggles and returns ok; src/lib/routeHarness.test.ts (route harness group message reaction toggles).',
+        539: 'edit updates body; src/lib/routeHarness.test.ts (route harness group message edit updates body).',
+        566: 'group pin stored and listed; src/lib/routeHarness.test.ts (route harness group pin stores pin).',
+        368: 'generic file upload accepted; src/lib/routeHarness.test.ts (route harness generic file sharing accepted).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1866,6 +1881,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE41_EVIDENCE[globalNum]
               : PIECE42_EVIDENCE[globalNum]
                 ? PIECE42_EVIDENCE[globalNum]
+              : PIECE43_EVIDENCE[globalNum]
+                ? PIECE43_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote

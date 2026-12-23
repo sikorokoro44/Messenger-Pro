@@ -2,6 +2,7 @@ import { mock, before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { signAccessToken, signDownloadToken } from '../../server/authCrypto.js';
+import { formatBytes } from './storage.js';
 
 const db = new Database(':memory:');
 let counter = 0;
@@ -157,6 +158,14 @@ mock.module('../../server/db', {
           folder TEXT NOT NULL DEFAULT 'Saved',
           created_at TEXT NOT NULL,
           PRIMARY KEY (user_id, message_id)
+        );
+        CREATE TABLE IF NOT EXISTS group_permission_overrides (
+          conversation_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          allow_csv TEXT NOT NULL DEFAULT '',
+          deny_csv TEXT NOT NULL DEFAULT '',
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (conversation_id, user_id)
         );
         CREATE TABLE IF NOT EXISTS message_reactions (
           message_id TEXT NOT NULL,
@@ -319,6 +328,21 @@ mock.module('../../server/db', {
           action TEXT NOT NULL,
           detail TEXT NOT NULL DEFAULT '',
           created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS message_reactions (
+          message_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          emoji TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (message_id, user_id, emoji)
+        );
+        CREATE TABLE IF NOT EXISTS group_message_pins (
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL,
+          message_id TEXT NOT NULL,
+          pinned_by TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE (conversation_id, message_id)
         );
         CREATE TABLE IF NOT EXISTS sessions (
           id TEXT PRIMARY KEY,
@@ -1132,6 +1156,254 @@ test('route harness file preview inline disposition', async () => {
   const res = await fetch(url(upBody.attachment.download_url));
   assert.equal(res.status, 200);
   assert.match(String(res.headers.get('content-disposition') || ''), /inline/);
+});
+
+
+test('route harness file forwarding keeps attachment reference', async () => {
+  const b64 = Buffer.from('fwdfile').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'fwd.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  // source
+  const sRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const srcConvId = (await sRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${srcConvId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'file msg', msg_type: 'file', attachment_id: attId }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  // target
+  const tRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const tgtConvId = (await tRes.json()).conversationId;
+  await fetch(url('/api/messages/forward'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messageIds: [msgId], targetConversationIds: [tgtConvId] }),
+  });
+  const listRes = await fetch(url(`/api/conversations/${tgtConvId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const fwd = (listBody.messages || []).find((m: any) => m.forwarded_from_id === msgId);
+  assert.ok(fwd, 'forwarded message present');
+  assert.equal(fwd.attachment_id, attId);
+});
+
+test('route harness file size formatter bytes kb mb gb', async () => {
+  assert.equal(formatBytes(500), '500 B');
+  assert.equal(formatBytes(5000), '4.9 KB');
+  assert.equal(formatBytes(5000000), '4.8 MB');
+  assert.equal(formatBytes(5000000000), '4.7 GB');
+});
+
+test('route harness text md csv file sharing accepted', async () => {
+  for (const [filename, mime] of [['a.txt', 'text/plain'], ['b.md', 'text/markdown'], ['c.csv', 'text/csv']]) {
+    const b64 = Buffer.from('content').toString('base64');
+    const res = await fetch(url('/api/attachments/upload'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename, mimeType: mime, base64Data: b64 }),
+    });
+    assert.equal(res.status, 201);
+    const body: any = await res.json();
+    assert.equal(body.attachment.mime_type, mime);
+    assert.equal(body.attachment.filename, filename);
+  }
+});
+
+test('route harness image preview inline', async () => {
+  const b64 = Buffer.from('imgbytes').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'pic.png', mimeType: 'image/png', base64Data: b64 }),
+  });
+  const upBody: any = await upRes.json();
+  const res = await fetch(url(upBody.attachment.download_url));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'image/png');
+  assert.match(String(res.headers.get('content-disposition') || ''), /inline/);
+});
+
+test('route harness image forwarding keeps attachment reference', async () => {
+  const b64 = Buffer.from('imgfwd').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'imgfwd.png', mimeType: 'image/png', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const sRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const srcConvId = (await sRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${srcConvId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'image msg', msg_type: 'image', attachment_id: attId }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const tRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const tgtConvId = (await tRes.json()).conversationId;
+  await fetch(url('/api/messages/forward'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messageIds: [msgId], targetConversationIds: [tgtConvId] }),
+  });
+  const listRes = await fetch(url(`/api/conversations/${tgtConvId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const fwd = (listBody.messages || []).find((m: any) => m.forwarded_from_id === msgId);
+  assert.ok(fwd, 'forwarded image present');
+  assert.equal(fwd.attachment_id, attId);
+});
+
+test('route harness group message reply stores reply_to_id', async () => {
+  const cRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Reply Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const m1Res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'first' }),
+  });
+  const firstId = (await m1Res.json()).message.id;
+  await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'reply', reply_to_id: firstId }),
+  });
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const reply = (listBody.messages || []).find((m: any) => m.body === 'reply');
+  assert.ok(reply, 'reply present');
+  assert.equal(reply.reply_to_id, firstId);
+});
+
+test('route harness group message reaction toggles', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'react me' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const r1 = await fetch(url(`/api/messages/${msgId}/react`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ emoji: '👍' }),
+  });
+  assert.equal(r1.status, 200);
+  const b1: any = await r1.json();
+  assert.equal(b1.ok, true);
+  const r2 = await fetch(url(`/api/messages/${msgId}/react`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ emoji: '👍' }),
+  });
+  assert.equal(r2.status, 200);
+  const b2: any = await r2.json();
+  assert.equal(b2.ok, true);
+});
+
+test('route harness group message edit updates body', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'original' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const eRes = await fetch(url(`/api/messages/${msgId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'edited' }),
+  });
+  assert.equal(eRes.status, 200);
+  const eBody: any = await eRes.json();
+  assert.equal(eBody.ok, true);
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
+  assert.ok(msg);
+  assert.equal(msg.body, 'edited');
+});
+
+test('route harness group pin stores pin', async () => {
+  const cRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Pin Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'pin me' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const pRes = await fetch(url(`/api/groups/${convId}/pins`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messageId: msgId }),
+  });
+  assert.equal(pRes.status, 201);
+  const pBody: any = await pRes.json();
+  assert.equal(pBody.pinned, true);
+  const gRes = await fetch(url(`/api/groups/${convId}/pins`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const gBody: any = await gRes.json();
+  assert.ok(Array.isArray(gBody.pins) && gBody.pins.length >= 1);
+  assert.ok(gBody.pins.some((p: any) => p.message_id === msgId));
+});
+
+test('route harness generic file sharing accepted', async () => {
+  const b64 = Buffer.from('zipdata').toString('base64');
+  const res = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'archive.zip', mimeType: 'application/zip', base64Data: b64 }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  assert.equal(body.attachment.filename, 'archive.zip');
 });
 
 test('route harness logout all revokes sessions', async () => {
