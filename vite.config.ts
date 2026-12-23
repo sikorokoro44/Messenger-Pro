@@ -129,6 +129,9 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      target: ['es2019', 'chrome70', 'safari13'],
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
