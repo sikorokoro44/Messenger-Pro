@@ -1727,7 +1727,27 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         278: 'isPinned helper; src/lib/piece35.test.ts (Piece 35: chat tools helpers).',
         279: 'isPinned helper; src/lib/piece35.test.ts (Piece 35: chat tools helpers).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum)
+      const PIECE37_TESTED = new Set([
+        632, 633, 634, 636, 637, 638, 639, 640, 693, 694, 696, 697, 131, 202, 922,
+      ]);
+      const PIECE37_EVIDENCE: Record<number, string> = {
+        632: 'authenticator application support route; src/lib/piece37.test.ts (piece37 key 632 ...).',
+        633: 'TOTP setup route; src/lib/piece37.test.ts (piece37 key 633 ...).',
+        634: 'TOTP verification route; src/lib/piece37.test.ts (piece37 key 634 ...).',
+        636: 'recovery code regeneration route; src/lib/piece37.test.ts (piece37 key 636 ...).',
+        637: 'login security notifications route; src/lib/piece37.test.ts (piece37 key 637 ...).',
+        638: 'device authorization route; src/lib/piece37.test.ts (piece37 key 638 ...).',
+        639: 'trusted device management route; src/lib/piece37.test.ts (piece37 key 639 ...).',
+        640: 'unauthorized device removal route; src/lib/piece37.test.ts (piece37 key 640 ...).',
+        693: 'active session inspection route; src/lib/piece37.test.ts (piece37 key 693 ...).',
+        694: 'remote session termination route; src/lib/piece37.test.ts (piece37 key 694 ...).',
+        696: 'data export controls route; src/lib/piece37.test.ts (piece37 key 696 ...).',
+        697: 'data deletion controls route; src/lib/piece37.test.ts (piece37 key 697 ...).',
+        131: 'add contact screen; src/components/piece37.test.tsx (piece37 key 131 ...).',
+        202: 'start conversation screen; src/components/piece37.test.tsx (piece37 key 202 ...).',
+        922: 'low-data mode default; src/lib/piece37.test.ts (piece37 key 922 ...).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1776,6 +1796,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE35_EVIDENCE[globalNum]
               : PIECE36_EVIDENCE[globalNum]
                 ? PIECE36_EVIDENCE[globalNum]
+              : PIECE37_EVIDENCE[globalNum]
+                ? PIECE37_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
