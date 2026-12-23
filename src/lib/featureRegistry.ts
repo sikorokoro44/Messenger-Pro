@@ -1409,7 +1409,33 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
           : phaseDef.defaultStatus;
       const REAL_TESTED = new Set([3, 23, 24, 25, 51]);
       const BATCH2_TESTED = new Set([2,4,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,26,27,28,29,30,31,32,33,34,35,36,37,38,39,41,42,43,44,45,46,47,48,49,50,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68]);
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum)
+      // Piece 25: newly mapped/tested keys with real test files.
+      const PIECE25_TESTED = new Set([129, 203, 281, 669, 677, 306, 307, 336, 339, 340, 378, 379, 380, 641, 643, 644, 646, 651, 652, 653, 656, 708]);
+      const PIECE25_EVIDENCE: Record<number, string> = {
+        129: 'Contacts screen renders a saved contact name; src/components/contacts.test.tsx.',
+        203: 'Composer shows a text box and send button; src/components/composer.test.tsx.',
+        281: 'Chat list shows conversation titles; src/components/chatList.test.tsx.',
+        669: 'apiFetch throws on a 400 response with the error body; src/lib/routes.test.ts.',
+        677: 'apiFetch sends the Authorization header and request body; src/lib/routes.test.ts.',
+        306: 'Photo compression resizes to a 1600 px long edge; src/lib/messenger.test.ts.',
+        307: 'Image quality selection maps to JPEG quality; src/lib/messenger.test.ts.',
+        336: 'Transfer progress is computed from bytes done and total; src/lib/messenger.test.ts.',
+        339: 'Upload job starts queued with a chunk plan; src/lib/messenger.test.ts.',
+        340: 'Stopped upload resumes from the saved offset; src/lib/messenger.test.ts.',
+        378: 'Upload progress is computed from bytes done and total; src/lib/messenger.test.ts.',
+        379: 'Download progress is computed from bytes done and total; src/lib/messenger.test.ts.',
+        380: 'Stopped transfer resumes and keeps its status; src/lib/messenger.test.ts.',
+        641: 'Last seen visibility is normalized and merged; src/lib/messenger.test.ts.',
+        643: 'Profile photo visibility is normalized and merged; src/lib/messenger.test.ts.',
+        644: 'Bio visibility is normalized and merged; src/lib/messenger.test.ts.',
+        646: 'Read receipt visibility is merged; src/lib/messenger.test.ts.',
+        651: 'Everyone visibility setting is normalized; src/lib/messenger.test.ts.',
+        652: 'Contacts-only visibility setting is normalized; src/lib/messenger.test.ts.',
+        653: 'Nobody visibility setting is normalized; src/lib/messenger.test.ts.',
+        656: 'Block list normalizes rows and rejects self-block; src/lib/messenger.test.ts.',
+        708: 'Status expiry maths and active filtering; src/lib/messenger.test.ts.',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1444,11 +1470,13 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
           ? blockedReason
           : verifiedNote
             ? verifiedNote
-            : mappedNote
-              ? mappedNote
-              : webAndroidNote
-                ? webAndroidNote
-                : 'Tracked as in progress; no end-to-end verification recorded for this item yet.',
+            : PIECE25_EVIDENCE[globalNum]
+              ? PIECE25_EVIDENCE[globalNum]
+              : mappedNote
+                ? mappedNote
+                : webAndroidNote
+                  ? webAndroidNote
+                  : 'Tracked as in progress; no end-to-end verification recorded for this item yet.',
       });
     });
   }

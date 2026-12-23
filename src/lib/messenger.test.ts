@@ -42,6 +42,12 @@ import {
   canSaveStatusMedia,
   trimStatusCaption,
   placeSticker,
+  statusExpiresAt,
+  computeExpiry,
+  isStatusExpired,
+  filterActiveStatuses,
+  filterNonExpired,
+  filterExpired,
 } from './status';
 import { calculateImageDimensions, shouldCompressImage, formatSavedBytes } from './imageCompression';
 import {
@@ -6625,4 +6631,103 @@ test('password strength and phone formatting helpers', () => {
   assert.equal(normalizePhoneE164('+1', '415 555 0101'), '+14155550101');
   const phones = extractNormalizedPhonesFromText('Call +1 415 555 0101 or +44 7700 900103');
   assert.ok(Array.isArray(phones));
+});
+
+test('Piece 25: status post expiry maths and active filtering', () => {
+  const created = '2026-12-22T10:00:00.000Z';
+  const expiry = statusExpiresAt(created, 6);
+  assert.equal(expiry, '2026-12-22T16:00:00.000Z');
+  assert.equal(computeExpiry(created, 6), expiry);
+  const later = new Date('2026-12-22T17:00:00.000Z').getTime();
+  assert.equal(isStatusExpired({ expires_at: expiry }, later), true);
+  assert.equal(isStatusExpired({ expires_at: expiry }, new Date('2026-12-22T12:00:00.000Z').getTime()), false);
+  const rows = [
+    { id: 'a', expires_at: '2026-12-22T16:00:00.000Z' },
+    { id: 'b', expires_at: '2026-12-22T09:00:00.000Z' },
+  ] as any;
+  assert.deepEqual(filterActiveStatuses(rows, new Date('2026-12-22T12:00:00.000Z').getTime()).map((r: any) => r.id), ['a']);
+  assert.deepEqual(filterNonExpired(rows, new Date('2026-12-22T12:00:00.000Z').getTime()).map((r: any) => r.id), ['a']);
+});
+
+test('Piece 25: status visibility rules for audience', () => {
+  const onlyStatus = { id: 'st_3', user_id: 'usr_owner', audience: 'only_share_with', audience_list: ['usr_a'] };
+  assert.equal(isInAudience(onlyStatus, 'usr_a'), true);
+  assert.equal(isInAudience(onlyStatus, 'usr_b'), false);
+  const hideStatus = { id: 'st_4', user_id: 'usr_owner', audience: 'contacts_except', audience_exceptions: ['usr_b'] };
+  assert.equal(isInAudience(hideStatus, 'usr_a', ['usr_a', 'usr_b']), true);
+  assert.equal(isInAudience(hideStatus, 'usr_b', ['usr_a', 'usr_b']), false);
+});
+
+test('Piece 25: status expiry filters expired rows', () => {
+  const now = new Date('2026-12-22T12:00:00.000Z').getTime();
+  const rows = [
+    { id: 'a', expires_at: '2026-12-22T16:00:00.000Z' },
+    { id: 'b', expires_at: '2026-12-22T09:00:00.000Z' },
+  ] as any;
+  assert.deepEqual(filterExpired(rows, now).map((r: any) => r.id), ['b']);
+});
+
+test('Piece 25: photo compress helper output size and quality', () => {
+  assert.deepEqual(calculateImageDimensions(3200, 2400, 1600), { width: 1600, height: 1200 });
+  assert.deepEqual(calculateImageDimensions(800, 600, 1600), { width: 800, height: 600 });
+  assert.equal(shouldCompressImage('image/jpeg', 100000), true);
+  assert.equal(shouldCompressImage('image/gif', 100000), false);
+  assert.equal(shouldCompressImage('image/jpeg', 1000), false);
+  assert.equal(formatSavedBytes(1536), '1.5 KB');
+});
+
+test('Piece 25: file transfer job state changes', () => {
+  assert.deepEqual(jobProgress(50, 100), { percent: 50, text: '50%', complete: false });
+  assert.equal(jobProgress(100, 100).complete, true);
+  assert.equal(jobProgress(0, 0).text, 'Waiting');
+  assert.deepEqual(resumeOffset(30, 100), { offset: 30, restart: false });
+  assert.deepEqual(resumeOffset(0, 100), { offset: 0, restart: true });
+  assert.equal(nextJobStatus('running', 'pause').status, 'paused');
+  assert.equal(nextJobStatus('paused', 'resume').status, 'running');
+  assert.equal(nextJobStatus('done', 'cancel').ok, false);
+  assert.equal(nextJobStatus('queued', 'start').status, 'running');
+  assert.equal(nextJobStatus('running', 'finish').status, 'done');
+  assert.equal(uploadPlan([{ size: 5 * 1024 * 1024 }, { size: 1024 }]).chunks, 3);
+});
+
+test('Piece 25: privacy switch persistence and block list', () => {
+  const privacy = mergePrivacy({ last_seen_visibility: 'everyone', profile_photo_visibility: 'nobody', about_visibility: 'contacts', read_receipts: 0, screenshot_warning: 0, default_disappearing_ttl: 86400 });
+  assert.equal(privacy.last_seen, 'everyone');
+  assert.equal(privacy.profile_photo, 'nobody');
+  assert.equal(privacy.about, 'contacts');
+  assert.equal(privacy.read_receipts, false);
+  assert.equal(privacy.screenshot_warning, false);
+  assert.equal(privacy.default_disappearing_ttl, 86400);
+  assert.equal(normalizeVisibility('All'), 'everyone');
+  assert.equal(normalizeVisibility('none'), 'nobody');
+  assert.equal(normalizeVisibility('x'), 'contacts');
+  assert.equal(normalizeAudience('NoBody'), 'nobody');
+  assert.equal(normalizeAudience('lists'), 'custom');
+  assert.equal(canSee('contacts', true), true);
+  assert.equal(canSee('nobody', true), false);
+  assert.equal(blockError('u1', 'u1'), 'You cannot block yourself');
+  assert.equal(blockError('u1', ''), 'Choose a person to block');
+  assert.equal(blockError('u1', 'u2'), null);
+  assert.deepEqual(normalizeBlockList([{ blocked_user_id: 'u2', display_name: 'Sam', phone_e164: '+1' }]), [{ user_id: 'u2', name: 'Sam', phone: '+1' }]);
+  assert.equal(normalizeBlockList(null).length, 0);
+});
+
+test('Piece 25: message search helpers', () => {
+  assert.equal(normalizeScope('Messages'), 'messages');
+  assert.equal(normalizeScope('photos'), 'media');
+  assert.equal(normalizeQuery('  hello   world  '), 'hello world');
+  assert.equal(normalizeQuery(null), '');
+});
+
+test('Piece 25: quiet hours window', () => {
+  assert.equal(inQuietHours({ quiet_enabled: 1, quiet_start: '22:00', quiet_end: '07:00' }, '2026-12-22T23:30:00.000Z'), true);
+  assert.equal(inQuietHours({ quiet_enabled: 1, quiet_start: '22:00', quiet_end: '07:00' }, '2026-12-22T06:59:00.000Z'), true);
+  assert.equal(inQuietHours({ quiet_enabled: 1, quiet_start: '22:00', quiet_end: '07:00' }, '2026-12-22T12:00:00.000Z'), false);
+  assert.equal(inQuietHours({ quiet_enabled: 0, quiet_start: '22:00', quiet_end: '07:00' }, '2026-12-22T23:30:00.000Z'), false);
+});
+
+test('Piece 25: delete-for-everyone path', () => {
+  const msg: any = { id: 'm1', sender_id: 'u1', deleted_for_everyone: false, body: 'hi' };
+  const out: any = deleteForEveryone(msg);
+  assert.equal(out.deleted_for_everyone, true);
 });
