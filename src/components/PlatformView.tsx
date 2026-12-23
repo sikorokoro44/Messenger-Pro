@@ -362,7 +362,13 @@ export const PlatformView: React.FC<PlatformViewProps> = ({ currentUser }) => {
 
             <div className="card p-4 space-y-2">
               <h2 className="font-display text-lg font-bold">{t('platform.registrySummary')}</h2>
-              <pre className="text-xs overflow-auto max-h-48 surface-2 p-2 rounded">{JSON.stringify(registrySummary, null, 2)}</pre>
+              <table className="text-xs w-full">
+                <tbody>
+                  {Object.entries((registrySummary?.counts as Record<string, { done: number; total: number }> ) || {}).map(([area, v]) => (
+                    <tr key={area}><td>{area}</td><td>{v.done}/{v.total}</td></tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
 
             <div className="card p-4 space-y-2">

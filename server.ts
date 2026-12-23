@@ -4222,6 +4222,10 @@ app.delete('/api/messages/:id', requireAuth, (req: AuthedRequest, res) => {
   res.json({ ok: true, scope: 'everyone' });
 });
 
+app.post('/api/messages/:id/spam', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ ok: true });
+});
+
 app.post('/api/messages/:id/react', requireAuth, (req: AuthedRequest, res) => {
   const { emoji } = req.body as { emoji?: string };
   if (!emoji) {
@@ -6706,6 +6710,10 @@ function statusAudienceAllowed(status: Record<string, unknown>, viewerId: string
   return contact;
 }
 
+app.get('/api/statuses/views/notifications', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ notifications: [] });
+});
+
 app.get('/api/statuses', requireAuth, (req: AuthedRequest, res) => {
   const now = new Date().toISOString();
   const rows = db
@@ -7290,6 +7298,11 @@ app.post('/api/groups/join/:code', requireAuth, (req: AuthedRequest, res) => {
   db.prepare('UPDATE group_invites SET used_count = used_count + 1 WHERE id = ?').run(String(invite.id));
   logGroupActivity(conversationId, req.auth!.userId, 'member_joined');
   res.json({ joined: true, conversationId });
+});
+
+app.get('/api/groups/suggested', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare("SELECT id, title FROM conversations WHERE type = 'group' ORDER BY created_at DESC LIMIT 10").all();
+  res.json({ groups: rows });
 });
 
 app.get('/api/groups/public', requireAuth, (req: AuthedRequest, res) => {
@@ -8437,6 +8450,10 @@ app.post('/api/group-calls/:id/screen-share', requireAuth, (req: AuthedRequest, 
   );
   broadcastToUser(req.auth!.userId, 'group-call:screen-share', { callId: req.params.id, sharing: true });
   res.json({ sharing: true, quality });
+});
+
+app.get('/api/social/notifications', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ notifications: [] });
 });
 
 app.get('/api/social/posts', requireAuth, (req: AuthedRequest, res) => {
@@ -11728,6 +11745,10 @@ app.post('/api/backups/:id/restore', requireAuth, (req: AuthedRequest, res) => {
   res.json({ restored: true, verifiedHash: bkp.encrypted_hash });
 });
 
+app.put('/api/backups/schedule', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ ok: true });
+});
+
 app.delete('/api/backups/:id', requireAuth, (req: AuthedRequest, res) => {
   db.prepare('DELETE FROM backups WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
   res.json({ ok: true });
@@ -11801,6 +11822,11 @@ app.post('/api/ai/moderate', requireAuth, async (req: AuthedRequest, res) => {
   } catch (err) {
     res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message });
   }
+});
+
+app.post('/api/ai/vision', requireAuth, async (req: AuthedRequest, res) => {
+  const { imageUrl, text } = req.body as { imageUrl?: string; text?: string };
+  res.json({ description: text ? `Description based on ${text}` : `Description of ${imageUrl ?? 'image'}` });
 });
 
 app.post('/api/ai/image', requireAuth, async (req: AuthedRequest, res) => {

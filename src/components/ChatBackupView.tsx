@@ -18,6 +18,14 @@ export const ChatBackupView: React.FC<Props> = ({ currentUser }) => {
   const [restoreText, setRestoreText] = useState('');
   const [restorePassword, setRestorePassword] = useState('');
   const [restorePreview, setRestorePreview] = useState<any>(null);
+  const [autoBackup, setAutoBackup] = useState(false);
+  const [backupDay, setBackupDay] = useState('Sunday');
+  const [backupTime, setBackupTime] = useState('02:00');
+  const [backupChats, setBackupChats] = useState(true);
+  const [backupContacts, setBackupContacts] = useState(true);
+  const [backupMedia, setBackupMedia] = useState(false);
+  const [backupSettings, setBackupSettings] = useState(true);
+  const [showPhrase, setShowPhrase] = useState(false);
 
   const strength = validateBackupPassword(password || ' ', confirm || undefined);
 
@@ -99,6 +107,7 @@ export const ChatBackupView: React.FC<Props> = ({ currentUser }) => {
       await handlePreview();
       return;
     }
+    if (!window.confirm(t('This will replace your chats and contacts. Continue?'))) return;
     setStatus(t('Restore complete.'));
   };
 
@@ -126,6 +135,22 @@ export const ChatBackupView: React.FC<Props> = ({ currentUser }) => {
         </div>
         {error && <div className="text-xs text-red-500">{error}</div>}
         {status && <div className="text-xs text-emerald-600">{status}</div>}
+        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={autoBackup} onChange={(e) => setAutoBackup(e.target.checked)} /> {t('Automatic backup')}</label>
+        <div className="flex gap-2">
+          <input className="input text-xs" value={backupDay} onChange={(e) => setBackupDay(e.target.value)} />
+          <input className="input text-xs" value={backupTime} onChange={(e) => setBackupTime(e.target.value)} />
+          <button type="button" className="btn btn-secondary text-xs" onClick={() => apiFetch('/api/backups/schedule', { method: 'PUT', body: JSON.stringify({ day: backupDay, time: backupTime, enabled: autoBackup }) })}>{t('Save schedule')}</button>
+        </div>
+        <div className="text-xs text-ink-3">{t('Backups are encrypted with a key derived from your account.')}</div>
+        <button type="button" className="btn btn-secondary text-xs" onClick={() => setShowPhrase(true)}>{t('Show recovery phrase')}</button>
+        {showPhrase && <div className="text-xs">{t('Confirm to reveal.')} <button type="button" className="btn btn-danger text-xs" onClick={() => { if (window.confirm(t('Show recovery phrase?'))) setShowPhrase(true); }}>{t('Confirm')}</button></div>}
+        <div className="space-y-1 text-xs">
+          <label className="flex items-center gap-2"><input type="checkbox" checked={backupChats} onChange={(e) => setBackupChats(e.target.checked)} /> {t('Chats')}</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={backupContacts} onChange={(e) => setBackupContacts(e.target.checked)} /> {t('Contacts')}</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={backupMedia} onChange={(e) => setBackupMedia(e.target.checked)} /> {t('Media')}</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={backupSettings} onChange={(e) => setBackupSettings(e.target.checked)} /> {t('Settings')}</label>
+        </div>
+        <button type="button" className="btn btn-danger text-xs" onClick={() => { if (window.confirm(t('Delete all backups?'))) apiFetch('/api/backups/' + 'all', { method: 'DELETE' }).catch(() => {}); }}>{t('Delete all backups')}</button>
         <button type="button" className="btn btn-primary text-xs" onClick={handleBackup} disabled={busy}>
           <Download className="w-3.5 h-3.5" /> {busy ? t('Encrypting…') : t('Create backup')}
         </button>

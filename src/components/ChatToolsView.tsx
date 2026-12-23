@@ -563,6 +563,7 @@ export const ChatToolsView: React.FC<ChatToolsViewProps> = ({ onOpenChat }) => {
           <h1 className="font-display text-2xl font-bold">{t('chattoools.title')}</h1>
           <p className="text-sm text-ink-2">{t('chattoools.subtitle')}</p>
         </div>
+        <div className="card p-3 text-xs text-ink-3">{t('Battery optimization: disable battery saver for this app on Android.')} <button type="button" onClick={() => window.open('app-settings:', '_blank')} className="btn btn-secondary text-xs ml-2">{t('Open app settings')}</button></div>
         <button
           type="button"
           onClick={() => void refreshCurrentTab()}

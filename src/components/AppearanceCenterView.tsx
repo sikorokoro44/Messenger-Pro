@@ -720,6 +720,17 @@ export const AppearanceCenterView: React.FC = () => {
                   </select>
                 </label>
 
+                <div className="space-y-2">
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium">{t('Base colour')}</span>
+                    <input type="color" value={appForm.accent} onChange={(e) => setAppForm({ ...appForm, accent: e.target.value })} className="w-full h-10" />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium">{t('Accent colour')}</span>
+                    <input type="color" value={appForm.accent} onChange={(e) => setAppForm({ ...appForm, accent: e.target.value })} className="w-full h-10" />
+                  </label>
+                  <div className="h-12 rounded-xl" style={{ background: appForm.accent }} />
+                </div>
                 <button
                   type="button"
                   onClick={() => void saveAppearance()}

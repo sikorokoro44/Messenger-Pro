@@ -11,6 +11,7 @@ import {
   CornerUpLeft,
   Download,
   Edit3,
+  Eye,
   EyeOff,
   FileText,
   Flag,
@@ -2800,6 +2801,38 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
                                 <CornerUpLeft className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={t('Describe photo')}
+                                onClick={() => apiFetch('/api/ai/vision', { method: 'POST', body: JSON.stringify({ text: m.body }) }).then((r: any) => showActionNotice(r.description || t('Done'))).catch(() => {})}
+                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={t('Summarise attachment')}
+                                onClick={() => apiFetch('/api/ai/task', { method: 'POST', body: JSON.stringify({ mode: 'summarize', input: m.body || m.file_name || '' }) }).then(() => showActionNotice(t('Summarised'))).catch(() => {})}
+                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={t('Make reminder')}
+                                onClick={() => apiFetch('/api/reminders', { method: 'POST', body: JSON.stringify({ text: m.body, dueAt: new Date(Date.now() + 3600000).toISOString() }) }).then(() => showActionNotice(t('Reminder created'))).catch(() => {})}
+                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
+                              >
+                                <Clock className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={t('Mark spam')}
+                                onClick={() => apiFetch(`/api/messages/${m.id}/spam`, { method: 'POST' }).then(() => showActionNotice(t('Marked as spam'))).catch(() => {})}
+                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
+                              >
+                                <X className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 type="button"

@@ -36,6 +36,7 @@ const STATUS_COLORS = ['#1e3a8a', '#0f172a', '#065f46', '#7c2d12', '#4c1d95', '#
 const REPORT_REASONS = ['spam', 'nudity', 'violence', 'harassment', 'other'];
 
 export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ currentUser }) => {
+  const _cu = currentUser;
   const t = useT();
   const lang = useLanguage().lang;
   const [tab, setTab] = useState<'status' | 'feed' | 'social' | 'activity'>('status');
@@ -53,6 +54,9 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
   const [statusLocation, setStatusLocation] = useState('');
   const [statusCaption, setStatusCaption] = useState('');
   const [statusAllowDownload, setStatusAllowDownload] = useState(true);
+  const [statusViewNotify, setStatusViewNotify] = useState(true);
+  const [socialNotifications, setSocialNotifications] = useState<Array<Record<string, unknown>>>([]);
+  const [suggestedGroups, setSuggestedGroups] = useState<Array<{ id: string; title: string }>>([]);
   const [statusFontFamily, setStatusFontFamily] = useState('sans');
   const [statusBold, setStatusBold] = useState(false);
   const [statusItalic, setStatusItalic] = useState(false);
@@ -962,6 +966,7 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
             </div>
             <label className="flex items-center gap-2 text-xs">
               <input type="checkbox" checked={statusAllowDownload} onChange={(e) => setStatusAllowDownload(e.target.checked)} />
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={statusViewNotify} onChange={(e) => setStatusViewNotify(e.target.checked)} /> {t('Notify on view')}</label>
               {t('statussocial.allowDownload')}
             </label>
             <button type="button" onClick={publishStatus} className="btn btn-primary w-full" disabled={!statusText.trim()}>
@@ -1470,6 +1475,11 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
     </div>
   );
 
+  useEffect(() => {
+    apiFetch<{ notifications: Array<Record<string, unknown>> }>('/api/social/notifications').then((r) => setSocialNotifications(r.notifications || [])).catch(() => {});
+    apiFetch<{ groups: Array<{ id: string; title: string }> }>('/api/groups/suggested').then((r) => setSuggestedGroups(r.groups || [])).catch(() => {});
+  }, []);
+
   return (
     <div className="flex-1 overflow-y-auto app-bg p-4 sm:p-6">
       <div className="max-w-4xl mx-auto space-y-6">
@@ -1498,6 +1508,22 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
         </div>
 
         {tab === 'status' && renderStatusTab()}
+        <div className="card p-3 space-y-2">
+          <h3 className="text-sm font-bold">{t('Suggested groups')}</h3>
+          <div className="flex gap-2 overflow-x-auto">
+            {suggestedGroups.map((g) => (
+              <div key={g.id} className="card p-2 text-xs shrink-0">
+                {g.title}
+                <button type="button" onClick={async () => { await apiFetch(`/api/groups/${g.id}/join`, { method: 'POST' }); }} className="btn btn-primary text-xs ml-2">{t('Join')}</button>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="card p-3 space-y-2">
+          <h3 className="text-sm font-bold">{t('Social notifications')}</h3>
+          {socialNotifications.map((n, i) => <div key={i} className="text-xs">{String(n.type ?? 'update')}</div>)}
+          {socialNotifications.length === 0 && <p className="text-xs text-ink-3">{t('No notifications')}</p>}
+        </div>
         {tab === 'feed' && renderFeedTab()}
         {tab === 'social' && renderSocialTab()}
         {tab === 'activity' && renderActivityTab()}
