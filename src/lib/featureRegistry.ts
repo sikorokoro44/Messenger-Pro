@@ -1519,7 +1519,58 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         958: 'Selective backup helper; src/lib/piece27.test.ts.',
         959: 'Backup history helper; src/lib/piece27.test.ts.',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum)
+      // Piece 28: newly mapped/tested keys with real test files.
+      const PIECE28_TESTED = new Set([
+        129, 142, 151, 153, 156, 160, 167,
+        179, 180, 181, 182, 183, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 196,
+        219, 280, 281, 282, 287, 288, 289,
+        375, 376, 394, 397,
+        502, 503, 516, 550, 568, 569, 585,
+      ]);
+      const PIECE28_EVIDENCE: Record<number, string> = {
+        129: 'Contact list helper; src/lib/piece28.test.ts.',
+        142: 'Contact categories helper; src/lib/piece28.test.ts.',
+        151: 'Online presence helper; src/lib/piece28.test.ts.',
+        153: 'Last seen privacy helper; src/lib/piece28.test.ts.',
+        156: 'Typing indicator helper; src/lib/piece28.test.ts.',
+        160: 'Idle status helper; src/lib/piece28.test.ts.',
+        167: 'Presence expiration helper; src/lib/piece28.test.ts.',
+        179: 'Contact sorting helper; src/lib/piece28.test.ts.',
+        180: 'Alphabetical sorting helper; src/lib/piece28.test.ts.',
+        181: 'Recently active sorting helper; src/lib/piece28.test.ts.',
+        182: 'Online-first sorting helper; src/lib/piece28.test.ts.',
+        183: 'Favorites-first sorting helper; src/lib/piece28.test.ts.',
+        185: 'Contact filtering helper; src/lib/piece28.test.ts.',
+        186: 'Online contact filter helper; src/lib/piece28.test.ts.',
+        187: 'Offline contact filter helper; src/lib/piece28.test.ts.',
+        188: 'Blocked contact filter helper; src/lib/piece28.test.ts.',
+        189: 'Favorites filter helper; src/lib/piece28.test.ts.',
+        190: 'Today activity filter helper; src/lib/piece28.test.ts.',
+        191: 'Week activity filter helper; src/lib/piece28.test.ts.',
+        192: 'Month activity filter helper; src/lib/piece28.test.ts.',
+        193: 'Contact activity date range helper; src/lib/piece28.test.ts.',
+        194: 'Contact list pagination helper; src/lib/piece28.test.ts.',
+        196: 'Duplicate contact detection helper; src/lib/piece28.test.ts.',
+        219: 'Unread message counter helper; src/lib/piece28.test.ts.',
+        280: 'Chat list ordering helper; src/lib/piece28.test.ts.',
+        281: 'Chat list search helper; src/lib/piece28.test.ts.',
+        282: 'Chat list filters helper; src/lib/piece28.test.ts.',
+        287: 'Unread chat filter helper; src/lib/piece28.test.ts.',
+        288: 'Read chat filter helper; src/lib/piece28.test.ts.',
+        289: 'Archived chat filter helper; src/lib/piece28.test.ts.',
+        375: 'File type detection helper; src/lib/piece28.test.ts.',
+        376: 'File extension validation helper; src/lib/piece28.test.ts.',
+        394: 'Media filtering helper; src/lib/piece28.test.ts.',
+        397: 'Storage usage helper; src/lib/piece28.test.ts.',
+        502: 'Group name helper; src/lib/piece28.test.ts.',
+        503: 'Group description helper; src/lib/piece28.test.ts.',
+        516: 'Group member list helper; src/lib/piece28.test.ts.',
+        550: 'Poll closing helper; src/lib/piece28.test.ts.',
+        568: 'Group join approval helper; src/lib/piece28.test.ts.',
+        569: 'Group request queue helper; src/lib/piece28.test.ts.',
+        585: 'Channel permissions helper; src/lib/piece28.test.ts.',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1558,6 +1609,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
               ? PIECE25_EVIDENCE[globalNum]
               : PIECE27_EVIDENCE[globalNum]
                 ? PIECE27_EVIDENCE[globalNum]
+              : PIECE28_EVIDENCE[globalNum]
+                ? PIECE28_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
