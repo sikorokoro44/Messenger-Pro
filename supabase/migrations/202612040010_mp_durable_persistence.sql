@@ -1319,4 +1319,17 @@ CREATE TABLE IF NOT EXISTS public.mp_crash_reports (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS public.mp_spam_reports (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_backup_recovery_phrases (
+  user_id TEXT PRIMARY KEY,
+  phrase_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 COMMIT;

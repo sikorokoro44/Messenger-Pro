@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n';
 import { apiFetch } from '../lib/api';
 import { Users, Mic, MicOff, Hand, Monitor, X, Check, Shield } from 'lucide-react';
@@ -27,6 +27,18 @@ export const GroupCallView: React.FC<GroupCallViewProps> = ({ currentUser }) => 
   const [screenQuality, setScreenQuality] = useState('1280x720@15');
   const [cameraError, setCameraError] = useState('');
   const [screenSharing, setScreenSharing] = useState(false);
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    if (call && String(call.kind) === 'video' && !localStream) {
+      navigator.mediaDevices?.getUserMedia({ video: true, audio: true }).then((s) => setLocalStream(s)).catch(() => setLocalStream(null));
+    }
+  }, [call, localStream]);
+
+  useEffect(() => {
+    if (localVideoRef.current && localStream) localVideoRef.current.srcObject = localStream;
+  }, [localStream]);
 
   const loadCall = async (id: string) => {
     if (!id) return;
@@ -248,9 +260,14 @@ export const GroupCallView: React.FC<GroupCallViewProps> = ({ currentUser }) => 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {joined.map((p) => {
                   const highlighted = speaker && speaker.userId === p.user_id;
+                  const isSelf = p.user_id === currentUser.id;
                   return (
-                    <div key={String(p.user_id)} className={`aspect-video rounded-xl border-2 ${highlighted ? 'border-[var(--accent-color)]' : 'border-white/10'} bg-slate-900 flex items-center justify-center text-xs`}>
-                      <span>{String(p.user_id)}{highlighted ? ` (${t('Speaker')})` : ''}</span>
+                    <div key={String(p.user_id)} className={`aspect-video rounded-xl border-2 ${highlighted ? 'border-[var(--accent-color)]' : 'border-white/10'} bg-slate-900 flex items-center justify-center text-xs overflow-hidden`}>
+                      {isSelf && localStream ? (
+                        <video ref={localVideoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
+                      ) : (
+                        <span>{String(p.user_id)}{highlighted ? ` (${t('Speaker')})` : ''}</span>
+                      )}
                     </div>
                   );
                 })}

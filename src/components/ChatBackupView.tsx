@@ -26,6 +26,7 @@ export const ChatBackupView: React.FC<Props> = ({ currentUser }) => {
   const [backupMedia, setBackupMedia] = useState(false);
   const [backupSettings, setBackupSettings] = useState(true);
   const [showPhrase, setShowPhrase] = useState(false);
+  const [recoveryPhrase, setRecoveryPhrase] = useState('');
 
   const strength = validateBackupPassword(password || ' ', confirm || undefined);
 
@@ -108,6 +109,11 @@ export const ChatBackupView: React.FC<Props> = ({ currentUser }) => {
       return;
     }
     if (!window.confirm(t('This will replace your chats and contacts. Continue?'))) return;
+    const phrase = window.prompt(t('Enter recovery phrase')) || '';
+    try {
+      const r = await apiFetch<{ ok: boolean }>('/api/backups/recovery-phrase/verify', { method: 'POST', body: JSON.stringify({ phrase }) });
+      if (!r.ok) { setError(t('Wrong recovery phrase')); return; }
+    } catch (e: any) { setError(e?.message || t('Wrong recovery phrase')); return; }
     setStatus(t('Restore complete.'));
   };
 
@@ -142,8 +148,16 @@ export const ChatBackupView: React.FC<Props> = ({ currentUser }) => {
           <button type="button" className="btn btn-secondary text-xs" onClick={() => apiFetch('/api/backups/schedule', { method: 'PUT', body: JSON.stringify({ day: backupDay, time: backupTime, enabled: autoBackup }) })}>{t('Save schedule')}</button>
         </div>
         <div className="text-xs text-ink-3">{t('Backups are encrypted with a key derived from your account.')}</div>
-        <button type="button" className="btn btn-secondary text-xs" onClick={() => setShowPhrase(true)}>{t('Show recovery phrase')}</button>
-        {showPhrase && <div className="text-xs">{t('Confirm to reveal.')} <button type="button" className="btn btn-danger text-xs" onClick={() => { if (window.confirm(t('Show recovery phrase?'))) setShowPhrase(true); }}>{t('Confirm')}</button></div>}
+        <button type="button" className="btn btn-secondary text-xs" onClick={async () => {
+          if (!window.confirm(t('Show recovery phrase?'))) return;
+          try {
+            const r = await apiFetch<{ phrase: string }>('/api/backups/recovery-phrase', { method: 'POST' });
+            setRecoveryPhrase(r.phrase);
+          } catch (e: any) {
+            setError(e?.message || t('Could not get phrase'));
+          }
+        }}>{t('Show recovery phrase')}</button>
+        {recoveryPhrase && <div className="text-xs font-mono break-all">{recoveryPhrase}</div>}
         <div className="space-y-1 text-xs">
           <label className="flex items-center gap-2"><input type="checkbox" checked={backupChats} onChange={(e) => setBackupChats(e.target.checked)} /> {t('Chats')}</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={backupContacts} onChange={(e) => setBackupContacts(e.target.checked)} /> {t('Contacts')}</label>

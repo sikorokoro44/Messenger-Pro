@@ -261,7 +261,7 @@ export default function App() {
             callerName: String(payload.callerName),
             callType: (payload.callType as 'voice' | 'video') || 'voice',
           });
-        } else if (event === 'call:signal') {
+        } else if (event === 'call:signal' || event === 'call:video-offer' || event === 'call:video-answer' || event === 'call:video-ice') {
           const signalPayload = payload as unknown as CallSignalPayload;
           setIncomingCallSignal(signalPayload);
           if (signalPayload.signalType === 'offer' || signalPayload.signalType === 'answer') {

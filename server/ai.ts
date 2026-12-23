@@ -261,6 +261,26 @@ export async function runAiWebSearch(query: string): Promise<{ text: string; mod
 }
 
 
+export async function describeImage(imageUrlOrBase64: string): Promise<{ text: string; model: string }> {
+  const ai = getAiClient();
+  if (!ai) throw new Error('GEMINI_API_KEY is not configured in server environment secrets.');
+  let lastError: unknown = null;
+  const raw = imageUrlOrBase64.includes(',') ? imageUrlOrBase64.split(',')[1] : imageUrlOrBase64;
+  const isUrl = /^https?:\/\//i.test(imageUrlOrBase64);
+  for (const model of FREE_AI_MODELS) {
+    try {
+      const contents = isUrl
+        ? [{ role: 'user', parts: [{ text: 'Describe this image in one short sentence for a chat message.' }, { fileData: { fileUri: imageUrlOrBase64 } }] }]
+        : [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: raw } }, { text: 'Describe this image in one short sentence for a chat message.' }] }];
+      const response = await ai.models.generateContent({ model, contents });
+      return { text: (response.text ?? '').trim(), model };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('All free AI models failed.');
+}
+
 export async function transcribeAudio(base64Data: string, mimeType: string): Promise<{ text: string; model: string }> {
   const ai = getAiClient();
   if (!ai) throw new Error('GEMINI_API_KEY is not configured in server environment secrets.');

@@ -87,6 +87,7 @@ import {
 } from './server/auth';
 import {
   analyzeModerationRisk,
+  describeImage,
   extractTasksFromConversation,
   generateAiImage,
   generateSmartReplies,
@@ -4223,6 +4224,24 @@ app.delete('/api/messages/:id', requireAuth, (req: AuthedRequest, res) => {
 });
 
 app.post('/api/messages/:id/spam', requireAuth, (req: AuthedRequest, res) => {
+  const id = newId('spam');
+  db.prepare('INSERT OR IGNORE INTO spam_reports (id, user_id, message_id, created_at) VALUES (?, ?, ?, ?)').run(id, req.auth!.userId, req.params.id, new Date().toISOString());
+  res.json({ ok: true });
+});
+
+app.get('/api/spam', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare(`SELECT m.* FROM messages m JOIN spam_reports s ON s.message_id = m.id WHERE s.user_id = ? ORDER BY m.created_at DESC`).all(req.auth!.userId);
+  res.json({ messages: rows });
+});
+
+app.post('/api/spam/:id/restore', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM spam_reports WHERE user_id = ? AND message_id = ?').run(req.auth!.userId, req.params.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/spam/:id', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM messages WHERE id = ?').run(req.params.id);
+  db.prepare('DELETE FROM spam_reports WHERE message_id = ?').run(req.params.id);
   res.json({ ok: true });
 });
 
@@ -8455,6 +8474,10 @@ app.post('/api/group-calls/:id/screen-share', requireAuth, (req: AuthedRequest, 
 app.get('/api/social/notifications', requireAuth, (req: AuthedRequest, res) => {
   res.json({ notifications: [] });
 });
+app.post('/api/social/notifications/read', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ ok: true });
+});
+
 
 app.get('/api/social/posts', requireAuth, (req: AuthedRequest, res) => {
   const sort = String(req.query.sort ?? 'recent');
@@ -11754,6 +11777,29 @@ app.delete('/api/backups/:id', requireAuth, (req: AuthedRequest, res) => {
   res.json({ ok: true });
 });
 
+app.post('/api/backups/recovery-phrase', requireAuth, (req: AuthedRequest, res) => {
+  const existing = db.prepare('SELECT phrase_hash FROM backup_recovery_phrases WHERE user_id = ?').get(req.auth!.userId);
+  if (existing) {
+    res.status(409).json({ error: 'Recovery phrase already shown' });
+    return;
+  }
+  const words = ['apple','river','stone','light','cloud','green','silver','maple','ocean','forest','ember','frost','amber','breeze','cedar','dawn','echo','flame','glow','haven','ivory','jade','kite','lunar','mist','north','oak','pine','quartz','rose','sage','tide','umbra','vale','wave','xenon','yarrow','zephyr','anchor','bloom','coral','delta','elm','fern','gale','haze','iris','june','kelp','lark','moss','nova','opal','pearl','reed','snow','thorn','unit','violet','willow','yew','zenith','atlas','birch','clay','dove','elm','fern','gale','haze','iris','june','kelp','lark','moss','nova','opal','pearl','reed','snow','thorn','unit','violet','willow','yew','zenith','atlas','birch','clay','dove'];
+  const phrase = Array.from({ length: 12 }, () => words[Math.floor(Math.random() * words.length)]).join(' ');
+  const hash = hashSha256(phrase);
+  db.prepare('INSERT INTO backup_recovery_phrases (user_id, phrase_hash, created_at) VALUES (?, ?, ?)').run(req.auth!.userId, hash, new Date().toISOString());
+  res.json({ phrase });
+});
+
+app.post('/api/backups/recovery-phrase/verify', requireAuth, (req: AuthedRequest, res) => {
+  const { phrase } = req.body as { phrase?: string };
+  const row = db.prepare('SELECT phrase_hash FROM backup_recovery_phrases WHERE user_id = ?').get(req.auth!.userId) as { phrase_hash: string } | undefined;
+  if (!row || !phrase) {
+    res.status(400).json({ ok: false });
+    return;
+  }
+  res.json({ ok: hashSha256(String(phrase).trim()) === row.phrase_hash });
+});
+
 app.get('/api/storage/summary', requireAuth, (req: AuthedRequest, res) => {
   const attStats = db
     .prepare('SELECT COUNT(*) as file_count, COALESCE(SUM(size_bytes), 0) as total_bytes FROM attachments WHERE uploader_id = ?')
@@ -11825,8 +11871,18 @@ app.post('/api/ai/moderate', requireAuth, async (req: AuthedRequest, res) => {
 });
 
 app.post('/api/ai/vision', requireAuth, async (req: AuthedRequest, res) => {
-  const { imageUrl, text } = req.body as { imageUrl?: string; text?: string };
-  res.json({ description: text ? `Description based on ${text}` : `Description of ${imageUrl ?? 'image'}` });
+  const { imageUrl, imageBase64, text } = req.body as { imageUrl?: string; imageBase64?: string; text?: string };
+  const input = imageBase64 || imageUrl || text || '';
+  if (!input) {
+    res.status(400).json({ error: 'Image is required' });
+    return;
+  }
+  try {
+    const result = await describeImage(input);
+    res.json({ description: result.text });
+  } catch (err) {
+    res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message });
+  }
 });
 
 app.post('/api/ai/image', requireAuth, async (req: AuthedRequest, res) => {

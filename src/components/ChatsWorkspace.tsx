@@ -206,7 +206,13 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 }) => {
   const t = useT();
   const lang = useLanguage().lang;
-  const [filter, setFilter] = useState<'all' | 'unread' | 'groups' | 'today' | 'muted' | 'archived'>('all');
+  const [filter, setFilter] = useState<'all' | 'unread' | 'groups' | 'today' | 'muted' | 'archived' | 'spam'>('all');
+  const [spamMessages, setSpamMessages] = useState<any[]>([]);
+  useEffect(() => {
+    if (filter === 'spam') {
+      apiFetch<{ messages: any[] }>('/api/spam').then((r) => setSpamMessages(r.messages || [])).catch(() => setSpamMessages([]));
+    }
+  }, [filter]);
   const [showNewChat, setShowNewChat] = useState(false);
   const [newChatSearch, setNewChatSearch] = useState('');
   const [startingChat, setStartingChat] = useState<string | null>(null);
@@ -1842,7 +1848,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
           </div>
 
           <div className="flex items-center gap-1 overflow-x-auto scrollbar-none -mx-1 px-1">
-            {(['all', 'unread', 'groups', 'today', 'muted', 'archived'] as const).map((tab) => (
+            {(['all', 'unread', 'groups', 'today', 'muted', 'archived', 'spam'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -1856,7 +1862,19 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto thin-scroll px-2 pb-3">
-          {filteredConversations.length === 0 ? (
+          {filter === 'spam' ? (
+            <div className="space-y-2 p-2">
+              {spamMessages.map((m) => (
+                <div key={m.id} className="card p-3 text-xs space-y-2">
+                  <div>{m.body}</div>
+                  <div className="flex gap-2">
+                    <button type="button" className="btn btn-secondary text-xs" onClick={async () => { await apiFetch(`/api/spam/${m.id}/restore`, { method: 'POST' }); setSpamMessages((p) => p.filter((x) => x.id !== m.id)); }}>{t('Not spam')}</button>
+                    <button type="button" className="btn btn-danger text-xs" onClick={async () => { await apiFetch(`/api/spam/${m.id}`, { method: 'DELETE' }); setSpamMessages((p) => p.filter((x) => x.id !== m.id)); }}>{t('Delete')}</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : filteredConversations.length === 0 ? (
             <div className="flex flex-col items-center text-center px-6 py-8 animate-fade">
               <div className="w-16 h-16 rounded-2xl surface-2 accent-text flex items-center justify-center mb-3">
                 <MessageSquare className="w-7 h-7" />
@@ -2805,7 +2823,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               <button
                                 type="button"
                                 aria-label={t('Describe photo')}
-                                onClick={() => apiFetch('/api/ai/vision', { method: 'POST', body: JSON.stringify({ text: m.body }) }).then((r: any) => showActionNotice(r.description || t('Done'))).catch(() => {})}
+                                onClick={() => apiFetch('/api/ai/vision', { method: 'POST', body: JSON.stringify({ text: m.body }) }).then((r: any) => showActionNotice(r.description || t('Done'))).catch((e: any) => showActionNotice(e?.message || t('Could not describe image')))}
                                 className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
                                 <Eye className="w-3.5 h-3.5" />

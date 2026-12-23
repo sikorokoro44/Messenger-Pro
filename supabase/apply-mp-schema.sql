@@ -1351,6 +1351,19 @@ CREATE TABLE IF NOT EXISTS public.mp_crash_reports (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS public.mp_spam_reports (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_backup_recovery_phrases (
+  user_id TEXT PRIMARY KEY,
+  phrase_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 -- =========================================================================
 -- PHASE 2/6 - additive SMS OTP columns and index
 -- Source: supabase/migrations/202612040012_mp_sms_otp_registration.sql
@@ -1661,7 +1674,9 @@ DECLARE
     'mp_platform_announcements',
     'mp_sync_states',
     'mp_sync_conflicts',
-    'mp_crash_reports'
+    'mp_crash_reports',
+    'mp_spam_reports',
+    'mp_backup_recovery_phrases'
   ];
 BEGIN
   FOREACH t IN ARRAY tables LOOP

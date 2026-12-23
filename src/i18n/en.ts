@@ -2789,4 +2789,12 @@ export const en: Dictionary = {
   'No notifications': 'No notifications',
 
   'Groups': 'Groups',
+
+  'Not spam': 'Not spam',
+  'Delete': 'Delete',
+  'Enter recovery phrase': 'Enter recovery phrase',
+  'Wrong recovery phrase': 'Wrong recovery phrase',
+  'Could not get phrase': 'Could not get phrase',
+  'Mark all read': 'Mark all read',
+  'Show recovery phrase?': 'Show recovery phrase?',
 };

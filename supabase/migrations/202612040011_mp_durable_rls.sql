@@ -129,7 +129,9 @@ DECLARE
     'mp_platform_announcements',
     'mp_sync_states',
     'mp_sync_conflicts',
-    'mp_crash_reports'
+    'mp_crash_reports',
+    'mp_spam_reports',
+    'mp_backup_recovery_phrases'
   ];
 BEGIN
   FOREACH t IN ARRAY tables LOOP

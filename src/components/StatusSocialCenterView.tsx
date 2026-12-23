@@ -1520,7 +1520,10 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
           </div>
         </div>
         <div className="card p-3 space-y-2">
-          <h3 className="text-sm font-bold">{t('Social notifications')}</h3>
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold">{t('Social notifications')}</h3>
+            <button type="button" className="btn btn-secondary text-xs" onClick={async () => { await apiFetch('/api/social/notifications/read', { method: 'POST' }); setSocialNotifications([]); }}>{t('Mark all read')}</button>
+          </div>
           {socialNotifications.map((n, i) => <div key={i} className="text-xs">{String(n.type ?? 'update')}</div>)}
           {socialNotifications.length === 0 && <p className="text-xs text-ink-3">{t('No notifications')}</p>}
         </div>

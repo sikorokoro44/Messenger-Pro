@@ -2800,4 +2800,12 @@ export const siswati: Dictionary = {
   'No notifications': 'Tatiso lute',
 
   'Groups': 'Emacembu',
+
+  'Not spam': 'Akusi spam',
+  'Delete': 'Susa',
+  'Enter recovery phrase': 'Faka recovery phrase',
+  'Wrong recovery phrase': 'Recovery phrase lokungalungile',
+  'Could not get phrase': 'Akukhonakali kutfola phrase',
+  'Mark all read': 'Maka konke kufundziwe',
+  'Show recovery phrase?': 'Khombisa recovery phrase?',
 };

@@ -134,6 +134,8 @@ export const APP_TABLES: readonly TableSpec[] = [
   { name: 'sync_states', pk: ['user_id', 'device_id', 'kind'] },
   { name: 'sync_conflicts', pk: ['id'] },
   { name: 'crash_reports', pk: ['id'] },
+  { name: 'spam_reports', pk: ['id'] },
+  { name: 'backup_recovery_phrases', pk: ['user_id'] },
 ];
 
 export const TABLE_PREFIX = 'mp_';
