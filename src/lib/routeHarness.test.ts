@@ -167,6 +167,34 @@ mock.module('../../server/db', {
           updated_at TEXT NOT NULL,
           PRIMARY KEY (conversation_id, user_id)
         );
+        CREATE TABLE IF NOT EXISTS communities (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          banner_url TEXT,
+          is_public INTEGER NOT NULL DEFAULT 1,
+          join_approval INTEGER NOT NULL DEFAULT 0,
+          brand_color TEXT NOT NULL DEFAULT '#2563eb',
+          rules TEXT NOT NULL DEFAULT '',
+          owner_id TEXT NOT NULL,
+          deleted_at TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS community_members (
+          community_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'member',
+          status TEXT NOT NULL DEFAULT 'approved',
+          verified INTEGER NOT NULL DEFAULT 0,
+          joined_at TEXT NOT NULL,
+          PRIMARY KEY (community_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS notification_mutes (
+          user_id TEXT NOT NULL,
+          target_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, target_id)
+        );
         CREATE TABLE IF NOT EXISTS message_reactions (
           message_id TEXT NOT NULL,
           user_id TEXT NOT NULL,
@@ -1404,6 +1432,266 @@ test('route harness generic file sharing accepted', async () => {
   assert.equal(res.status, 201);
   const body: any = await res.json();
   assert.equal(body.attachment.filename, 'archive.zip');
+});
+
+
+test('route harness image preview and download link', async () => {
+  const b64 = Buffer.from('imgdl').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'imgdl.png', mimeType: 'image/png', base64Data: b64 }),
+  });
+  const upBody: any = await upRes.json();
+  // inline preview
+  const previewRes = await fetch(url(upBody.attachment.download_url));
+  assert.equal(previewRes.status, 200);
+  assert.match(String(previewRes.headers.get('content-disposition') || ''), /inline/);
+  // download link returns file bytes
+  const dlRes = await fetch(url(upBody.attachment.download_url));
+  assert.equal(dlRes.status, 200);
+  assert.equal(await dlRes.text(), 'imgdl');
+});
+
+test('route harness image forwarding keeps caption', async () => {
+  const b64 = Buffer.from('imgcap').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'cap.png', mimeType: 'image/png', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const sRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const srcConvId = (await sRes.json()).conversationId;
+  const caption = 'my caption text';
+  const mRes = await fetch(url(`/api/conversations/${srcConvId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: caption, msg_type: 'image', attachment_id: attId }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const tRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const tgtConvId = (await tRes.json()).conversationId;
+  await fetch(url('/api/messages/forward'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messageIds: [msgId], targetConversationIds: [tgtConvId] }),
+  });
+  const listRes = await fetch(url(`/api/conversations/${tgtConvId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const fwd = (listBody.messages || []).find((m: any) => m.forwarded_from_id === msgId);
+  assert.ok(fwd, 'forwarded image present');
+  assert.equal(fwd.body, caption);
+});
+
+test('route harness reply carries quoted preview', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const parentBody = 'parent message text';
+  const m1Res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: parentBody }),
+  });
+  const firstId = (await m1Res.json()).message.id;
+  await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'reply', reply_to_id: firstId }),
+  });
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const reply = (listBody.messages || []).find((m: any) => m.body === 'reply');
+  assert.ok(reply, 'reply present');
+  assert.ok(reply.reply_preview, 'quoted preview present');
+  assert.equal(reply.reply_preview.body, parentBody);
+});
+
+test('route harness generic file gallery download link', async () => {
+  const b64 = Buffer.from('zipbytes').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'archive2.zip', mimeType: 'application/zip', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'zip msg', msg_type: 'file', attachment_id: attId }),
+  });
+  const mediaRes = await fetch(url(`/api/conversations/${convId}/media`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const mediaBody: any = await mediaRes.json();
+  const item = (mediaBody.items || []).find((it: any) => it.id === attId);
+  assert.ok(item, 'file item in gallery');
+  const link = `/api/attachments/${item.id}?token=${encodeURIComponent(signDownloadToken(item.id))}`;
+  const dlRes = await fetch(url(link));
+  assert.equal(dlRes.status, 200);
+  assert.equal(await dlRes.text(), 'zipbytes');
+});
+
+test('route harness group message forwarding', async () => {
+  const cRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Fwd Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'group fwd' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  // target group
+  const c2Res = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Fwd Group 2', memberIds: ['u_peer'] }),
+  });
+  const tgtConvId = (await c2Res.json()).conversationId;
+  const fwdRes = await fetch(url('/api/messages/forward'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messageIds: [msgId], targetConversationIds: [tgtConvId] }),
+  });
+  assert.equal(fwdRes.status, 201);
+  const fwdBody: any = await fwdRes.json();
+  assert.ok(fwdBody.forwardedCount >= 1);
+  const listRes = await fetch(url(`/api/conversations/${tgtConvId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const fwd = (listBody.messages || []).find((m: any) => m.forwarded_from_id === msgId);
+  assert.ok(fwd, 'forwarded group message present');
+});
+
+test('route harness group message deletion', async () => {
+  const cRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Del Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'delete me' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const delRes = await fetch(url(`/api/messages/${msgId}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(delRes.status, 200);
+  const delBody: any = await delRes.json();
+  assert.equal(delBody.ok, true);
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
+  assert.ok(msg);
+  assert.equal(msg.body, 'This message was deleted.');
+});
+
+test('route harness group muting', async () => {
+  const cRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Mute Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const muteRes = await fetch(url('/api/notifications/mutes'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ targetType: 'group', targetId: convId }),
+  });
+  assert.equal(muteRes.status, 201);
+  const muteBody: any = await muteRes.json();
+  assert.equal(muteBody.muted, `group:${convId}`);
+});
+
+test('route harness group voice message', async () => {
+  const b64 = Buffer.from('audio').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'voice.mp3', mimeType: 'audio/mpeg', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const cRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Voice Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'voice note', msg_type: 'audio', attachment_id: attId }),
+  });
+  assert.equal(mRes.status, 201);
+  const msgId = (await mRes.json()).message.id;
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
+  assert.ok(msg);
+  assert.equal(msg.msg_type, 'audio');
+});
+
+test('route harness community creation', async () => {
+  const res = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Test Community', description: 'desc', is_public: true }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  assert.ok(typeof body.communityId === 'string' && body.communityId.length > 0);
+  assert.ok(typeof body.channelId === 'string' && body.channelId.length > 0);
+});
+
+test('route harness community search', async () => {
+  const name = 'SearchableComm_' + Date.now();
+  await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, description: 'find me', is_public: true }),
+  });
+  const res = await fetch(url(`/api/communities/search?q=${encodeURIComponent(name)}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.communities));
+  assert.ok(body.communities.some((c: any) => c.name === name));
 });
 
 test('route harness logout all revokes sessions', async () => {

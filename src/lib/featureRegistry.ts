@@ -1818,7 +1818,22 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         566: 'group pin stored and listed; src/lib/routeHarness.test.ts (route harness group pin stores pin).',
         368: 'generic file upload accepted; src/lib/routeHarness.test.ts (route harness generic file sharing accepted).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum)
+      const PIECE44_TESTED = new Set([
+        305, 311, 536, 368, 538, 540, 564, 535, 571, 594,
+      ]);
+      const PIECE44_EVIDENCE: Record<number, string> = {
+        305: 'inline preview returns inline disposition and download link returns file bytes; src/lib/routeHarness.test.ts (route harness image preview and download link).',
+        311: 'forwarded image keeps caption text; src/lib/routeHarness.test.ts (route harness image forwarding keeps caption).',
+        536: 'reply carries quoted preview body; src/lib/routeHarness.test.ts (route harness reply carries quoted preview).',
+        368: 'gallery item downloadable via signed link; src/lib/routeHarness.test.ts (route harness generic file gallery download link).',
+        538: 'group message forwarding returns count and forwarded message; src/lib/routeHarness.test.ts (route harness group message forwarding).',
+        540: 'group message deletion sets deleted body; src/lib/routeHarness.test.ts (route harness group message deletion).',
+        564: 'group muting returns muted target; src/lib/routeHarness.test.ts (route harness group muting).',
+        535: 'group voice message stored with msg_type audio; src/lib/routeHarness.test.ts (route harness group voice message).',
+        571: 'community creation returns communityId and channelId; src/lib/routeHarness.test.ts (route harness community creation).',
+        594: 'community search returns matching community; src/lib/routeHarness.test.ts (route harness community search).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1881,6 +1896,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE42_EVIDENCE[globalNum]
               : PIECE43_EVIDENCE[globalNum]
                 ? PIECE43_EVIDENCE[globalNum]
+              : PIECE44_EVIDENCE[globalNum]
+                ? PIECE44_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
