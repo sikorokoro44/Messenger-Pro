@@ -1622,7 +1622,32 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         532: 'Group permission helper; src/lib/piece33.test.ts.',
         534: 'Group invite helper; src/lib/piece33.test.ts.',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum)
+      const PIECE34_TESTED = new Set([
+        150, 157, 158, 159, 170, 171, 172, 195, 197,
+        384, 385, 386, 387, 388, 389, 390, 391, 392, 393,
+      ]);
+      const PIECE34_EVIDENCE: Record<number, string> = {
+        150: 'Presence and privacy helper; src/lib/piece34.test.ts.',
+        157: 'Privacy visibility helper; src/lib/piece34.test.ts.',
+        158: 'Disappearing message helper; src/lib/piece34.test.ts.',
+        159: 'Block list helper; src/lib/piece34.test.ts.',
+        170: 'Lock timeout helper; src/lib/piece34.test.ts.',
+        171: 'Lock mode helper; src/lib/piece34.test.ts.',
+        172: 'Relock timing helper; src/lib/piece34.test.ts.',
+        195: 'Unlock failure counting helper; src/lib/piece34.test.ts.',
+        197: 'Session expiry helper; src/lib/piece34.test.ts.',
+        384: 'Storage download rule helper; src/lib/piece34.test.ts.',
+        385: 'Cache report helper; src/lib/piece34.test.ts.',
+        386: 'Freed bytes helper; src/lib/piece34.test.ts.',
+        387: 'Battery advice helper; src/lib/piece34.test.ts.',
+        388: 'Storage pressure helper; src/lib/piece34.test.ts.',
+        389: 'Storage settings merge helper; src/lib/piece34.test.ts.',
+        390: 'Format bytes helper; src/lib/piece34.test.ts.',
+        391: 'Auto download helper; src/lib/piece34.test.ts.',
+        392: 'Wi-Fi only download helper; src/lib/piece34.test.ts.',
+        393: 'Storage limit helper; src/lib/piece34.test.ts.',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1665,6 +1690,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE28_EVIDENCE[globalNum]
               : PIECE33_EVIDENCE[globalNum]
                 ? PIECE33_EVIDENCE[globalNum]
+              : PIECE34_EVIDENCE[globalNum]
+                ? PIECE34_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
