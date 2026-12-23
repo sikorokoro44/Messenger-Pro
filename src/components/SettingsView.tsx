@@ -13,6 +13,7 @@ import {
   Laptop,
   Lock,
   LogOut,
+  MessageSquare,
   Palette,
   RefreshCw,
   Shield,
@@ -39,6 +40,7 @@ import { ChatBackupView } from './ChatBackupView';
 import { ToolsView } from './ToolsView';
 import { SecurityCenterView } from './SecurityCenterView';
 import { MediaToolsView } from './MediaToolsView';
+import { ChatToolsView } from './ChatToolsView';
 import type { BackupRecord, DeviceApprovalRequest, PresenceStatus, PrivacyScope, SessionInfo, UserProfile, UserSettings } from '../lib/types';
 
 interface SettingsViewProps {
@@ -48,9 +50,10 @@ interface SettingsViewProps {
   onSettingsUpdated: (settings: UserSettings) => void;
   onLogout: () => void;
   onLogoutAll: () => void;
+  onOpenChat?: (conversationId: string) => void;
 }
 
-type SettingsTab = 'account' | 'privacy' | 'tools' | 'securitycenter' | 'mediatools' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
+type SettingsTab = 'account' | 'privacy' | 'tools' | 'securitycenter' | 'mediatools' | 'chattools' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUser,
@@ -59,6 +62,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSettingsUpdated,
   onLogout,
   onLogoutAll,
+  onOpenChat,
 }) => {
   const t = useT();
   const [tab, setTab] = useState<SettingsTab>('account');
@@ -240,6 +244,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { id: 'securitycenter', label: t('settings.securityCenter'), icon: ShieldCheck },
     { id: 'tools', label: t('settings.tools'), icon: Wrench },
     { id: 'mediatools', label: t('settings.mediaTools'), icon: Image },
+    { id: 'chattools', label: t('settings.chatTools'), icon: MessageSquare },
     { id: 'notifications', label: t('settings.notifications'), icon: Bell },
     { id: 'security', label: t('settings.security'), icon: Lock },
     { id: 'encryption', label: t('settings.encryption'), icon: KeyRound },
@@ -1518,6 +1523,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'mediatools' && (
             <MediaToolsView />
+          )}
+
+          {tab === 'chattools' && (
+            <ChatToolsView onOpenChat={(conversationId) => onOpenChat?.(conversationId)} />
           )}
 
           {tab === 'whatsapp' && (

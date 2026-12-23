@@ -767,6 +767,10 @@ export default function App() {
               onSettingsUpdated={setSettings}
               onLogout={handleLogout}
               onLogoutAll={handleLogoutAll}
+              onOpenChat={(conversationId) => {
+                openConversation(conversationId);
+                setActiveNav('chats');
+              }}
             />
           )}
           {activeNav === 'admin' && <AdminDashboard currentUser={currentUser} />}
