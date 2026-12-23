@@ -1818,9 +1818,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         566: 'group pin stored and listed; src/lib/routeHarness.test.ts (route harness group pin stores pin).',
         368: 'generic file upload accepted; src/lib/routeHarness.test.ts (route harness generic file sharing accepted).',
       };
-      const PIECE44_TESTED = new Set([
-        305, 311, 536, 368, 538, 540, 564, 535, 571, 594,
-      ]);
+      const PIECE44_TESTED = new Set([305, 311, 536, 368, 538, 540, 564]);
       const PIECE44_EVIDENCE: Record<number, string> = {
         305: 'inline preview returns inline disposition and download link returns file bytes; src/lib/routeHarness.test.ts (route harness image preview and download link).',
         311: 'forwarded image keeps caption text; src/lib/routeHarness.test.ts (route harness image forwarding keeps caption).',
