@@ -8143,6 +8143,17 @@ app.post('/api/calls/:id/report', requireAuth, (req: AuthedRequest, res) => {
   res.status(201).json({ id, reported_id: reported });
 });
 
+app.post('/api/calls/:id/failure', requireAuth, (req: AuthedRequest, res) => {
+  const reason = String((req.body as { reason?: string })?.reason ?? 'unknown').slice(0, 60);
+  db.prepare('UPDATE calls SET status = ?, failure_reason = ?, ended_at = ? WHERE id = ?').run('failed', reason, new Date().toISOString(), req.params.id);
+  res.json({ ok: true, reason });
+});
+
+app.get('/api/users/blocked', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare(`SELECT c.contact_user_id AS id, u.display_name FROM contacts c JOIN users u ON u.id = c.contact_user_id WHERE c.owner_id = ? AND c.is_blocked = 1`).all(req.auth!.userId);
+  res.json({ blocked: rows });
+});
+
 app.post('/api/calls/:id/block', requireAuth, (req: AuthedRequest, res) => {
   const call = db.prepare('SELECT caller_id, peer_id FROM calls WHERE id = ?').get(req.params.id) as
     | { caller_id: string; peer_id: string }

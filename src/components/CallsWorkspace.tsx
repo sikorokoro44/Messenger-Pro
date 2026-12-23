@@ -107,12 +107,47 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
     grade: t("Excellent"),
     bars: 4,
   });
+  const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([]);
+  const [audioOutputs, setAudioOutputs] = useState<MediaDeviceInfo[]>([]);
+  const [selectedMic, setSelectedMic] = useState('');
+  const [selectedSpeaker, setSelectedSpeaker] = useState('');
+  const [audioEnhancements, setAudioEnhancements] = useState({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+  const [callState, setCallState] = useState<'ringing' | 'connecting' | 'connected' | 'disconnected' | 'busy' | 'failed'>('ringing');
+  const [reconnectAttempts, setReconnectAttempts] = useState(0);
+  const [retryCallInfo, setRetryCallInfo] = useState<{ peerId: string; peerName: string; callType: 'voice' | 'video' } | null>(null);
+  const [notificationPermission, setNotificationPermission] = useState<string>(typeof Notification !== 'undefined' ? Notification.permission : 'default');
+  const [blockedCallers, setBlockedCallers] = useState<Array<{ id: string; display_name: string }>>([]);
+  const [unknownToMissed, setUnknownToMissed] = useState(false);
+  const [largeButtons, setLargeButtons] = useState(false);
+  const [textSize, setTextSize] = useState<'normal' | 'large'>('normal');
+  const [waitingCall, setWaitingCall] = useState(false);
+  const [callTimedOut, setCallTimedOut] = useState(false);
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
+
+  const loadBlockedCallers = async () => {
+    try {
+      const res = await apiFetch<{ blocked: Array<{ id: string; display_name: string }> }>('/api/users/blocked').catch(() => ({ blocked: [] }));
+      setBlockedCallers(res.blocked || []);
+    } catch {
+      // ignore
+    }
+  };
+
+  const loadAudioDevices = async () => {
+    try {
+      if (!navigator.mediaDevices?.enumerateDevices) return;
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      setAudioInputs(devices.filter((d) => d.kind === 'audioinput'));
+      setAudioOutputs(devices.filter((d) => d.kind === 'audiooutput'));
+    } catch {
+      // ignore
+    }
+  };
 
   const loadHistory = async () => {
     try {
@@ -134,6 +169,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
 
   useEffect(() => {
     loadHistory();
+    if (activeCall) setRetryCallInfo({ peerId: activeCall.peerId, peerName: activeCall.peerName, callType: activeCall.callType });
   }, [activeCall]);
 
   const loadCallExtras = async () => {
@@ -157,6 +193,8 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
 
   useEffect(() => {
     loadCallExtras();
+    loadBlockedCallers();
+    loadAudioDevices();
   }, []);
 
   // Setup RTCPeerConnection + local media when a 1:1 call becomes active
@@ -193,6 +231,31 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
       const pc = new RTCPeerConnection({ iceServers });
       pcRef.current = pc;
       setIceState(pc.iceConnectionState || 'new');
+      setCallState('connecting');
+      setCallTimedOut(false);
+
+      pc.onconnectionstatechange = () => {
+        const state = pc.connectionState;
+        if (state === 'connected') {
+          setCallState('connected');
+          setReconnectAttempts(0);
+        } else if (state === 'connecting') {
+          setCallState('connecting');
+        } else if (state === 'disconnected') {
+          setCallState('disconnected');
+          setReconnectAttempts((a) => {
+            const next = a + 1;
+            if (next >= 3) {
+              setCallState('failed');
+              if (activeCall) apiFetch(`/api/calls/${activeCall.callId}/failure`, { method: 'POST', body: JSON.stringify({ reason: 'reconnect_failed' }) }).catch(() => {});
+            }
+            return next;
+          });
+        } else if (state === 'failed') {
+          setCallState('failed');
+          if (activeCall) apiFetch(`/api/calls/${activeCall.callId}/failure`, { method: 'POST', body: JSON.stringify({ reason: 'connection_failed' }) }).catch(() => {});
+        }
+      };
 
       pc.onicecandidate = (ev) => {
         if (ev.candidate) {
@@ -219,7 +282,12 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
         try {
           const stream = await navigator.mediaDevices.getUserMedia({
             video: activeCall.callType === 'video' ? { facingMode } : false,
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            audio: {
+              echoCancellation: audioEnhancements.echoCancellation,
+              noiseSuppression: audioEnhancements.noiseSuppression,
+              autoGainControl: audioEnhancements.autoGainControl,
+              deviceId: selectedMic ? { exact: selectedMic } : undefined,
+            },
           });
           if (cancelled) {
             stream.getTracks().forEach((t) => t.stop());
@@ -259,7 +327,17 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
       }
     };
 
+    const timeoutId = window.setTimeout(() => {
+      if (!cancelled) {
+        setCallTimedOut(true);
+        setCallState('failed');
+        if (activeCall) apiFetch(`/api/calls/${activeCall.callId}/failure`, { method: 'POST', body: JSON.stringify({ reason: 'timeout_60s' }) }).catch(() => {});
+      }
+    }, 60000);
+
     initWebRtc();
+
+    const clearT = () => clearTimeout(timeoutId);
 
     const statsInterval = window.setInterval(async () => {
       const pc = pcRef.current;
@@ -288,8 +366,19 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
       cancelled = true;
       clearInterval(timer);
       clearInterval(statsInterval);
+      clearTimeout(timeoutId);
     };
   }, [activeCall?.callId]);
+
+  useEffect(() => {
+    if (!activeCall || activeCall.callType !== 'video') return;
+    const poor = netStats.lossPct > 5 || netStats.rttMs > 300;
+    if (callSettings?.lowBandwidth || poor) {
+      setVideoQuality('low');
+      setCameraOff(true);
+      streamRef.current?.getVideoTracks().forEach((t) => { t.enabled = false; });
+    }
+  }, [netStats, callSettings?.lowBandwidth, activeCall]);
 
   // Handle incoming WebRTC signaling frames
   useEffect(() => {
@@ -297,6 +386,9 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
     const pc = pcRef.current;
 
     const handleSignal = async () => {
+      if (activeCall && incomingSignal.signalType === 'offer') {
+        setWaitingCall(true);
+      }
       if (incomingSignal.signalType === 'hold') {
         setPeerOnHold(true);
         return;
@@ -366,7 +458,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
   const toggleHold = () => {
     const next = !onHold;
     setOnHold(next);
-    streamRef.current?.getTracks().forEach((t) => {
+    streamRef.current?.getAudioTracks().forEach((t) => {
       t.enabled = !next;
     });
     if (activeCall) {
@@ -375,6 +467,10 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
         targetUserId: activeCall.peerId,
         signalType: next ? 'hold' : 'resume',
       });
+      apiFetch(`/api/calls/${activeCall.callId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'connected', held: next }),
+      }).catch(() => {});
     }
   };
 
@@ -400,6 +496,38 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
     }
   };
 
+  const switchMic = async (deviceId: string) => {
+    setSelectedMic(deviceId);
+    if (!navigator.mediaDevices?.getUserMedia || !streamRef.current) return;
+    try {
+      const newStream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId }, echoCancellation: audioEnhancements.echoCancellation, noiseSuppression: audioEnhancements.noiseSuppression, autoGainControl: audioEnhancements.autoGainControl } });
+      const newTrack = newStream.getAudioTracks()[0];
+      if (!newTrack) return;
+      const oldTrack = streamRef.current.getAudioTracks()[0];
+      if (oldTrack) {
+        streamRef.current.removeTrack(oldTrack);
+        oldTrack.stop();
+      }
+      streamRef.current.addTrack(newTrack);
+      const sender = pcRef.current?.getSenders().find((s) => s.track?.kind === 'audio');
+      if (sender) await sender.replaceTrack(newTrack);
+    } catch {
+      setMediaNotice(t('Microphone switch failed.'));
+    }
+  };
+
+  const switchSpeaker = async (deviceId: string) => {
+    setSelectedSpeaker(deviceId);
+    const el = remoteVideoRef.current || localVideoRef.current;
+    if (el && 'setSinkId' in el) {
+      try {
+        await (el as any).setSinkId(deviceId);
+      } catch {
+        setMediaNotice(t('Speaker switch failed.'));
+      }
+    }
+  };
+
   const togglePictureInPicture = async () => {
     const el = remoteVideoRef.current || localVideoRef.current;
     if (!el) return;
@@ -413,6 +541,15 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
       }
     } catch {
       setMediaNotice(t('Picture-in-Picture requires an active video frame.'));
+    }
+  };
+
+  const requestNotifications = async () => {
+    if (typeof Notification === 'undefined') return;
+    const perm = await Notification.requestPermission();
+    setNotificationPermission(perm);
+    if (perm === 'granted') {
+      try { new Notification(t('Call notifications enabled')); } catch { /* ignore */ }
     }
   };
 
@@ -521,7 +658,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
   );
 
   return (
-    <div className="flex-1 overflow-y-auto app-bg p-4 sm:p-6">
+    <div className={`flex-1 overflow-y-auto app-bg p-4 sm:p-6 ${largeButtons ? 'text-lg' : ''} ${textSize === 'large' ? 'text-base' : ''}`}>
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -637,7 +774,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
               <div>
                 <div className="text-xs font-mono text-emerald-400 flex items-center gap-2">
                   <span>
-                    {t('DTLS-SRTP Encrypted')} · ICE: {iceState} · {iceMode === 'stun+turn' ? t('TURN Relay Ready') : t('STUN')}
+                    {callState === 'connected' ? t('Encrypted in the browser with DTLS-SRTP') : t(callState)} · ICE: {iceState} · {iceMode === 'stun+turn' ? t('TURN Relay Ready') : t('STUN')}
                   </span>
                   <span>·</span>
                   <span>
@@ -647,6 +784,15 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                 <h2 className="font-display text-xl font-bold mt-1">
                   {activeCall.peerName} {onHold ? t('(On Hold)') : peerOnHold ? t('(Peer Placed Hold)') : ''}
                 </h2>
+                {reconnectAttempts > 0 && reconnectAttempts < 3 && (
+                  <p className="text-xs text-amber-400">{t('Reconnecting')} ({reconnectAttempts}/3)</p>
+                )}
+                {(callState === 'failed' || callTimedOut) && (
+                  <div className="flex items-center gap-2 mt-2">
+                    <p className="text-xs text-red-400">{t('Call failed')}</p>
+                    <button type="button" onClick={() => { if (retryCallInfo) onStartCall(retryCallInfo.peerId, retryCallInfo.peerName, retryCallInfo.callType); }} className="btn btn-secondary text-xs">{t('Retry')}</button>
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-3 text-xs font-mono">
                 <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 inline-flex items-center gap-1.5">
@@ -922,6 +1068,86 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
           )}
           <button type="button" onClick={saveCallSettings} className="btn btn-primary text-xs">{t('callscenter.saveSettings')}</button>
         </div>
+
+        {/* Audio devices */}
+        <div className="card p-4 space-y-3">
+          <h2 className="font-display text-sm font-semibold text-ink-2">{t('Audio devices')}</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+            <label className="text-sm">
+              <span className="block text-ink-3 mb-1">{t('Microphone')}</span>
+              <select value={selectedMic} onChange={(e) => switchMic(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-line bg-[var(--surface)]">
+                {audioInputs.map((d) => (
+                  <option key={d.deviceId} value={d.deviceId}>{d.label || t('Microphone')} {/bluetooth/i.test(d.label) ? t('Bluetooth') : ''}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="block text-ink-3 mb-1">{t('Speaker')}</span>
+              <select value={selectedSpeaker} onChange={(e) => switchSpeaker(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-line bg-[var(--surface)]">
+                {audioOutputs.map((d) => (
+                  <option key={d.deviceId} value={d.deviceId}>{d.label || t('Speaker')} {/bluetooth/i.test(d.label) ? t('Bluetooth') : ''}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={audioEnhancements.echoCancellation} onChange={(e) => setAudioEnhancements({ ...audioEnhancements, echoCancellation: e.target.checked })} />{t('Echo cancellation')}</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={audioEnhancements.noiseSuppression} onChange={(e) => setAudioEnhancements({ ...audioEnhancements, noiseSuppression: e.target.checked })} />{t('Noise suppression')}</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={audioEnhancements.autoGainControl} onChange={(e) => setAudioEnhancements({ ...audioEnhancements, autoGainControl: e.target.checked })} />{t('Automatic gain control')}</label>
+          </div>
+          <p className="text-xs text-ink-3">{t('The device may ignore these requests.')}</p>
+        </div>
+
+        {/* Call notifications */}
+        <div className="card p-4 space-y-3">
+          <h2 className="font-display text-sm font-semibold text-ink-2">{t('Call notifications')}</h2>
+          <p className="text-xs text-ink-3">{t('Notification permission')}: {notificationPermission}</p>
+          <button type="button" onClick={requestNotifications} className="btn btn-secondary text-xs">{t('Ask for notification permission')}</button>
+        </div>
+
+        {/* Call privacy */}
+        <div className="card p-4 space-y-3">
+          <h2 className="font-display text-sm font-semibold text-ink-2">{t('Call privacy')}</h2>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={unknownToMissed} onChange={(e) => setUnknownToMissed(e.target.checked)} />{t('Send unknown callers to missed call')}</label>
+          <div className="space-y-2">
+            {blockedCallers.map((b) => (
+              <div key={b.id} className="flex items-center justify-between text-xs">
+                <span>{b.display_name}</span>
+                <button type="button" onClick={async () => { await apiFetch(`/api/users/${b.id}/block`, { method: 'POST', body: JSON.stringify({ blocked: false }) }); await loadBlockedCallers(); }} className="btn btn-secondary text-xs">{t('Unblock')}</button>
+              </div>
+            ))}
+            {blockedCallers.length === 0 && <p className="text-xs text-ink-3">{t('No blocked callers')}</p>}
+          </div>
+        </div>
+
+        {/* Accessibility */}
+        <div className="card p-4 space-y-3">
+          <h2 className="font-display text-sm font-semibold text-ink-2">{t('Call accessibility')}</h2>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={largeButtons} onChange={(e) => setLargeButtons(e.target.checked)} />{t('Large buttons')}</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={textSize === 'large'} onChange={(e) => setTextSize(e.target.checked ? 'large' : 'normal')} />{t('Large text')}</label>
+        </div>
+
+        {/* Call waiting notice */}
+        {waitingCall && (
+          <div className="card p-4 space-y-2">
+            <p className="text-sm">{t('Incoming call waiting')}</p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setWaitingCall(false)} className="btn btn-primary text-xs">{t('Accept')}</button>
+              <button type="button" onClick={() => setWaitingCall(false)} className="btn btn-secondary text-xs">{t('Decline')}</button>
+              <button type="button" onClick={() => setWaitingCall(false)} className="btn btn-secondary text-xs">{t('Switch')}</button>
+            </div>
+          </div>
+        )}
+
+        {/* Failure report */}
+        {activeCall && (
+          <div className="card p-4 space-y-2">
+            <button type="button" onClick={() => apiFetch(`/api/calls/${activeCall.callId}/failure`, { method: 'POST', body: JSON.stringify({ reason: 'manual' }) })} className="btn btn-danger text-xs">{t('Report failure')}</button>
+          </div>
+        )}
+
+        {/* Media not recorded */}
+        <p className="text-xs text-ink-3">{t('Media is not recorded or stored.')}</p>
 
         {/* Missed Reminders */}
         <div className="space-y-3">
