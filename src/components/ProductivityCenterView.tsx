@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../lib/api';
+import { groupNotifications, sortByPriority } from '../lib/notificationCenter';
 import { useT, useLanguage, formatDateTime } from '../i18n';
 
 interface CurrentUser {
@@ -84,7 +85,7 @@ interface RuleRecord {
   enabled?: boolean;
 }
 
-type Tab = 'tasks' | 'reminders' | 'saved' | 'calendar' | 'chats' | 'workflow';
+type Tab = 'tasks' | 'reminders' | 'saved' | 'calendar' | 'chats' | 'workflow' | 'notifications';
 type TaskFilter = 'open' | 'done' | 'all';
 
 const REMINDER_CHOICES = [0, 5, 10, 15, 30, 60, 1440];
@@ -148,6 +149,9 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
   const { lang } = useLanguage();
 
   const [tab, setTab] = useState<Tab>('tasks');
+  const [notifSort, setNotifSort] = useState<'priority' | 'newest'>('priority');
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
@@ -197,6 +201,9 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
     endDate: '',
     endTime: '',
     reminder: '15',
+    meetingLink: '',
+    notes: '',
+    invite: '',
   });
   const [eventDeleteTarget, setEventDeleteTarget] = useState<EventRecord | null>(null);
 
@@ -368,6 +375,18 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
     }
   };
 
+  const loadNotifications = async (): Promise<void> => {
+    setNotificationsLoading(true);
+    try {
+      const data = await apiFetch<{ notifications: any[] }>('/api/notifications');
+      setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
+    } catch {
+      // ignore
+    } finally {
+      setNotificationsLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (tab === 'tasks') void loadTasks();
     else if (tab === 'reminders') {
@@ -380,6 +399,7 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
     } else if (tab === 'calendar') void loadEvents(calMonth);
     else if (tab === 'chats') { void loadChats(); void loadChatFolders(); }
     else if (tab === 'workflow') void loadRules();
+    else if (tab === 'notifications') void loadNotifications();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, calMonth]);
 
@@ -411,7 +431,8 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
           priority: taskForm.priority,
         };
         const wasMine = Boolean(editing && editing.assigned_to === currentUser.id);
-        if (taskForm.assignMe !== wasMine) body.assigned_to = taskForm.assignMe ? currentUser.id : null;
+        if (taskForm.assignMe !== wasMine) body.assigned_to = taskForm.assignMe ? currentUser.id : ((taskForm as any).assignee || null);
+        body.shared_with_chat = Boolean((taskForm as any).sharedWithChat);
         await apiFetch(`/api/tasks/${encodeURIComponent(taskForm.id)}`, {
           method: 'PATCH',
           body: JSON.stringify(body),
@@ -433,7 +454,8 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
           title: taskForm.title.trim(),
           description: taskForm.description.trim(),
           due_at: dueIso,
-          assigned_to: taskForm.assignMe ? currentUser.id : null,
+          assigned_to: taskForm.assignMe ? currentUser.id : ((taskForm as any).assignee || null),
+          shared_with_chat: Boolean((taskForm as any).sharedWithChat),
           priority: taskForm.priority,
         }),
       });
@@ -591,6 +613,9 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
       endDate: toLocalDate(event.ends_at),
       endTime: toLocalTime(event.ends_at),
       reminder: String(event.reminder_minutes ?? 15),
+      meetingLink: String((event as any).meeting_link || ''),
+      notes: String((event as any).notes || ''),
+      invite: String((event as any).invite || ''),
     });
     setNotice('');
     setActionError('');
@@ -636,6 +661,9 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
       starts_at: startIso,
       ends_at: endIso,
       reminder_minutes: Number(eventForm.reminder) || 0,
+      meeting_link: eventForm.meetingLink.trim(),
+      notes: eventForm.notes.trim(),
+      invite: eventForm.invite.trim(),
     };
     if (eventForm.id) {
       await runAction('event-save', async () => {
@@ -643,7 +671,7 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
           method: 'PATCH',
           body: JSON.stringify({ ...payload, allow_past: true }),
         });
-        setEventForm({ id: '', title: '', description: '', date: '', time: '', endDate: '', endTime: '', reminder: '15' });
+        setEventForm({ id: '', title: '', description: '', date: '', time: '', endDate: '', endTime: '', reminder: '15', meetingLink: '', notes: '', invite: '' });
         await loadEvents(calMonth);
         setNotice(t('prodcenter.calendar.updated'));
       });
@@ -654,7 +682,7 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      setEventForm({ id: '', title: '', description: '', date: '', time: '', endDate: '', endTime: '', reminder: '15' });
+      setEventForm({ id: '', title: '', description: '', date: '', time: '', endDate: '', endTime: '', reminder: '15', meetingLink: '', notes: '', invite: '' });
       await loadEvents(calMonth);
       setNotice(t('prodcenter.calendar.created'));
     });
@@ -865,7 +893,7 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
       )}
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        {(['tasks', 'reminders', 'saved', 'calendar', 'chats', 'workflow'] as Tab[]).map((name) => (
+        {(['tasks', 'reminders', 'saved', 'calendar', 'chats', 'workflow', 'notifications'] as Tab[]).map((name) => (
           <button
             key={name}
             type="button"
@@ -930,6 +958,14 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
                 checked={taskForm.assignMe}
                 onChange={(e) => setTaskForm({ ...taskForm, assignMe: e.target.checked })}
               />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium">{t('prodcenter.tasks.assignee')}</span>
+              <input className="input min-h-[48px] w-full text-base" value={(taskForm as any).assignee || ''} onChange={(e) => setTaskForm({ ...taskForm, assignee: e.target.value } as any)} placeholder={t('prodcenter.tasks.assigneePlaceholder')} />
+            </label>
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-line p-3 cursor-pointer">
+              <span className="text-sm font-medium">{t('prodcenter.tasks.sharedWithChat')}</span>
+              <input type="checkbox" className="w-5 h-5 shrink-0" checked={Boolean((taskForm as any).sharedWithChat)} onChange={(e) => setTaskForm({ ...taskForm, sharedWithChat: e.target.checked } as any)} />
             </label>
             <div className="flex flex-col sm:flex-row gap-2">
               <button
@@ -1445,6 +1481,18 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
                 ))}
               </select>
             </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium">{t('prodcenter.calendar.meetingLink')}</span>
+              <input className="input min-h-[48px] w-full text-base" value={eventForm.meetingLink} onChange={(e) => setEventForm({ ...eventForm, meetingLink: e.target.value })} />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium">{t('prodcenter.calendar.invite')}</span>
+              <input className="input min-h-[48px] w-full text-base" value={eventForm.invite} onChange={(e) => setEventForm({ ...eventForm, invite: e.target.value })} />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium">{t('prodcenter.calendar.notes')}</span>
+              <textarea className="input min-h-[64px] w-full text-base" value={eventForm.notes} onChange={(e) => setEventForm({ ...eventForm, notes: e.target.value })} />
+            </label>
             <div className="flex flex-col sm:flex-row gap-2">
               <button
                 type="button"
@@ -1457,7 +1505,7 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
               {eventForm.id && (
                 <button
                   type="button"
-                  onClick={() => setEventForm({ id: '', title: '', description: '', date: '', time: '', endDate: '', endTime: '', reminder: '15' })}
+                  onClick={() => setEventForm({ id: '', title: '', description: '', date: '', time: '', endDate: '', endTime: '', reminder: '15', meetingLink: '', notes: '', invite: '' })}
                   className="btn btn-secondary min-h-[48px] flex-1 text-sm"
                 >
                   {t('common.cancel')}
@@ -1914,6 +1962,27 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
             </div>
           </div>
         </div>
+      )}
+
+      {tab === 'notifications' && (
+        <section className="card p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold">{t('prodcenter.notifications.title')}</h2>
+            <select value={notifSort} onChange={(e) => setNotifSort(e.target.value as any)} className="input text-xs w-auto">
+              <option value="priority">{t('prodcenter.notifications.priority')}</option>
+              <option value="newest">{t('prodcenter.notifications.newest')}</option>
+            </select>
+          </div>
+          {notificationsLoading && <div className="text-sm text-ink-3">{t('common.loading')}</div>}
+          {groupNotifications(notifications).map((g: any) => (
+            <div key={g.group} className="space-y-1">
+              <div className="text-xs font-semibold">{g.group} ({g.items.length})</div>
+              {(notifSort === 'priority' ? sortByPriority(g.items) : g.items).map((n: any) => (
+                <div key={n.id} className="card p-2 text-xs">{n.title || n.body}</div>
+              ))}
+            </div>
+          ))}
+        </section>
       )}
     </div>
   );

@@ -33,6 +33,7 @@ import {
   Sparkles,
   Square,
   Star,
+  Bell,
   Trash2,
   UserCheck,
   UserPlus,
@@ -51,6 +52,7 @@ import {
   ListOrdered,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { filterMessages } from '../lib/groupExtras';
 import { useT, useLanguage, t, getDeviceLanguage, formatDate, formatTime, formatDateTime, formatTemplate } from '../i18n';
 import { decryptE2eeMessage, isSuspiciousUrl } from '../lib/crypto';
 import { parseMessageFormatting, extractUrls, isValidLinkUrl, trimDraft, capDrafts } from '../lib/messageFormat';
@@ -228,6 +230,9 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   const speechUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ message: MessageRecord; scope: 'me' | 'everyone' } | null>(null);
   const [deleteChoiceMsg, setDeleteChoiceMsg] = useState<MessageRecord | null>(null);
+  const [chatNotifyOpen, setChatNotifyOpen] = useState(false);
+  const [chatMediaFilter, setChatMediaFilter] = useState('all');
+  const [chatNotifySettings, setChatNotifySettings] = useState<{ messages: boolean; mentions: boolean; calls: boolean; mute: string }>({ messages: true, mentions: true, calls: true, mute: 'off' });
   const [reportTarget, setReportTarget] = useState<{ targetType: 'user' | 'message' | 'conversation' | 'group'; targetId: string; label: string } | null>(null);
   const [reportReason, setReportReason] = useState('');
   const [reportError, setReportError] = useState<string | null>(null);
@@ -946,6 +951,11 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       return String(a.id).localeCompare(String(b.id));
     });
   }, [messages, offlineQueue, activeConversationId, currentUser.id]);
+
+  const filteredMessages = useMemo(() => {
+    if (chatMediaFilter === 'all' || !activeConv) return displayedMessages;
+    return filterMessages(displayedMessages as any, chatMediaFilter) as any;
+  }, [displayedMessages, chatMediaFilter, activeConv]);
 
   // Scam shield: soft warning for the newest incoming message only.
   const newestIncomingMsg = messages.length > 0 ? messages[messages.length - 1] : null;
@@ -2240,6 +2250,13 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   </button>
                 </div>
               )}
+              {activeConv.type === 'group' && (
+                <div className="flex gap-2 flex-wrap px-2 py-1">
+                  {['all', 'photos', 'files', 'links', 'voice'].map((f) => (
+                    <button key={f} type="button" onClick={() => setChatMediaFilter(f)} className={`chip text-xs ${chatMediaFilter === f ? 'chip-active' : ''}`}>{t(f)}</button>
+                  ))}
+                </div>
+              )}
               {loadingMsgs && messages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-sm text-ink-3 gap-2 py-10">
                   <span className="w-5 h-5 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden="true" />
@@ -2256,7 +2273,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   </p>
                 </div>
               ) : (
-                displayedMessages.map((m, idx) => {
+                filteredMessages.map((m: any, idx: number) => {
                   const isMine = m.sender_id === currentUser.id;
                   const poll = m.metadata?.poll as
                     | { question: string; closed: boolean; options: Array<{ id: string; label: string; votes: string[] }> }
@@ -2716,7 +2733,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
 
                         {/* Reactions + Message Action Row */}
                         <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                          {m.reactions.map((r) => (
+                          {m.reactions.map((r: any) => (
                             <button
                               key={r.emoji}
                               type="button"
@@ -2772,6 +2789,28 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               >
                                 <Star className={`w-3.5 h-3.5 ${m.is_starred ? 'fill-current' : ''}`} />
                               </button>
+                              {isMine && (
+                                <select
+                                  aria-label={t('Remind me later')}
+                                  onChange={async (e) => {
+                                    const v = e.target.value;
+                                    if (!v) return;
+                                    const now = Date.now();
+                                    const when = v === '1h' ? new Date(now + 3600000).toISOString()
+                                      : v === '3h' ? new Date(now + 10800000).toISOString()
+                                      : new Date(now + 86400000).toISOString();
+                                    await apiFetch('/api/reminders', { method: 'POST', body: JSON.stringify({ target_type: 'message', target_id: m.id, remind_at: when, note: m.body }) });
+                                    showActionNotice(t('Reminder set.'));
+                                    e.target.value = '';
+                                  }}
+                                  className="text-[10px] input w-auto"
+                                >
+                                  <option value="">{t('Remind me later')}</option>
+                                  <option value="1h">{t('1 hour')}</option>
+                                  <option value="3h">{t('3 hours')}</option>
+                                  <option value="tomorrow">{t('Tomorrow')}</option>
+                                </select>
+                              )}
                               <button
                                 type="button"
                                 aria-label={m.is_pinned ? t('Unpin message') : t('Pin message')}
@@ -3620,6 +3659,27 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={async () => {
+                  const current = Boolean((activeConv as any).chat_priority === 'high' || (activeConv as any).priority === 'high');
+                  await apiFetch(`/api/conversations/${activeConv.id}`, { method: 'PATCH', body: JSON.stringify({ chat_priority: current ? 'normal' : 'high' }) });
+                  await onRefreshConversations();
+                  setShowSafetyModal(false);
+                }}
+                className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
+              >
+                <span>{t('High priority chat')}</span>
+                <Star className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => { setShowSafetyModal(false); setChatNotifyOpen(true); }}
+                className="w-full min-h-[46px] px-4 rounded-2xl surface-2 text-sm font-medium flex items-center justify-between hover:bg-[var(--surface-3)] transition-colors"
+              >
+                <span>{t('Notifications')}</span>
+                <Bell className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
                   await apiFetch(`/api/conversations/${activeConv.id}`, { method: 'PATCH', body: JSON.stringify({ archived: !activeConv.archived }) });
                   await onRefreshConversations();
                   setShowSafetyModal(false);
@@ -3884,6 +3944,26 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               )}
               <button type="button" onClick={() => setDeleteChoiceMsg(null)} className="btn btn-secondary min-h-[42px] w-full text-xs">{t('Cancel')}</button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {chatNotifyOpen && activeConv && (
+        <div role="dialog" aria-modal="true" className="sheet-overlay" onClick={() => setChatNotifyOpen(false)}>
+          <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h2 className="font-display text-lg font-bold">{t('Notifications')}</h2>
+            <button type="button" onClick={async () => { const d = await apiFetch<{ settings: any }>(`/api/conversations/${activeConv.id}/notifications`); setChatNotifySettings({ messages: d.settings?.messages !== false, mentions: d.settings?.mentions !== false, calls: d.settings?.calls !== false, mute: 'off' }); }} className="btn btn-soft text-xs">{t('Load')}</button>
+            <label className="flex items-center justify-between"><span>{t('Messages')}</span><input type="checkbox" checked={chatNotifySettings.messages} onChange={(e) => setChatNotifySettings({ ...chatNotifySettings, messages: e.target.checked })} /></label>
+            <label className="flex items-center justify-between"><span>{t('Mentions')}</span><input type="checkbox" checked={chatNotifySettings.mentions} onChange={(e) => setChatNotifySettings({ ...chatNotifySettings, mentions: e.target.checked })} /></label>
+            <label className="flex items-center justify-between"><span>{t('Calls')}</span><input type="checkbox" checked={chatNotifySettings.calls} onChange={(e) => setChatNotifySettings({ ...chatNotifySettings, calls: e.target.checked })} /></label>
+            <select value={chatNotifySettings.mute} onChange={(e) => setChatNotifySettings({ ...chatNotifySettings, mute: e.target.value })} className="input text-xs">
+              <option value="off">{t('Off')}</option>
+              <option value="1h">{t('1 hour')}</option>
+              <option value="8h">{t('8 hours')}</option>
+              <option value="1w">{t('1 week')}</option>
+              <option value="always">{t('Always')}</option>
+            </select>
+            <button type="button" onClick={async () => { await apiFetch(`/api/conversations/${activeConv.id}/notifications`, { method: 'PUT', body: JSON.stringify(chatNotifySettings) }); setChatNotifyOpen(false); }} className="btn btn-primary text-xs">{t('Save')}</button>
           </div>
         </div>
       )}

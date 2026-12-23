@@ -605,6 +605,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {tab === 'notifications' && (
             <div className="space-y-5">
               <h1 className="font-display text-2xl font-bold">{t("Notifications & Web Push")}</h1>
+              <button type="button" onClick={async () => { const d = await apiFetch<{ messages: any[] }>('/api/messages/important'); alert(d.messages?.length || 0); }} className="btn btn-soft text-xs">{t('Important messages')}</button>
               <div className="space-y-3">
                 {(
                   [
