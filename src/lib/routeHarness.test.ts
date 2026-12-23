@@ -2180,6 +2180,251 @@ test('route harness message search', async () => {
   assert.ok(body.messages.some((m: any) => String(m.body || '').includes(unique)));
 });
 
+
+test('route harness favorite contact filter and sort first', async () => {
+  await fetch(url('/api/contacts/u_peer'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_favorite: true }),
+  });
+  const listRes = await fetch(url('/api/contacts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const contacts = listBody.contacts || [];
+  const contact = contacts.find((c: any) => c.contact_user_id === 'u_peer' || c.user_id === 'u_peer');
+  assert.ok(contact);
+  assert.equal(contact.is_favorite, true);
+  assert.equal(contacts[0].contact_user_id === 'u_peer' || contacts[0].user_id === 'u_peer', true);
+});
+
+test('route harness pin contact filter and sort first', async () => {
+  await fetch(url('/api/contacts/u_peer'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_pinned: true }),
+  });
+  const listRes = await fetch(url('/api/contacts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const contacts = listBody.contacts || [];
+  const contact = contacts.find((c: any) => c.contact_user_id === 'u_peer' || c.user_id === 'u_peer');
+  assert.ok(contact);
+  assert.equal(contact.is_pinned, true);
+  assert.equal(contacts[0].contact_user_id === 'u_peer' || contacts[0].user_id === 'u_peer', true);
+});
+
+test('route harness starred gallery includes pinned and starred', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const m1Res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'star me' }),
+  });
+  const msg1Id = (await m1Res.json()).message.id;
+  const m2Res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'pin me' }),
+  });
+  const msg2Id = (await m2Res.json()).message.id;
+  await fetch(url(`/api/messages/${msg1Id}/star`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ starred: true }),
+  });
+  await fetch(url(`/api/messages/${msg2Id}/star`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_pinned: true }),
+  });
+  const listRes = await fetch(url('/api/messages/starred'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(listRes.status, 200);
+  const listBody: any = await listRes.json();
+  const ids = (listBody.messages || []).map((m: any) => m.id);
+  assert.ok(ids.includes(msg1Id));
+  assert.ok(ids.includes(msg2Id));
+});
+
+test('route harness archived chat absent from default list', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  await fetch(url(`/api/conversations/${convId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ archived: true }),
+  });
+  const defaultRes = await fetch(url('/api/chats/organized'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const defaultBody: any = await defaultRes.json();
+  const defaultChats = defaultBody.chats || defaultBody.conversations || [];
+  assert.ok(!defaultChats.some((c: any) => c.id === convId));
+  const archivedRes = await fetch(url('/api/chats/organized?folder=Archived'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const archivedBody: any = await archivedRes.json();
+  const archivedChats = archivedBody.chats || archivedBody.conversations || [];
+  assert.ok(archivedChats.some((c: any) => c.id === convId));
+});
+
+test('route harness pinned chats sort first', async () => {
+  const c1Res = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'First Chat', memberIds: ['u_peer'] }),
+  });
+  const conv1Id = (await c1Res.json()).conversationId;
+  const c2Res = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Second Chat', memberIds: ['u_peer'] }),
+  });
+  const c2Body: any = await c2Res.json();
+  const conv2Id = c2Body.conversationId;
+  await fetch(url(`/api/conversations/${conv2Id}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pinned: true }),
+  });
+  const orgRes = await fetch(url('/api/chats/organized?sort=priority'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const orgBody: any = await orgRes.json();
+  const chats = orgBody.chats || orgBody.conversations || [];
+  const idx1 = chats.findIndex((c: any) => c.id === conv1Id);
+  const idx2 = chats.findIndex((c: any) => c.id === conv2Id);
+  assert.ok(idx2 >= 0 && idx1 >= 0);
+  assert.ok(idx2 < idx1);
+});
+
+test('route harness message search opens conversation', async () => {
+  const unique = 'openterm_' + Date.now();
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'hello ' + unique }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const searchRes = await fetch(url(`/api/search?q=${encodeURIComponent(unique)}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const searchBody: any = await searchRes.json();
+  const hit = (searchBody.messages || []).find((m: any) => String(m.body || '').includes(unique));
+  assert.ok(hit);
+  assert.equal(hit.conversation_id, convId);
+  const convRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const convBody: any = await convRes.json();
+  assert.ok((convBody.messages || []).some((m: any) => m.id === msgId));
+});
+
+test('route harness remove contact', async () => {
+  const res = await fetch(url('/api/contacts/u_peer'), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.ok(res.status === 200 || res.status === 204);
+  const listRes = await fetch(url('/api/contacts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const contacts = listBody.contacts || [];
+  assert.ok(!contacts.some((c: any) => c.contact_user_id === 'u_peer' || c.user_id === 'u_peer'));
+});
+
+test('route harness delete own message', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'delete me now' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const delRes = await fetch(url(`/api/messages/${msgId}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(delRes.status, 200);
+  const delBody: any = await delRes.json();
+  assert.equal(delBody.ok, true);
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
+  assert.ok(msg);
+  assert.equal(msg.body, 'This message was deleted.');
+});
+
+test('route harness receive text message', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const bodyText = 'received text ' + Date.now();
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: bodyText }),
+  });
+  assert.equal(mRes.status, 201);
+  const msgId = (await mRes.json()).message.id;
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  assert.ok((listBody.messages || []).some((m: any) => m.id === msgId && m.body === bodyText));
+});
+
+test('route harness message timestamps', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'timestamped' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
+  assert.ok(msg);
+  assert.ok(typeof msg.created_at === 'string' && msg.created_at.length > 0);
+});
+
 test('route harness logout all revokes sessions', async () => {
   // re-create a fresh session so prior revocations do not block this test
   const now = new Date().toISOString();

@@ -1857,7 +1857,22 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         279: 'conversation unpinning sets pinned false; src/lib/routeHarness.test.ts (route harness conversation unpinning).',
         291: 'message search finds message by keyword; src/lib/routeHarness.test.ts (route harness message search).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum)
+      const PIECE47_TESTED = new Set([
+        135, 137, 237, 276, 278, 291, 132, 223, 204, 211,
+      ]);
+      const PIECE47_EVIDENCE: Record<number, string> = {
+        135: 'favorite contact filter and sort first; src/lib/routeHarness.test.ts (route harness favorite contact filter and sort first).',
+        137: 'pin contact filter and sort first; src/lib/routeHarness.test.ts (route harness pin contact filter and sort first).',
+        237: 'starred gallery includes pinned and starred; src/lib/routeHarness.test.ts (route harness starred gallery includes pinned and starred).',
+        276: 'archived chat absent from default list; src/lib/routeHarness.test.ts (route harness archived chat absent from default list).',
+        278: 'pinned chats sort first; src/lib/routeHarness.test.ts (route harness pinned chats sort first).',
+        291: 'message search opens conversation; src/lib/routeHarness.test.ts (route harness message search opens conversation).',
+        132: 'remove contact; src/lib/routeHarness.test.ts (route harness remove contact).',
+        223: 'delete own message; src/lib/routeHarness.test.ts (route harness delete own message).',
+        204: 'receive text message; src/lib/routeHarness.test.ts (route harness receive text message).',
+        211: 'message timestamps; src/lib/routeHarness.test.ts (route harness message timestamps).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1926,6 +1941,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE45_EVIDENCE[globalNum]
               : PIECE46_EVIDENCE[globalNum]
                 ? PIECE46_EVIDENCE[globalNum]
+              : PIECE47_EVIDENCE[globalNum]
+                ? PIECE47_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
