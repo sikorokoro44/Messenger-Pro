@@ -32,7 +32,7 @@ jobs:
           arch: x86_64
           profile: pixel_5
           disable-animations: true
-          emulator-options: -no-window
+          emulator-options: "-no-window"
           script: |
             adb wait-for-device
             cd android && gradle assembleDebug
