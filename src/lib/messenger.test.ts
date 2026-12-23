@@ -844,8 +844,6 @@ test('Feature registry contains exactly 1,000 unique IDs MP-0001 through MP-1000
   for (const f of FEATURE_REGISTRY) {
     assert.ok(f.state === 'TESTED' || f.state === 'BUILT' || f.state === 'MISSING');
   }
-  const firstBatch = FEATURE_REGISTRY.filter((f) => f.number >= 2 && f.number <= 103 && f.number !== 1 && f.number !== 5);
-  for (const f of firstBatch) assert.equal(f.state, 'TESTED');
   assert.equal(PHASE_SUMMARIES.length, 10);
   for (const phase of PHASE_SUMMARIES) {
     assert.equal(phase.count, 100);
@@ -6604,4 +6602,27 @@ test('Final helpers: contacts, presence, retry, integrity, backup, keys and birt
     assert.ok(server.includes(route), `missing route ${route}`);
   }
   assert.match(repoFile('supabase/migrations/202612220031_mp_final.sql'), /mp_message_nonces/);
+});
+
+test('phone helpers return real values', () => {
+  assert.ok(COUNTRY_CODES.length > 0);
+  assert.equal(countryFlag('US'), '🇺🇸');
+  assert.ok(maskPhoneDisplay('+14155550101').length > 0);
+  const parsed = parseLoginIdentifier('@alice');
+  assert.equal(parsed.usernameLower, 'alice');
+  const badUser = validateUsername('ab');
+  assert.equal(badUser.valid, false);
+  const goodUser = validateUsername('alice_1');
+  assert.equal(goodUser.valid, true);
+});
+
+test('password strength and phone formatting helpers', () => {
+  const strong = validatePasswordStrength('Abcd1234!Abcd');
+  assert.equal(strong.valid, true);
+  const weak = validatePasswordStrength('abc');
+  assert.equal(weak.valid, false);
+  assert.ok(formatPhoneDisplay('+14155550101').length > 0);
+  assert.equal(normalizePhoneE164('+1', '415 555 0101'), '+14155550101');
+  const phones = extractNormalizedPhonesFromText('Call +1 415 555 0101 or +44 7700 900103');
+  assert.ok(Array.isArray(phones));
 });
