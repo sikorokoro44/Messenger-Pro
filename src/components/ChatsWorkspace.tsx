@@ -456,7 +456,13 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     }
     const voices = window.speechSynthesis.getVoices();
     const ttsVoices = voices.map((v) => ({ lang: v.lang, name: v.name, voiceURI: v.voiceURI, localService: v.localService, default: v.default }));
-    const voice = pickVoiceForLanguage(lang as 'en' | 'ss', ttsVoices);
+    const readLang = (localStorage.getItem('mp_read_aloud_lang') as 'ss' | 'en') || 'ss';
+    const readSpeed = Number(localStorage.getItem('mp_read_aloud_speed') || '1');
+    const hasSiswati = ttsVoices.some((v) => String(v.lang || '').toLowerCase().startsWith('ss'));
+    if (readLang === 'ss' && !hasSiswati) {
+      showActionNotice(t('siSwati voice is not on this phone. Install it in Android settings.'));
+    }
+    const voice = pickVoiceForLanguage(readLang, ttsVoices);
     if (!voice) {
       showActionNotice(t('This phone cannot speak this language.'));
       return;
@@ -472,6 +478,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     const v = voices.find((vv) => vv.voiceURI === voice.voiceURI);
     if (v) utterance.voice = v;
     utterance.lang = voice.lang;
+    utterance.rate = readSpeed;
     utterance.onend = () => {
       setIsSpeaking(false);
       setReadingMessageId(null);
@@ -2306,11 +2313,36 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               >
                 <div className="min-w-0">
                   <div className="font-semibold">{t('scam.title')}</div>
+                  <div className="mt-1">{t('This looks like a scam. Do not send money or your PIN.')}</div>
                   <ul className="mt-1 space-y-0.5 list-disc list-inside">
                     <li>{t('scam.tip1')}</li>
                     <li>{t('scam.tip2')}</li>
                     <li>{t('scam.tip3')}</li>
                   </ul>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          const key = newestIncomingMsg?.sender_id || 'unknown';
+                          const list = JSON.parse(localStorage.getItem('mp_reported_numbers') || '[]');
+                          if (!list.includes(key)) list.push(key);
+                          localStorage.setItem('mp_reported_numbers', JSON.stringify(list));
+                        } catch { /* ignore */ }
+                        setDismissedScamBannerId(newestIncomingMsg ? newestIncomingMsg.id : null);
+                      }}
+                      className="px-2 py-1 rounded-lg border border-amber-400 text-xs font-semibold"
+                    >
+                      {t('Report this number')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDismissedScamBannerId(newestIncomingMsg ? newestIncomingMsg.id : null)}
+                      className="px-2 py-1 rounded-lg border border-amber-400 text-xs font-semibold"
+                    >
+                      {t('I am sure, continue')}
+                    </button>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -2988,7 +3020,13 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 type="button"
                                 aria-label={t("Read aloud")}
                                 title={t("Read aloud")}
-                                onClick={() => speakText(messageText(m), m.id)}
+                                onClick={() => {
+                                  if (isE2eeBody(m.body) && !decryptedPayloads[m.id]) {
+                                    showActionNotice(t('Cannot read this message on this phone.'));
+                                    return;
+                                  }
+                                  speakText(messageText(m), m.id);
+                                }}
                                 className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
                                 <Volume2 className="w-3.5 h-3.5" />

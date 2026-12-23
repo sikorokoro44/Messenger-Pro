@@ -101,6 +101,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [appLockCurrentSecret, setAppLockCurrentSecret] = useState('');
   const [passkeys, setPasskeys] = useState<Array<{ id: string; credential_id: string; device_label: string; created_at: string; last_used_at: string | null }>>([]);
   const [passkeyLabel, setPasskeyLabel] = useState(t('Device Fingerprint / Passkey'));
+  const [scamShieldEnabled, setScamShieldEnabled] = useState(() => {
+    try { return localStorage.getItem('mp_scam_shield_enabled') !== 'false'; } catch { return true; }
+  });
+  const [reportedNumbers, setReportedNumbers] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem('mp_reported_numbers') || '[]'); } catch { return []; }
+  });
+  const [readAloudLang, setReadAloudLang] = useState<'ss' | 'en'>(() => {
+    try { return (localStorage.getItem('mp_read_aloud_lang') as 'ss' | 'en') || 'ss'; } catch { return 'ss'; }
+  });
+  const [readAloudSpeed, setReadAloudSpeed] = useState<number>(() => {
+    try { return Number(localStorage.getItem('mp_read_aloud_speed') || '1'); } catch { return 1; }
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem('mp_scam_shield_enabled', String(scamShieldEnabled)); } catch { /* ignore */ }
+  }, [scamShieldEnabled]);
+  useEffect(() => {
+    try { localStorage.setItem('mp_reported_numbers', JSON.stringify(reportedNumbers)); } catch { /* ignore */ }
+  }, [reportedNumbers]);
+  useEffect(() => {
+    try { localStorage.setItem('mp_read_aloud_lang', readAloudLang); } catch { /* ignore */ }
+  }, [readAloudLang]);
+  useEffect(() => {
+    try { localStorage.setItem('mp_read_aloud_speed', String(readAloudSpeed)); } catch { /* ignore */ }
+  }, [readAloudSpeed]);
   const [pushStatus, setPushStatus] = useState<{ subscribed: boolean; count: number }>({ subscribed: false, count: 0 });
   const [browserPushPermission, setBrowserPushPermission] = useState<string>(
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
@@ -737,6 +762,47 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     ))}
                   </ul>
                 )}
+              </div>
+
+              {/* Scam shield */}
+              <div className="card p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-sm flex items-center gap-2">
+                      <Shield className="w-4 h-4 accent-text" /> {t('Scam shield')}
+                    </div>
+                    <p className="text-xs text-ink-3 mt-0.5">{t('Checks run on the phone.')}</p>
+                  </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={scamShieldEnabled}
+                      onChange={(e) => setScamShieldEnabled(e.target.checked)}
+                    />
+                    {t('On')}
+                  </label>
+                </div>
+                <div className="space-y-1">
+                  <div className="text-xs font-semibold">{t('Reported numbers')}</div>
+                  {reportedNumbers.length === 0 ? (
+                    <p className="text-xs text-ink-3">{t('No reported numbers.')}</p>
+                  ) : (
+                    <ul className="text-xs space-y-1">
+                      {reportedNumbers.map((n) => (
+                        <li key={n} className="flex items-center justify-between gap-2">
+                          <span className="font-mono">{n}</span>
+                          <button
+                            type="button"
+                            onClick={() => setReportedNumbers((prev) => prev.filter((x) => x !== n))}
+                            className="text-xs text-red-600"
+                          >
+                            {t('Remove')}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </div>
 
               {/* TOTP 2FA */}
@@ -1435,6 +1501,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onChange={(e) => patchSettings({ reduced_motion: e.target.checked })}
                 />
               </label>
+
+              <div className="card p-4 sm:p-5 space-y-3">
+                <div className="font-semibold text-sm">{t('Read aloud language')}</div>
+                <select
+                  value={readAloudLang}
+                  onChange={(e) => setReadAloudLang(e.target.value as 'ss' | 'en')}
+                  className="input text-sm"
+                >
+                  <option value="ss">{t('siSwati')}</option>
+                  <option value="en">{t('English')}</option>
+                </select>
+                <div className="space-y-1">
+                  <span className="text-xs text-ink-3">{t('Speed')}</span>
+                  <input
+                    type="range"
+                    min="0.5"
+                    max="2"
+                    step="0.1"
+                    value={readAloudSpeed}
+                    onChange={(e) => setReadAloudSpeed(Number(e.target.value))}
+                    className="w-full"
+                  />
+                </div>
+              </div>
             </div>
           )}
 
