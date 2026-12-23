@@ -2326,6 +2326,7 @@ export const en: Dictionary = {
   'statussocial.saveMedia': 'Save media',
   'statussocial.confirmDeleteStatus': 'Delete this status?',
   'statussocial.feedTitle': 'Social feed',
+  'statussocial.trending': 'Trending',
   'statussocial.recent': 'Recent',
   'statussocial.top': 'Top',
   'statussocial.searchFeed': 'Search feed',

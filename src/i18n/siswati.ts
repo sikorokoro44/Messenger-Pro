@@ -2337,6 +2337,7 @@ export const siswati: Dictionary = {
   'statussocial.saveMedia': 'Gcina imidiya',
   'statussocial.confirmDeleteStatus': 'Sula lesimo?',
   'statussocial.feedTitle': 'Kuphakela kwetenhlalo',
+  'statussocial.trending': 'Kudvuma',
   'statussocial.recent': 'Kwakamuva',
   'statussocial.top': 'Kwetfula',
   'statussocial.searchFeed': 'Phenya kuphakela',

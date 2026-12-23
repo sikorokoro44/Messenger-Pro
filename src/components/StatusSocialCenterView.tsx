@@ -935,14 +935,20 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
             </div>
             <div className="flex items-center gap-2 text-xs flex-wrap">
               <span>{t('statussocial.duration')}</span>
-              {[6, 12, 24].map((h) => (
+              {[
+                { v: 5 / 3600, label: '5s' },
+                { v: 15 / 3600, label: '15s' },
+                { v: 30 / 3600, label: '30s' },
+                { v: 6, label: '6h' },
+                { v: 24, label: '24h' },
+              ].map((opt) => (
                 <button
-                  key={h}
+                  key={opt.label}
                   type="button"
-                  onClick={() => setStatusDuration(h)}
-                  className={`px-2 py-1 rounded-lg border ${statusDuration === h ? 'accent-bg text-white' : 'border-line'}`}
+                  onClick={() => setStatusDuration(opt.v)}
+                  className={`px-2 py-1 rounded-lg border ${statusDuration === opt.v ? 'accent-bg text-white' : 'border-line'}`}
                 >
-                  {h}h
+                  {opt.label}
                 </button>
               ))}
             </div>
@@ -1095,6 +1101,12 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
           </select>
           <input value={feedSearch} onChange={(e) => setFeedSearch(e.target.value)} placeholder={t('statussocial.searchFeed')} className="input text-xs w-32" />
           <button type="button" className="btn btn-soft text-xs" onClick={() => loadFeed(0)}>{t('common.search')}</button>
+          <button type="button" className="btn btn-soft text-xs" onClick={async () => {
+            try {
+              const data = await apiFetch<{ posts: any[] }>('/api/social/trending');
+              setPosts(Array.isArray(data.posts) ? data.posts : []);
+            } catch { /* ignore */ }
+          }}>{t('statussocial.trending')}</button>
         </div>
       </div>
 
