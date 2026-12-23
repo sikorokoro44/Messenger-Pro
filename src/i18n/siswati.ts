@@ -2610,4 +2610,12 @@ export const siswati: Dictionary = {
   'Remove this participant?': 'Susa lomuntfu?',
   'Full screen': 'Sikrini sonkhe',
   'Full screen is unavailable.': 'Asikho sikrini sonkhe.',
+
+  'statussocial.songName': 'Libito leliculo',
+  'statussocial.artistName': 'Umtfoli',
+  'statussocial.addToSequence': 'Engeta kulandzelana',
+  'statussocial.sequence': 'Kulandzelana',
+  'statussocial.preview': 'Kubuka',
+  'statussocial.prev': 'Lokudlule',
+  'statussocial.next': 'Lokulandzelako',
 };

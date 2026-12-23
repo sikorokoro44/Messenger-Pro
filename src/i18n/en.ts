@@ -2599,4 +2599,12 @@ export const en: Dictionary = {
   'Remove this participant?': 'Remove this participant?',
   'Full screen': 'Full screen',
   'Full screen is unavailable.': 'Full screen is unavailable.',
+
+  'statussocial.songName': 'Song name',
+  'statussocial.artistName': 'Artist',
+  'statussocial.addToSequence': 'Add to sequence',
+  'statussocial.sequence': 'Sequence',
+  'statussocial.preview': 'Preview',
+  'statussocial.prev': 'Previous',
+  'statussocial.next': 'Next',
 };

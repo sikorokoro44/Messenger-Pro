@@ -52,6 +52,13 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
   const [statusLocation, setStatusLocation] = useState('');
   const [statusCaption, setStatusCaption] = useState('');
   const [statusAllowDownload, setStatusAllowDownload] = useState(true);
+  const [statusFontFamily, setStatusFontFamily] = useState('sans');
+  const [statusBold, setStatusBold] = useState(false);
+  const [statusItalic, setStatusItalic] = useState(false);
+  const [statusTextColor, setStatusTextColor] = useState('#ffffff');
+  const [statusMusicSong, setStatusMusicSong] = useState('');
+  const [statusMusicArtist, setStatusMusicArtist] = useState('');
+  const [statusQueue, setStatusQueue] = useState<Array<Record<string, unknown>>>([]);
   const [selectedStatus, setSelectedStatus] = useState<StatusUpdateRecord | null>(null);
   const [statusViewers, setStatusViewers] = useState<Array<Record<string, unknown>>>([]);
   const [statusViewersLoading, setStatusViewersLoading] = useState(false);
@@ -266,33 +273,54 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
     if (tab === 'activity') loadActivity();
   }, [activityPeriod]);
 
+  const buildCaption = (extra?: string) => {
+    const parts = [statusCaption.trim(), extra, statusMusicSong.trim() ? `Song: ${statusMusicSong.trim()}${statusMusicArtist.trim() ? ` - ${statusMusicArtist.trim()}` : ''}` : ''].filter(Boolean);
+    return parts.join(' | ') || null;
+  };
+
+  const publishOne = async (text: string) => {
+    await apiFetch('/api/statuses', {
+      method: 'POST',
+      body: JSON.stringify({
+        kind: 'text',
+        body: text.trim(),
+        content: text.trim(),
+        background: statusColor,
+        bg_color: statusColor,
+        font_size: statusFontSize,
+        audience: statusAudience,
+        duration_hours: statusDuration,
+        location_tag: statusLocation.trim() || null,
+        caption: buildCaption(),
+        allow_download: statusAllowDownload,
+      }),
+    });
+  };
+
   const publishStatus = async () => {
-    if (!statusText.trim()) return;
+    const items = [statusText.trim(), ...statusQueue.map((q) => String(q.text || ''))].filter(Boolean);
+    if (items.length === 0) return;
     try {
-      await apiFetch('/api/statuses', {
-        method: 'POST',
-        body: JSON.stringify({
-          kind: 'text',
-          body: statusText.trim(),
-          content: statusText.trim(),
-          background: statusColor,
-          bg_color: statusColor,
-          font_size: statusFontSize,
-          audience: statusAudience,
-          duration_hours: statusDuration,
-          location_tag: statusLocation.trim() || null,
-          caption: statusCaption.trim() || null,
-          allow_download: statusAllowDownload,
-        }),
-      });
+      for (const item of items) {
+        await publishOne(item);
+      }
       setStatusText('');
       setStatusLocation('');
       setStatusCaption('');
+      setStatusMusicSong('');
+      setStatusMusicArtist('');
+      setStatusQueue([]);
       setComposingStatus(false);
       await loadStatuses();
     } catch (e) {
       setStatusError((e as Error).message || t('common.error'));
     }
+  };
+
+  const addToQueue = () => {
+    if (!statusText.trim()) return;
+    setStatusQueue((prev) => [...prev, { text: statusText.trim() }]);
+    setStatusText('');
   };
 
   const removeStatus = async (id: string) => {
@@ -756,7 +784,41 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
               placeholder={t('statussocial.statusText')}
               className="input text-sm"
               rows={3}
+              style={{ fontWeight: statusBold ? 'bold' : 'normal', fontStyle: statusItalic ? 'italic' : 'normal', color: statusTextColor, fontFamily: statusFontFamily === 'serif' ? 'serif' : statusFontFamily === 'mono' ? 'monospace' : 'sans-serif' }}
             />
+            <div className="flex flex-wrap gap-2 text-xs">
+              <button type="button" onClick={() => setStatusBold((b) => !b)} className={`px-2 py-1 rounded border ${statusBold ? 'accent-bg text-white' : 'border-line'}`}>B</button>
+              <button type="button" onClick={() => setStatusItalic((b) => !b)} className={`px-2 py-1 rounded border ${statusItalic ? 'accent-bg text-white' : 'border-line'}`}>I</button>
+              <input type="color" value={statusTextColor} onChange={(e) => setStatusTextColor(e.target.value)} className="w-8 h-8" />
+              <select value={statusFontFamily} onChange={(e) => setStatusFontFamily(e.target.value)} className="input w-auto text-xs">
+                <option value="sans">Sans</option>
+                <option value="serif">Serif</option>
+                <option value="mono">Mono</option>
+              </select>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {['😀','🔥','❤️','👏','🎉','😮','😢','✨'].map((em) => (
+                <button key={em} type="button" onClick={() => setStatusText((prev) => `${prev}${em}`)} className="px-2 py-1 rounded bg-[var(--surface-2)]">{em}</button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input value={statusMusicSong} onChange={(e) => setStatusMusicSong(e.target.value)} placeholder={t('statussocial.songName')} className="input text-xs" />
+              <input value={statusMusicArtist} onChange={(e) => setStatusMusicArtist(e.target.value)} placeholder={t('statussocial.artistName')} className="input text-xs" />
+            </div>
+            <button type="button" onClick={addToQueue} className="btn btn-secondary text-xs w-full">{t('statussocial.addToSequence')}</button>
+            {statusQueue.length > 0 && (
+              <div className="surface-2 rounded-lg p-2 text-xs space-y-1">
+                <div className="font-semibold">{t('statussocial.sequence')}: {statusQueue.length + (statusText.trim() ? 1 : 0)}</div>
+                {statusQueue.map((q, idx) => (
+                  <div key={idx}>{idx + 2}. {String(q.text)}</div>
+                ))}
+              </div>
+            )}
+            <div className="rounded-xl p-4 min-h-[80px] flex items-center justify-center text-center" style={{ backgroundColor: statusColor }}>
+              <span style={{ color: statusTextColor, fontWeight: statusBold ? 'bold' : 'normal', fontStyle: statusItalic ? 'italic' : 'normal', fontFamily: statusFontFamily === 'serif' ? 'serif' : statusFontFamily === 'mono' ? 'monospace' : 'sans-serif' }}>
+                {statusText || t('statussocial.preview')}
+              </span>
+            </div>
             <input
               value={statusLocation}
               onChange={(e) => setStatusLocation(e.target.value)}
@@ -840,6 +902,24 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
             </div>
             {selectedStatus.location_tag && <div className="text-xs text-ink-3">{selectedStatus.location_tag}</div>}
             {selectedStatus.caption && <div className="text-xs text-ink-2">{selectedStatus.caption}</div>}
+            {(() => {
+              const mine = statuses.filter((s) => String(s.user_id) === currentUser.id);
+              const idx = mine.findIndex((s) => s.id === selectedStatus.id);
+              if (idx < 0 || mine.length < 2) return null;
+              const pct = ((idx + 1) / mine.length) * 100;
+              return (
+                <div className="space-y-1">
+                  <div className="h-1 rounded bg-[var(--surface-2)] overflow-hidden">
+                    <div className="h-full bg-[var(--accent-color)]" style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="flex justify-between text-[10px] text-ink-3">
+                    <button type="button" disabled={idx === 0} onClick={() => setSelectedStatus(mine[idx - 1])} className="disabled:opacity-40">{t('statussocial.prev')}</button>
+                    <span>{idx + 1}/{mine.length}</span>
+                    <button type="button" disabled={idx === mine.length - 1} onClick={() => setSelectedStatus(mine[idx + 1])} className="disabled:opacity-40">{t('statussocial.next')}</button>
+                  </div>
+                </div>
+              );
+            })()}
             <div className="text-xs text-ink-3 font-mono">
               {formatDateTime(new Date(selectedStatus.created_at), lang)} · {t('statussocial.expires')} {formatDateTime(new Date(selectedStatus.expires_at), lang)}
             </div>
