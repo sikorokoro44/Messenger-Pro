@@ -1,0 +1,55 @@
+name: Robot phone
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'src/**'
+
+jobs:
+  robot-phone:
+    name: Robot phone: install and open
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: |
+            cd android && gradle assembleDebug
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb wait-for-device
+            adb shell am start -n com.messengerpro.app/.MainActivity
+            sleep 20
+            adb shell dumpsys activity activities | grep -i com.messengerpro.app > dumpsys.txt || true
+            adb logcat -d > logcat.txt
+            if grep -E "FATAL EXCEPTION|AndroidRuntime" logcat.txt; then exit 1; fi
+            if ! grep -q "com.messengerpro.app" dumpsys.txt; then exit 1; fi
+            adb exec-out screencap -p > robot-phone.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: robot-phone-artifacts
+          path: |
+            logcat.txt
+            robot-phone.png
+      - name: Print artifact link
+        if: always()
+        run: echo "Artifact: robot-phone-artifacts"
