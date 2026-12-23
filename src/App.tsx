@@ -17,6 +17,8 @@ import {
   ShieldAlert,
   User,
   Users,
+  Wallet,
+  Bluetooth,
   X,
 } from 'lucide-react';
 import { apiFetch, createWebSocketClient, setAccessToken, tryRefreshSession } from './lib/api';
@@ -35,6 +37,8 @@ const StatusView = lazy(() => import('./components/StatusView').then((m) => ({ d
 const ProductivityView = lazy(() => import('./components/ProductivityView').then((m) => ({ default: m.ProductivityView })));
 const AiAssistantView = lazy(() => import('./components/AiAssistantView').then((m) => ({ default: m.AiAssistantView })));
 const AiCenterView = lazy(() => import('./components/AiCenterView').then((m) => ({ default: m.AiCenterView })));
+const MoneyView = lazy(() => import('./components/MoneyView').then((m) => ({ default: m.MoneyView })));
+const OfflineChatView = lazy(() => import('./components/BtChatView').then((m) => ({ default: m.BtChatView })));
 const SettingsView = lazy(() => import('./components/SettingsView').then((m) => ({ default: m.SettingsView })));
 const AdminDashboard = lazy(() => import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
 const CallsWorkspace = lazy(() => import('./components/CallsWorkspace').then((m) => ({ default: m.CallsWorkspace })));
@@ -59,7 +63,9 @@ type NavDestination =
   | 'productivity'
   | 'ai'
   | 'settings'
-  | 'admin';
+  | 'admin'
+  | 'money'
+  | 'offline';
 
 export default function App() {
   const [booting, setBooting] = useState(true);
@@ -477,6 +483,8 @@ export default function App() {
     { id: 'social', label: t('Social'), icon: Globe },
     { id: 'productivity', label: t('Tasks'), icon: CheckSquare },
     { id: 'ai', label: t('AI'), icon: Bot },
+    { id: 'money', label: t('Money'), icon: Wallet },
+    { id: 'offline', label: t('Offline'), icon: Bluetooth },
     { id: 'settings', label: t('Settings'), icon: Settings },
     { id: 'admin', label: t('Registry'), icon: ShieldAlert },
   ];
@@ -778,6 +786,8 @@ export default function App() {
             />
           )}
           {activeNav === 'admin' && <AdminDashboard currentUser={currentUser} />}
+          {activeNav === 'money' && <MoneyView />}
+          {activeNav === 'offline' && <OfflineChatView />}
           </Suspense>
         </main>
       </div>
@@ -785,13 +795,15 @@ export default function App() {
       {/* Mobile Bottom Tab Bar */}
       <nav
         aria-label={t('Mobile Navigation')}
-        className={`${mobileThreadOpen ? 'hidden' : 'md:hidden'} surface border-t border-line grid grid-cols-5 items-center shrink-0 pb-safe`}
+        className={`${mobileThreadOpen ? 'hidden' : 'md:hidden'} surface border-t border-line grid grid-cols-6 items-center shrink-0 pb-safe`}
       >
         {[
           { id: 'chats', label: t('Chats'), icon: MessageSquare, badge: unreadMsgs },
           { id: 'contacts', label: t('People'), icon: Users },
           { id: 'calls', label: t('Calls'), icon: Phone },
           { id: 'communities', label: t('Groups'), icon: Hash },
+          { id: 'money', label: t('Money'), icon: Wallet },
+          { id: 'offline', label: t('Offline'), icon: Bluetooth },
         ].map((tab) => {
           const Icon = tab.icon;
           const active = activeNav === tab.id;
@@ -858,7 +870,9 @@ export default function App() {
                 { id: 'social', label: t('Social'), icon: Globe },
                 { id: 'productivity', label: t('Tasks'), icon: CheckSquare },
                 { id: 'ai', label: t('AI'), icon: Bot },
-                { id: 'settings', label: t('Settings'), icon: Settings },
+                { id: 'money', label: t('Money'), icon: Wallet },
+    { id: 'offline', label: t('Offline'), icon: Bluetooth },
+    { id: 'settings', label: t('Settings'), icon: Settings },
                 ...(currentUser?.role === 'admin' ? [{ id: 'admin', label: t('Registry'), icon: ShieldAlert }] : []),
               ].map((item) => {
                 const Icon = item.icon;
