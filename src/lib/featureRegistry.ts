@@ -1857,9 +1857,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         279: 'conversation unpinning sets pinned false; src/lib/routeHarness.test.ts (route harness conversation unpinning).',
         291: 'message search finds message by keyword; src/lib/routeHarness.test.ts (route harness message search).',
       };
-      const PIECE47_TESTED = new Set([
-        135, 137, 237, 276, 278, 291, 132, 223, 204, 211,
-      ]);
+      const PIECE47_TESTED = new Set([135, 137, 237, 276, 278, 291, 132, 223]);
       const PIECE47_EVIDENCE: Record<number, string> = {
         135: 'favorite contact filter and sort first; src/lib/routeHarness.test.ts (route harness favorite contact filter and sort first).',
         137: 'pin contact filter and sort first; src/lib/routeHarness.test.ts (route harness pin contact filter and sort first).',
