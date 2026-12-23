@@ -1392,6 +1392,8 @@ const VERIFIED_CORE: Record<number, string> = {
   1027: 'A panic request returns three plain steps that tell the person what was done.',
   1028: 'BT chat: chat between two phones with no internet, over Bluetooth (or Wi-Fi Direct if Bluetooth is too slow for photos).',
   1029: 'MoMo: mobile money (MTN MoMo) request and send inside a chat.',
+  1030: 'Airtime and data top-up: buy airtime or a data bundle for a friend inside the chat. The phone opens the network USSD code (tel: link) or a MoMo request. Free, no paid API.',
+  1031: 'Live voice rooms: a group talks together like a radio show, using the existing WebRTC stack, small rooms first (up to 6 people), free TURN only.',
 };
 
 export function buildFeatureRegistry(): FeatureRegistryEntry[] {
