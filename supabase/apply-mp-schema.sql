@@ -361,9 +361,13 @@ CREATE TABLE IF NOT EXISTS public.mp_messages (
   expires_at TEXT,
   view_once INTEGER NOT NULL DEFAULT 0,
   view_once_opened_at TEXT,
+  encrypted INTEGER NOT NULL DEFAULT 0,
+  encryption_version TEXT,
   created_at TEXT NOT NULL
 );
 ALTER TABLE public.mp_messages ADD COLUMN IF NOT EXISTS view_once_opened_at TEXT;
+ALTER TABLE public.mp_messages ADD COLUMN IF NOT EXISTS encrypted INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.mp_messages ADD COLUMN IF NOT EXISTS encryption_version TEXT;
 
 CREATE TABLE IF NOT EXISTS public.mp_message_reactions (
   message_id TEXT NOT NULL REFERENCES public.mp_messages(id) ON DELETE CASCADE,
@@ -1454,6 +1458,10 @@ CREATE INDEX IF NOT EXISTS mp_idx_e2ee_devices_user ON public.mp_e2ee_devices(us
 ALTER TABLE public.mp_e2ee_devices ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.mp_e2ee_devices FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.mp_e2ee_devices TO service_role;
+
+-- Mark messages that store ciphertext only.
+ALTER TABLE public.mp_messages ADD COLUMN IF NOT EXISTS encrypted INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.mp_messages ADD COLUMN IF NOT EXISTS encryption_version TEXT;
 
 -- =========================================================================
 -- PHASE 5/6 - status updates (stories) schema

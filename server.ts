@@ -3849,6 +3849,8 @@ function hydrateMessages(rows: Array<Record<string, unknown>>, viewerId: string)
       expires_at: r.expires_at,
       view_once: Boolean(r.view_once),
       view_once_opened_at: r.view_once_opened_at ?? null,
+      encrypted: Boolean(r.encrypted) || isEncryptedMessageBody(r.body),
+      encryption_version: (r.encryption_version as string | null) ?? (isEncryptedMessageBody(r.body) ? 'v1' : null),
       receipt_status: receipt?.status ?? 'sent',
       reactions,
       is_pinned: Boolean(star?.is_pinned),
@@ -4073,9 +4075,10 @@ app.post('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, re
       : now;
   const expiresAt = conv.disappearing_ttl > 0 ? new Date(Date.now() + conv.disappearing_ttl * 1000).toISOString() : null;
 
+  const isEncryptedBody = isEncryptedMessageBody(body);
   db.prepare(`
-    INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, reply_to_id, forwarded_from_id, attachment_id, metadata_json, scheduled_for, expires_at, view_once, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, reply_to_id, forwarded_from_id, attachment_id, metadata_json, scheduled_for, expires_at, view_once, encrypted, encryption_version, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     msgId,
     convId,
@@ -4089,6 +4092,8 @@ app.post('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, re
     scheduled_for ? String(scheduled_for) : null,
     expiresAt,
     view_once ? 1 : 0,
+    isEncryptedBody ? 1 : 0,
+    isEncryptedBody ? 'v1' : null,
     messageCreatedAt
   );
 
@@ -4145,6 +4150,10 @@ app.patch('/api/messages/:id', requireAuth, (req: AuthedRequest, res) => {
   }
   if (msg.deleted_for_everyone) {
     res.status(400).json({ error: 'Deleted messages cannot be edited' });
+    return;
+  }
+  if (String(msg.body || '').startsWith('[MP-E2EE:v1]') || Number(msg.encrypted) === 1) {
+    res.status(400).json({ error: 'Encrypted messages cannot be edited' });
     return;
   }
   const newBody = String(body ?? '').trim();

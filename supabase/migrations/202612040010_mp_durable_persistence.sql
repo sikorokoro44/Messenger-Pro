@@ -329,9 +329,13 @@ CREATE TABLE IF NOT EXISTS public.mp_messages (
   expires_at TEXT,
   view_once INTEGER NOT NULL DEFAULT 0,
   view_once_opened_at TEXT,
+  encrypted INTEGER NOT NULL DEFAULT 0,
+  encryption_version TEXT,
   created_at TEXT NOT NULL
 );
 ALTER TABLE public.mp_messages ADD COLUMN IF NOT EXISTS view_once_opened_at TEXT;
+ALTER TABLE public.mp_messages ADD COLUMN IF NOT EXISTS encrypted INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.mp_messages ADD COLUMN IF NOT EXISTS encryption_version TEXT;
 
 CREATE TABLE IF NOT EXISTS public.mp_message_reactions (
   message_id TEXT NOT NULL REFERENCES public.mp_messages(id) ON DELETE CASCADE,

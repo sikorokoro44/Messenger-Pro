@@ -745,7 +745,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
               conversationId: m.conversation_id,
             });
           } catch (err) {
-            nextErrors[m.id] = (err as Error).message || t('Could not decrypt this message. The key is missing or wrong.');
+            nextErrors[m.id] = t('Cannot read this message on this phone.');
           }
         } else if (m.body.startsWith('[E2EE:AES-GCM:v1]') && activeConv?.peer_public_key) {
           try {
@@ -1050,9 +1050,26 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
     if (!draftText.trim() && !pa) return;
 
     if (!navigator.onLine) {
+      let queuedBody = draftText.trim();
       if (activeConv?.type === 'direct' && e2eeBundle && (peerE2eeDevices.length > 0 || pendingAttachment?.e2ee)) {
-        setErrorBanner(t('Offline: encrypted messages cannot be queued because their one-time keys would be lost. Try again when you are online.'));
-        return;
+        if (peerE2eeDevices.length === 0) {
+          setErrorBanner(t('Offline: the other side has no encryption key yet. Try again when you are online.'));
+          return;
+        }
+        try {
+          const recipients = [...myE2eeDevices, ...peerE2eeDevices];
+          const encrypted = await encryptE2eeV1({
+            payload: { text: draftText.trim(), sent_at: new Date().toISOString() },
+            conversationId: activeConversationId,
+            sender: e2eeBundle,
+            senderUserId: currentUser.id,
+            recipients,
+          });
+          queuedBody = encrypted.body;
+        } catch {
+          setErrorBanner(t('Offline: could not encrypt this message. Try again when you are online.'));
+          return;
+        }
       }
       const clientId = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `queued-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       setOfflineQueue((q) =>
@@ -1061,7 +1078,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
           clientId,
           client_id: clientId,
           conversationId: activeConversationId,
-          body: draftText.trim(),
+          body: queuedBody,
           replyToId: replyTo?.id || null,
           reply_to_id: replyTo?.id || null,
           createdAt: new Date().toISOString(),
@@ -3653,10 +3670,14 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                 )}
                 {e2eeFingerprint && (
                   <>
+                    <h3 className="text-sm font-semibold">{t('Security code')}</h3>
                     <p className="font-mono text-sm tracking-wider tabular-nums break-all">{e2eeFingerprint}</p>
                     <p className="text-xs text-ink-3">
                       Compare this 60-digit safety number with {activeConv.title} on their device. Both people must see the same number. Confirm only after it matches.
                     </p>
+                    <p className="text-xs text-ink-3">{t('If both phones show the same code, your messages are protected between you and that person.')}</p>
+                    <p className="text-xs text-ink-3">{t('A new phone or a cleared app cannot read old encrypted messages, because the key stays on this device.')}</p>
+                    <p className="text-xs text-ink-3">{t('Server search cannot find words inside encrypted messages.')}</p>
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"

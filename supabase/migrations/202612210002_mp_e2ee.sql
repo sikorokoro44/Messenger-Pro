@@ -24,3 +24,7 @@ CREATE INDEX IF NOT EXISTS mp_idx_e2ee_devices_user ON public.mp_e2ee_devices(us
 ALTER TABLE public.mp_e2ee_devices ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.mp_e2ee_devices FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.mp_e2ee_devices TO service_role;
+
+-- Mark messages that store ciphertext only.
+ALTER TABLE public.mp_messages ADD COLUMN IF NOT EXISTS encrypted INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.mp_messages ADD COLUMN IF NOT EXISTS encryption_version TEXT;

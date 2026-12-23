@@ -458,6 +458,8 @@ export function initSchema(): void {
       scheduled_for TEXT,
       expires_at TEXT,
       view_once INTEGER NOT NULL DEFAULT 0,
+      encrypted INTEGER NOT NULL DEFAULT 0,
+      encryption_version TEXT,
       created_at TEXT NOT NULL
     );
 
@@ -1442,6 +1444,8 @@ export function initSchema(): void {
   const msgSet2 = new Set(msgCols2.map((col) => col.name));
   if (!msgSet2.has('delivery_status')) db.exec(`ALTER TABLE messages ADD COLUMN delivery_status TEXT NOT NULL DEFAULT 'sent';`);
   if (!msgSet2.has('retry_count')) db.exec(`ALTER TABLE messages ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0;`);
+  if (!msgSet2.has('encrypted')) db.exec(`ALTER TABLE messages ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0;`);
+  if (!msgSet2.has('encryption_version')) db.exec(`ALTER TABLE messages ADD COLUMN encryption_version TEXT;`);
   for (const [name, sql] of [
     ['download_policy', "ALTER TABLE attachments ADD COLUMN download_policy TEXT NOT NULL DEFAULT 'chat';"],
     ['edit_json', 'ALTER TABLE attachments ADD COLUMN edit_json TEXT;'],
