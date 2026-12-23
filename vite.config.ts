@@ -44,8 +44,18 @@ export default defineConfig(() => {
     preview: {
       allowedHosts: true as const,
     },
+    // Lower modern CSS at build time for Android System WebView versions as old as Chromium 83.
+    // Lightning CSS removes unsupported cascade layers and downgrades newer CSS syntax.
+    css: {
+      transformer: 'lightningcss',
+      lightningcss: {
+        targets: {
+          chrome: 83,
+        },
+      },
+    },
     build: {
-      target: ['es2019', 'chrome70', 'safari13'],
+      target: ['es2019', 'chrome83', 'safari13'],
     },
   };
 });
