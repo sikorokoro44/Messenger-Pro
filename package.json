@@ -8,7 +8,7 @@
     "start": "tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "tsx --test src/lib/messenger.test.ts",
+    "test": "tsx --test src/lib/*.test.ts",
     "smoke": "node scripts/e2e-smoke.mjs",
     "build:supabase-sql": "node scripts/build-supabase-bundle.mjs",
     "check:supabase-sql": "node scripts/build-supabase-bundle.mjs --check",
