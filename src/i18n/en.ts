@@ -756,6 +756,8 @@ export const en: Dictionary = {
   'Runtime Engine': 'Runtime Engine',
   'SQLite WAL Persistence + Express + WebSockets': 'SQLite WAL Persistence + Express + WebSockets',
   'Safety number': 'Safety number',
+  'Cannot read this message on this phone.': 'Cannot read this message on this phone.',
+  'Cannot open this file on this phone.': 'Cannot open this file on this phone.',
   'Security code': 'Security code',
   'If both phones show the same code, your messages are protected between you and that person.': 'If both phones show the same code, your messages are protected between you and that person.',
   'A new phone or a cleared app cannot read old encrypted messages, because the key stays on this device.': 'A new phone or a cleared app cannot read old encrypted messages, because the key stays on this device.',

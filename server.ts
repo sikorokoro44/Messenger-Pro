@@ -4413,6 +4413,14 @@ app.post('/api/messages/forward', requireAuth, (req: AuthedRequest, res) => {
         `)
         .get(userId, srcMsgId, now, userId) as Record<string, unknown> | undefined;
       if (!src) continue;
+      // Do not forward encrypted messages or encrypted attachments.
+      if (String(src.body || '').startsWith('[MP-E2EE:v1]') || Number(src.encrypted) === 1) continue;
+      try {
+        const meta = JSON.parse(String(src.metadata_json || '{}')) as Record<string, unknown>;
+        if (meta && (meta.e2ee || (meta as { attachment?: { e2ee?: unknown } }).attachment?.e2ee)) continue;
+      } catch {
+        // Ignore malformed metadata and continue with the normal forward path.
+      }
 
       const newMsgId = newId('msg');
       db.prepare(`

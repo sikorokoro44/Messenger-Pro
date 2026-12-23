@@ -764,6 +764,8 @@ export const siswati: Dictionary = {
   'Runtime Engine': 'Injini Yesikhatsi Sekusebenta',
   'SQLite WAL Persistence + Express + WebSockets': 'SQLite WAL Kuphikelela + Veta + Emasokhethi eWebhu',
   'Safety number': 'Inombolo yekuphepha',
+  'Cannot read this message on this phone.': 'Cannot read this message on this phone.',
+  'Cannot open this file on this phone.': 'Cannot open this file on this phone.',
   'Security code': 'Inombolo yekuphepha',
   'If both phones show the same code, your messages are protected between you and that person.': 'If both phones show the same code, your messages are protected between you and that person.',
   'A new phone or a cleared app cannot read old encrypted messages, because the key stays on this device.': 'A new phone or a cleared app cannot read old encrypted messages, because the key stays on this device.',

@@ -1323,7 +1323,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         [m.id]: { url, filename: descriptor.filename, mime_type: descriptor.mime_type },
       }));
     } catch (err) {
-      setErrorBanner((err as Error).message || t('Could not decrypt this attachment.'));
+      setErrorBanner(t('Cannot open this file on this phone.'));
     } finally {
       setAttachmentBusyId(null);
     }
