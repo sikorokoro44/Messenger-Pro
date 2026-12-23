@@ -1792,7 +1792,22 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         679: 'secure file access signed link route; src/lib/routeHarness.test.ts (route harness signed download link returns file).',
         372: 'file renaming route; src/lib/routeHarness.test.ts (route harness attachment rename returns ok).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum)
+      const PIECE42_TESTED = new Set([
+        679, 387, 373, 372, 558, 371, 374, 366, 369, 391,
+      ]);
+      const PIECE42_EVIDENCE: Record<number, string> = {
+        679: 'signed link no token/broken/expired refused, valid returns file; src/lib/routeHarness.test.ts (route harness signed link *).',
+        387: 'signed link requires valid token; no token returns 403; src/lib/routeHarness.test.ts (route harness signed link no token refused).',
+        373: 'delete used in message refused with reason; src/lib/routeHarness.test.ts (route harness delete used in message refused).',
+        372: 'rename no ext and over 120 refused; good name ok; src/lib/routeHarness.test.ts (route harness rename *).',
+        558: 'group gallery returns shared file; src/lib/routeHarness.test.ts (route harness group gallery returns shared file).',
+        371: 'file forwarding returns forwardedCount; src/lib/routeHarness.test.ts (route harness file forwarding returns count).',
+        374: 'upload returns size_bytes; src/lib/routeHarness.test.ts (route harness file size display on upload).',
+        366: 'text file upload returns attachment; src/lib/routeHarness.test.ts (route harness text file sharing upload).',
+        369: 'download returns inline content-disposition; src/lib/routeHarness.test.ts (route harness file preview inline disposition).',
+        391: 'shared document gallery returns items; src/lib/routeHarness.test.ts (route harness shared document gallery).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1851,6 +1866,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE40_EVIDENCE[globalNum]
               : PIECE41_EVIDENCE[globalNum]
                 ? PIECE41_EVIDENCE[globalNum]
+              : PIECE42_EVIDENCE[globalNum]
+                ? PIECE42_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote

@@ -1,7 +1,7 @@
 import { mock, before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
-import { signAccessToken } from '../../server/authCrypto.js';
+import { signAccessToken, signDownloadToken } from '../../server/authCrypto.js';
 
 const db = new Database(':memory:');
 let counter = 0;
@@ -882,6 +882,256 @@ test('route harness attachment rename returns ok', async () => {
   const body: any = await res.json();
   assert.equal(body.ok, true);
   assert.equal(body.filename, 'new.txt');
+});
+
+
+test('route harness signed link no token refused', async () => {
+  const b64 = Buffer.from('secret').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'sec.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const res = await fetch(url(`/api/attachments/${attId}`));
+  assert.equal(res.status, 403);
+});
+
+test('route harness signed link broken signature refused', async () => {
+  const b64 = Buffer.from('secret2').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'sec2.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const res = await fetch(url(`/api/attachments/${attId}?token=123.badsig`));
+  assert.equal(res.status, 403);
+});
+
+test('route harness signed link expired refused', async () => {
+  const b64 = Buffer.from('secret3').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'sec3.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const expiredToken = signDownloadToken(attId, -1);
+  const res = await fetch(url(`/api/attachments/${attId}?token=${encodeURIComponent(expiredToken)}`));
+  assert.equal(res.status, 403);
+});
+
+test('route harness signed link valid returns file', async () => {
+  const b64 = Buffer.from('okfile').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'ok.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const upBody: any = await upRes.json();
+  const res = await fetch(url(upBody.attachment.download_url));
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), 'okfile');
+});
+
+test('route harness rename no extension refused', async () => {
+  const b64 = Buffer.from('r').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'r.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const res = await fetch(url(`/api/attachments/${attId}/rename`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'noextension' }),
+  });
+  assert.equal(res.status, 400);
+  const body: any = await res.json();
+  assert.equal(body.error, 'Keep the file extension');
+});
+
+test('route harness rename over 120 refused', async () => {
+  const b64 = Buffer.from('r2').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'r2.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const longName = 'a'.repeat(120) + '.txt';
+  const res = await fetch(url(`/api/attachments/${attId}/rename`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: longName }),
+  });
+  assert.equal(res.status, 400);
+  const body: any = await res.json();
+  assert.equal(body.error, 'Keep the name under 120 letters');
+});
+
+test('route harness rename good returns ok', async () => {
+  const b64 = Buffer.from('r3').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'r3.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const res = await fetch(url(`/api/attachments/${attId}/rename`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'good.txt' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.filename, 'good.txt');
+});
+
+test('route harness delete used in message refused', async () => {
+  const b64 = Buffer.from('used').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'used.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'has file', attachment_id: attId }),
+  });
+  const res = await fetch(url(`/api/attachments/${attId}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 409);
+  const body: any = await res.json();
+  assert.equal(body.error, 'This file is part of a message. Delete the message first.');
+});
+
+test('route harness group gallery returns shared file', async () => {
+  const cRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Gallery Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'shared doc', msg_type: 'file' }),
+  });
+  const res = await fetch(url(`/api/groups/${convId}/gallery`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.gallery.files) && body.gallery.files.length >= 1);
+});
+
+test('route harness file forwarding returns count', async () => {
+  // source conversation
+  const sRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const srcConvId = (await sRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${srcConvId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'forward me' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  // target conversation
+  const tRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const tgtConvId = (await tRes.json()).conversationId;
+  const res = await fetch(url('/api/messages/forward'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messageIds: [msgId], targetConversationIds: [tgtConvId] }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  assert.ok(body.forwardedCount >= 1);
+});
+
+test('route harness file size display on upload', async () => {
+  const b64 = Buffer.from('hello size').toString('base64');
+  const res = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'size.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  assert.equal(body.attachment.size_bytes, 10);
+});
+
+test('route harness text file sharing upload', async () => {
+  const b64 = Buffer.from('text content').toString('base64');
+  const res = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'note.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  assert.equal(body.attachment.filename, 'note.txt');
+});
+
+test('route harness shared document gallery', async () => {
+  const b64 = Buffer.from('doc').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'doc.pdf', mimeType: 'application/pdf', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'doc msg', msg_type: 'file', attachment_id: attId }),
+  });
+  const res = await fetch(url(`/api/conversations/${convId}/media`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.items) && body.items.length >= 1);
+});
+
+test('route harness file preview inline disposition', async () => {
+  const b64 = Buffer.from('preview me').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'preview.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const upBody: any = await upRes.json();
+  const res = await fetch(url(upBody.attachment.download_url));
+  assert.equal(res.status, 200);
+  assert.match(String(res.headers.get('content-disposition') || ''), /inline/);
 });
 
 test('route harness logout all revokes sessions', async () => {
