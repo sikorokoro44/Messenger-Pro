@@ -150,6 +150,21 @@ mock.module('../../server/db', {
           user_id TEXT NOT NULL,
           PRIMARY KEY (message_id, user_id)
         );
+        CREATE TABLE IF NOT EXISTS tasks (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          source_message_id TEXT,
+          due_at TEXT,
+          completed INTEGER NOT NULL DEFAULT 0,
+          list_id TEXT,
+          assigned_to TEXT,
+          shared_with_json TEXT NOT NULL DEFAULT '[]',
+          remind_at TEXT,
+          remind_done INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS message_stars (
           user_id TEXT NOT NULL,
           message_id TEXT NOT NULL,
@@ -1930,6 +1945,239 @@ test('route harness community activity feed', async () => {
   const body: any = await res.json();
   assert.ok(Array.isArray(body.feed));
   assert.ok(body.feed.length >= 1);
+});
+
+
+test('route harness favorite contact', async () => {
+  const res = await fetch(url('/api/contacts/u_peer'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_favorite: true }),
+  });
+  assert.equal(res.status, 200);
+  const listRes = await fetch(url('/api/contacts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const contact = (listBody.contacts || []).find((c: any) => c.contact_user_id === 'u_peer' || c.user_id === 'u_peer');
+  assert.ok(contact);
+  assert.equal(contact.is_favorite, true);
+});
+
+test('route harness unfavorite contact', async () => {
+  await fetch(url('/api/contacts/u_peer'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_favorite: true }),
+  });
+  const res = await fetch(url('/api/contacts/u_peer'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_favorite: false }),
+  });
+  assert.equal(res.status, 200);
+  const listRes = await fetch(url('/api/contacts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const contact = (listBody.contacts || []).find((c: any) => c.contact_user_id === 'u_peer' || c.user_id === 'u_peer');
+  assert.ok(contact);
+  assert.equal(contact.is_favorite, false);
+});
+
+test('route harness pin contact', async () => {
+  const res = await fetch(url('/api/contacts/u_peer'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_pinned: true }),
+  });
+  assert.equal(res.status, 200);
+  const listRes = await fetch(url('/api/contacts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const contact = (listBody.contacts || []).find((c: any) => c.contact_user_id === 'u_peer' || c.user_id === 'u_peer');
+  assert.ok(contact);
+  assert.equal(contact.is_pinned, true);
+});
+
+test('route harness unpin contact', async () => {
+  await fetch(url('/api/contacts/u_peer'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_pinned: true }),
+  });
+  const res = await fetch(url('/api/contacts/u_peer'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_pinned: false }),
+  });
+  assert.equal(res.status, 200);
+  const listRes = await fetch(url('/api/contacts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const contact = (listBody.contacts || []).find((c: any) => c.contact_user_id === 'u_peer' || c.user_id === 'u_peer');
+  assert.ok(contact);
+  assert.equal(contact.is_pinned, false);
+});
+
+test('route harness pinned messages list', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'pin me msg' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const starRes = await fetch(url(`/api/messages/${msgId}/star`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_pinned: true }),
+  });
+  assert.equal(starRes.status, 200);
+  const starBody: any = await starRes.json();
+  assert.equal(starBody.pinned, true);
+  const listRes = await fetch(url('/api/messages/starred'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(listRes.status, 200);
+  const listBody: any = await listRes.json();
+  assert.ok(Array.isArray(listBody.messages));
+  assert.ok(listBody.messages.some((m: any) => m.id === msgId));
+});
+
+test('route harness conversation archiving', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ archived: true }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.ok, true);
+  const orgRes = await fetch(url('/api/chats/organized?folder=Archived'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const orgBody: any = await orgRes.json();
+  const chat = (orgBody.chats || orgBody.conversations || []).find((c: any) => c.id === convId);
+  assert.ok(chat);
+  assert.equal(chat.archived, true);
+});
+
+test('route harness conversation unarchiving', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  await fetch(url(`/api/conversations/${convId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ archived: true }),
+  });
+  const res = await fetch(url(`/api/conversations/${convId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ archived: false }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.ok, true);
+  const orgRes = await fetch(url('/api/chats/organized'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const orgBody: any = await orgRes.json();
+  const chat = (orgBody.chats || orgBody.conversations || []).find((c: any) => c.id === convId);
+  assert.ok(chat);
+  assert.equal(chat.archived, false);
+});
+
+test('route harness conversation pinning', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pinned: true }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.ok, true);
+  const orgRes = await fetch(url('/api/chats/organized'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const orgBody: any = await orgRes.json();
+  const chat = (orgBody.chats || orgBody.conversations || []).find((c: any) => c.id === convId);
+  assert.ok(chat);
+  assert.equal(chat.pinned, true);
+});
+
+test('route harness conversation unpinning', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  await fetch(url(`/api/conversations/${convId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pinned: true }),
+  });
+  const res = await fetch(url(`/api/conversations/${convId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pinned: false }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.ok, true);
+  const orgRes = await fetch(url('/api/chats/organized'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const orgBody: any = await orgRes.json();
+  const chat = (orgBody.chats || orgBody.conversations || []).find((c: any) => c.id === convId);
+  assert.ok(chat);
+  assert.equal(chat.pinned, false);
+});
+
+test('route harness message search', async () => {
+  const unique = 'findterm_' + Date.now();
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'hello ' + unique }),
+  });
+  const res = await fetch(url(`/api/search?q=${encodeURIComponent(unique)}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.messages));
+  assert.ok(body.messages.some((m: any) => String(m.body || '').includes(unique)));
 });
 
 test('route harness logout all revokes sessions', async () => {

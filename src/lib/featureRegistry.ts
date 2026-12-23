@@ -1844,7 +1844,22 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         593: 'community file item listed; src/lib/routeHarness.test.ts (route harness community files).',
         595: 'community activity feed non-empty; src/lib/routeHarness.test.ts (route harness community activity feed).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum)
+      const PIECE46_TESTED = new Set([
+        135, 136, 137, 138, 237, 276, 277, 278, 279, 291,
+      ]);
+      const PIECE46_EVIDENCE: Record<number, string> = {
+        135: 'favorite contact via patch and list; src/lib/routeHarness.test.ts (route harness favorite contact).',
+        136: 'unfavorite contact; src/lib/routeHarness.test.ts (route harness unfavorite contact).',
+        137: 'pin contact; src/lib/routeHarness.test.ts (route harness pin contact).',
+        138: 'unpin contact; src/lib/routeHarness.test.ts (route harness unpin contact).',
+        237: 'pinned messages list returns starred message; src/lib/routeHarness.test.ts (route harness pinned messages list).',
+        276: 'conversation archiving moves to Archived folder; src/lib/routeHarness.test.ts (route harness conversation archiving).',
+        277: 'conversation unarchiving returns to All; src/lib/routeHarness.test.ts (route harness conversation unarchiving).',
+        278: 'conversation pinning sets pinned true; src/lib/routeHarness.test.ts (route harness conversation pinning).',
+        279: 'conversation unpinning sets pinned false; src/lib/routeHarness.test.ts (route harness conversation unpinning).',
+        291: 'message search finds message by keyword; src/lib/routeHarness.test.ts (route harness message search).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1911,6 +1926,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE44_EVIDENCE[globalNum]
               : PIECE45_EVIDENCE[globalNum]
                 ? PIECE45_EVIDENCE[globalNum]
+              : PIECE46_EVIDENCE[globalNum]
+                ? PIECE46_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
