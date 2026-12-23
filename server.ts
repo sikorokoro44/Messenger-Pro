@@ -6726,6 +6726,13 @@ app.post('/api/statuses', requireAuth, (req: AuthedRequest, res) => {
   const mediaType = String(body.media_type ?? kind);
   const background = String(body.background ?? body.bg_color ?? '#1e3a8a');
   const fontSize = String(body.font_size ?? 'md');
+  const fontFamily = String(body.font_family ?? body.fontFamily ?? 'sans');
+  const textColor = String(body.text_color ?? body.textColor ?? '#ffffff');
+  const bold = body.bold === true || body.bold === 1 || body.bold === 'true' || body.bold === '1' ? 1 : 0;
+  const italic = body.italic === true || body.italic === 1 || body.italic === 'true' || body.italic === '1' ? 1 : 0;
+  const backgroundColor = String(body.background_color ?? body.backgroundColor ?? background);
+  const musicTitle = String(body.music_title ?? body.musicTitle ?? '').trim().slice(0, 120) || null;
+  const musicArtist = String(body.music_artist ?? body.musicArtist ?? '').trim().slice(0, 120) || null;
   const audience = String(body.audience ?? 'all_contacts');
   const exceptions = parseAudienceExceptions(body.audience_exceptions ?? body.exceptions ?? []);
   const audienceList = parseAudienceExceptions(body.audience_list ?? body.audienceList ?? []);
@@ -6741,8 +6748,8 @@ app.post('/api/statuses', requireAuth, (req: AuthedRequest, res) => {
   const now = new Date().toISOString();
   const expiresAt = new Date(Date.now() + expiresMs).toISOString();
   db.prepare(`
-    INSERT INTO statuses (id, user_id, kind, body, media_type, content, media_path, background, bg_color, font_size, audience, audience_exceptions, audience_list, allow_download, caption, sticker_placement, expires_at, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO statuses (id, user_id, kind, body, media_type, content, media_path, background, bg_color, font_size, font_family, text_color, bold, italic, background_color, music_title, music_artist, audience, audience_exceptions, audience_list, allow_download, caption, sticker_placement, expires_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     req.auth!.userId,
@@ -6754,6 +6761,13 @@ app.post('/api/statuses', requireAuth, (req: AuthedRequest, res) => {
     background,
     background,
     fontSize,
+    fontFamily,
+    textColor,
+    bold,
+    italic,
+    backgroundColor,
+    musicTitle,
+    musicArtist,
     audience,
     JSON.stringify(exceptions),
     JSON.stringify(audienceList),
@@ -6763,7 +6777,7 @@ app.post('/api/statuses', requireAuth, (req: AuthedRequest, res) => {
     expiresAt,
     now
   );
-  res.status(201).json({ id, expires_at: expiresAt, audience_list: audienceList, allow_download: Boolean(allowDownload), caption });
+  res.status(201).json({ id, expires_at: expiresAt, audience_list: audienceList, allow_download: Boolean(allowDownload), caption, font_family: fontFamily, text_color: textColor, bold: Boolean(bold), italic: Boolean(italic), background_color: backgroundColor, music_title: musicTitle, music_artist: musicArtist });
 });
 
 app.post('/api/statuses/:id/view', requireAuth, (req: AuthedRequest, res) => {
@@ -6966,6 +6980,13 @@ app.patch('/api/statuses/:id', requireAuth, (req: AuthedRequest, res) => {
   if (body.caption !== undefined) {
     db.prepare('UPDATE statuses SET caption = ? WHERE id = ?').run(String(body.caption ?? '').trim() || null, req.params.id);
   }
+  if (body.font_family !== undefined || body.fontFamily !== undefined) db.prepare('UPDATE statuses SET font_family = ? WHERE id = ?').run(String(body.font_family ?? body.fontFamily ?? 'sans'), req.params.id);
+  if (body.text_color !== undefined || body.textColor !== undefined) db.prepare('UPDATE statuses SET text_color = ? WHERE id = ?').run(String(body.text_color ?? body.textColor ?? '#ffffff'), req.params.id);
+  if (body.bold !== undefined) db.prepare('UPDATE statuses SET bold = ? WHERE id = ?').run(body.bold ? 1 : 0, req.params.id);
+  if (body.italic !== undefined) db.prepare('UPDATE statuses SET italic = ? WHERE id = ?').run(body.italic ? 1 : 0, req.params.id);
+  if (body.background_color !== undefined || body.backgroundColor !== undefined) db.prepare('UPDATE statuses SET background_color = ? WHERE id = ?').run(String(body.background_color ?? body.backgroundColor ?? ''), req.params.id);
+  if (body.music_title !== undefined || body.musicTitle !== undefined) db.prepare('UPDATE statuses SET music_title = ? WHERE id = ?').run(String(body.music_title ?? body.musicTitle ?? '').trim() || null, req.params.id);
+  if (body.music_artist !== undefined || body.musicArtist !== undefined) db.prepare('UPDATE statuses SET music_artist = ? WHERE id = ?').run(String(body.music_artist ?? body.musicArtist ?? '').trim() || null, req.params.id);
   res.json({ ok: true });
 });
 

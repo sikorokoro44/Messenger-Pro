@@ -542,7 +542,14 @@ export function initSchema(): void {
       sticker_placement TEXT NOT NULL DEFAULT '{}',
       expires_at TEXT NOT NULL,
       created_at TEXT NOT NULL,
-      archived INTEGER NOT NULL DEFAULT 0
+      archived INTEGER NOT NULL DEFAULT 0,
+      font_family TEXT NOT NULL DEFAULT 'sans',
+      text_color TEXT NOT NULL DEFAULT '#ffffff',
+      bold INTEGER NOT NULL DEFAULT 0,
+      italic INTEGER NOT NULL DEFAULT 0,
+      background_color TEXT,
+      music_title TEXT,
+      music_artist TEXT
     );
 
     CREATE TABLE IF NOT EXISTS status_views (
@@ -591,6 +598,13 @@ export function initSchema(): void {
     ['caption', 'TEXT'],
     ['sticker_placement', "TEXT NOT NULL DEFAULT '{}'"],
     ['archived', 'INTEGER NOT NULL DEFAULT 0'],
+    ['font_family', "TEXT NOT NULL DEFAULT 'sans'"],
+    ['text_color', "TEXT NOT NULL DEFAULT '#ffffff'"],
+    ['bold', 'INTEGER NOT NULL DEFAULT 0'],
+    ['italic', 'INTEGER NOT NULL DEFAULT 0'],
+    ['background_color', 'TEXT'],
+    ['music_title', 'TEXT'],
+    ['music_artist', 'TEXT'],
   ];
   for (const [column, definition] of statusAdditions) {
     if (!statusSet.has(column)) {

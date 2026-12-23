@@ -2618,4 +2618,15 @@ export const siswati: Dictionary = {
   'statussocial.preview': 'Kubuka',
   'statussocial.prev': 'Lokudlule',
   'statussocial.next': 'Lokulandzelako',
+
+  'statussocial.imageEditor': 'Kuhlela sitfombe',
+  'statussocial.addImage': 'Engeta sitfombe',
+  'statussocial.draw': 'Dweba',
+  'statussocial.stickers': 'Tistika',
+  'statussocial.undo': 'Buyisela',
+  'statussocial.crop': 'Gawula',
+  'statussocial.square': 'Sikwele',
+  'statussocial.phone': 'Lucingo',
+  'statussocial.zoom': 'Sondzela',
+  'statussocial.export': 'Sebentisa sitfombe',
 };

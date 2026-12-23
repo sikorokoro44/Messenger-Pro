@@ -1312,6 +1312,16 @@ CREATE TABLE IF NOT EXISTS public.mp_media_auto_download (
   PRIMARY KEY (user_id, media_kind, network)
 );
 
+
+-- Piece 5k additions
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS font_family TEXT NOT NULL DEFAULT 'sans';
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS text_color TEXT NOT NULL DEFAULT '#ffffff';
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS bold INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS italic INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS background_color TEXT;
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS music_title TEXT;
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS music_artist TEXT;
+
 -- =========================================================================
 -- PHASE 2/6 - additive SMS OTP columns and index
 -- Source: supabase/migrations/202612040012_mp_sms_otp_registration.sql

@@ -229,6 +229,13 @@ export interface StatusUpdateRecord {
   background?: string | null;
   bg_color?: string;
   font_size?: 'sm' | 'md' | 'lg' | string | null;
+  font_family?: string | null;
+  text_color?: string | null;
+  bold?: boolean | number | null;
+  italic?: boolean | number | null;
+  background_color?: string | null;
+  music_title?: string | null;
+  music_artist?: string | null;
   font_style?: string;
   location_tag?: string | null;
   audience?: 'all_contacts' | 'contacts_except' | 'only_share_with' | 'everyone' | 'contacts' | 'custom' | string;

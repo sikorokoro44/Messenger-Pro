@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { StatusImageEditor } from './StatusImageEditor';
 import type {
   SocialPostRecord,
   StatusUpdateRecord,
@@ -59,6 +60,9 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
   const [statusMusicSong, setStatusMusicSong] = useState('');
   const [statusMusicArtist, setStatusMusicArtist] = useState('');
   const [statusQueue, setStatusQueue] = useState<Array<Record<string, unknown>>>([]);
+  const [imageEditorOpen, setImageEditorOpen] = useState(false);
+  const [imageDataUrl, setImageDataUrl] = useState('');
+  const [imageUploadError, setImageUploadError] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<StatusUpdateRecord | null>(null);
   const [statusViewers, setStatusViewers] = useState<Array<Record<string, unknown>>>([]);
   const [statusViewersLoading, setStatusViewersLoading] = useState(false);
@@ -287,13 +291,20 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
         content: text.trim(),
         background: statusColor,
         bg_color: statusColor,
-        font_size: statusFontSize,
-        audience: statusAudience,
-        duration_hours: statusDuration,
-        location_tag: statusLocation.trim() || null,
-        caption: buildCaption(),
-        allow_download: statusAllowDownload,
-      }),
+                  font_size: statusFontSize,
+          font_family: statusFontFamily,
+          text_color: statusTextColor,
+          bold: statusBold,
+          italic: statusItalic,
+          background_color: statusColor,
+          music_title: statusMusicSong.trim() || null,
+          music_artist: statusMusicArtist.trim() || null,
+          audience: statusAudience,
+          duration_hours: statusDuration,
+          location_tag: statusLocation.trim() || null,
+          caption: buildCaption(),
+          allow_download: statusAllowDownload,
+        }),
     });
   };
 
@@ -321,6 +332,63 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
     if (!statusText.trim()) return;
     setStatusQueue((prev) => [...prev, { text: statusText.trim() }]);
     setStatusText('');
+  };
+
+  const handleImageFile = (file: File | null) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setImageDataUrl(String(reader.result || ''));
+      setImageEditorOpen(true);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const publishImageStatus = async (dataUrl: string) => {
+    setImageUploadError('');
+    try {
+      const res = await apiFetch<{ attachment: { download_url: string } }>('/api/attachments/upload', {
+        method: 'POST',
+        body: JSON.stringify({ filename: 'status.jpg', mimeType: 'image/jpeg', base64Data: dataUrl }),
+      });
+      const url = res.attachment.download_url;
+      await apiFetch('/api/statuses', {
+        method: 'POST',
+        body: JSON.stringify({
+          kind: 'image',
+          media_type: 'image',
+          body: statusText.trim() || ' ',
+          content: statusText.trim() || ' ',
+          media_path: url,
+          background: statusColor,
+          bg_color: statusColor,
+          font_size: statusFontSize,
+          font_family: statusFontFamily,
+          text_color: statusTextColor,
+          bold: statusBold,
+          italic: statusItalic,
+          background_color: statusColor,
+          music_title: statusMusicSong.trim() || null,
+          music_artist: statusMusicArtist.trim() || null,
+          audience: statusAudience,
+          duration_hours: statusDuration,
+          location_tag: statusLocation.trim() || null,
+          caption: buildCaption(),
+          allow_download: statusAllowDownload,
+        }),
+      });
+      setImageEditorOpen(false);
+      setImageDataUrl('');
+      setStatusText('');
+      setStatusLocation('');
+      setStatusCaption('');
+      setStatusMusicSong('');
+      setStatusMusicArtist('');
+      await loadStatuses();
+      setComposingStatus(false);
+    } catch (e) {
+      setImageUploadError((e as Error).message || t('common.error'));
+    }
   };
 
   const removeStatus = async (id: string) => {
@@ -771,6 +839,10 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
         </div>
       )}
 
+      {imageEditorOpen && imageDataUrl && (
+        <StatusImageEditor imageDataUrl={imageDataUrl} onExport={publishImageStatus} onClose={() => { setImageEditorOpen(false); setImageDataUrl(''); }} />
+      )}
+
       {composingStatus && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setComposingStatus(false)}>
           <div className="surface rounded-2xl p-4 w-full max-w-md space-y-3" onClick={(e) => e.stopPropagation()}>
@@ -806,6 +878,11 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
               <input value={statusMusicArtist} onChange={(e) => setStatusMusicArtist(e.target.value)} placeholder={t('statussocial.artistName')} className="input text-xs" />
             </div>
             <button type="button" onClick={addToQueue} className="btn btn-secondary text-xs w-full">{t('statussocial.addToSequence')}</button>
+            <label className="btn btn-secondary text-xs w-full flex items-center justify-center cursor-pointer">
+              {t('statussocial.addImage')}
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => handleImageFile(e.target.files?.[0] || null)} />
+            </label>
+            {imageUploadError && <p className="text-xs text-red-500">{imageUploadError}</p>}
             {statusQueue.length > 0 && (
               <div className="surface-2 rounded-lg p-2 text-xs space-y-1">
                 <div className="font-semibold">{t('statussocial.sequence')}: {statusQueue.length + (statusText.trim() ? 1 : 0)}</div>
@@ -895,11 +972,17 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
               <h2 className="font-display text-base font-bold">{selectedStatus.author_name}</h2>
               <button type="button" onClick={() => setSelectedStatus(null)} aria-label={t('common.close')}><X className="w-4 h-4" /></button>
             </div>
-            <div className="rounded-xl p-4 min-h-[120px] flex items-center justify-center text-center" style={{ backgroundColor: selectedStatus.bg_color || '#1e3a8a' }}>
-              <span className={selectedStatus.font_size === 'sm' ? 'text-sm' : selectedStatus.font_size === 'lg' ? 'text-xl' : 'text-base'} style={{ color: '#fff' }}>
+            <div className="rounded-xl p-4 min-h-[120px] flex items-center justify-center text-center" style={{ backgroundColor: selectedStatus.background_color || selectedStatus.bg_color || '#1e3a8a' }}>
+              <span className={selectedStatus.font_size === 'sm' ? 'text-sm' : selectedStatus.font_size === 'lg' ? 'text-xl' : 'text-base'} style={{ color: selectedStatus.text_color || '#fff', fontWeight: selectedStatus.bold ? 'bold' : 'normal', fontStyle: selectedStatus.italic ? 'italic' : 'normal', fontFamily: selectedStatus.font_family === 'serif' ? 'serif' : selectedStatus.font_family === 'mono' ? 'monospace' : 'sans-serif' }}>
                 {selectedStatus.content || selectedStatus.body}
               </span>
             </div>
+            {(selectedStatus.music_title || selectedStatus.music_artist) && (
+              <div className="text-xs text-ink-2 flex items-center gap-1">
+                <span>🎵</span>
+                <span>{selectedStatus.music_title}{selectedStatus.music_artist ? ` - ${selectedStatus.music_artist}` : ''}</span>
+              </div>
+            )}
             {selectedStatus.location_tag && <div className="text-xs text-ink-3">{selectedStatus.location_tag}</div>}
             {selectedStatus.caption && <div className="text-xs text-ink-2">{selectedStatus.caption}</div>}
             {(() => {

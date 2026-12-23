@@ -2607,4 +2607,15 @@ export const en: Dictionary = {
   'statussocial.preview': 'Preview',
   'statussocial.prev': 'Previous',
   'statussocial.next': 'Next',
+
+  'statussocial.imageEditor': 'Image editor',
+  'statussocial.addImage': 'Add image',
+  'statussocial.draw': 'Draw',
+  'statussocial.stickers': 'Stickers',
+  'statussocial.undo': 'Undo',
+  'statussocial.crop': 'Crop',
+  'statussocial.square': 'Square',
+  'statussocial.phone': 'Phone',
+  'statussocial.zoom': 'Zoom',
+  'statussocial.export': 'Use image',
 };
