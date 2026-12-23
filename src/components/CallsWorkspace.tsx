@@ -87,6 +87,17 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
   const [handRaised, setHandRaised] = useState(false);
   const [iceState, setIceState] = useState<string>('idle');
   const [iceMode, setIceMode] = useState<'stun-only' | 'stun+turn'>('stun-only');
+  const [callSettings, setCallSettings] = useState<{ notifications: boolean; ringtone: string; vibration: boolean; captions: boolean; speakerBoost: boolean; lowBandwidth: boolean } | null>(null);
+  const [missedReminders, setMissedReminders] = useState<Array<{ callId: string; text: string }>>([]);
+  const [diagnostics, setDiagnostics] = useState<{ quality?: string; rtt_ms?: number; loss_pct?: number } | null>(null);
+  const [analytics, setAnalytics] = useState<{ reliability?: { score?: number }; quality?: { averageRtt?: number } } | null>(null);
+  const [schedules, setSchedules] = useState<Array<{ id: string; title: string; starts_at: string; call_type: string }>>([]);
+  const [scheduleTitle, setScheduleTitle] = useState('');
+  const [schedulePeer, setSchedulePeer] = useState('');
+  const [scheduleStart, setScheduleStart] = useState('');
+  const [scheduleType, setScheduleType] = useState<'voice' | 'video'>('voice');
+  const [callMsg, setCallMsg] = useState('');
+  const [callErr, setCallErr] = useState('');
   const [netStats, setNetStats] = useState<{ rttMs: number; lossPct: number; grade: string; bars: number }>({
     rttMs: 24,
     lossPct: 0,
@@ -121,6 +132,29 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
   useEffect(() => {
     loadHistory();
   }, [activeCall]);
+
+  const loadCallExtras = async () => {
+    try {
+      const [settingsRes, remindersRes, diagRes, analyticsRes, schedRes] = await Promise.all([
+        apiFetch<{ settings: any }>('/api/calls/settings').catch(() => ({ settings: null })),
+        apiFetch<{ reminders: Array<{ callId: string; text: string }> }>('/api/calls/missed-reminders').catch(() => ({ reminders: [] })),
+        apiFetch<{ diagnostics: any }>('/api/calls/diagnostics?rtt=50&loss=1').catch(() => ({ diagnostics: null })),
+        apiFetch<{ reliability: any; quality: any }>('/api/calls/analytics').catch(() => ({ reliability: null, quality: null })),
+        apiFetch<{ schedules: Array<{ id: string; title: string; starts_at: string; call_type: string }> }>('/api/calls/schedule').catch(() => ({ schedules: [] })),
+      ]);
+      setCallSettings(settingsRes.settings);
+      setMissedReminders(remindersRes.reminders || []);
+      setDiagnostics(diagRes.diagnostics || null);
+      setAnalytics({ reliability: analyticsRes.reliability, quality: analyticsRes.quality });
+      setSchedules(schedRes.schedules || []);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    loadCallExtras();
+  }, []);
 
   // Setup RTCPeerConnection + local media when a 1:1 call becomes active
   useEffect(() => {
@@ -405,6 +439,75 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
     setGeneratedLink(url);
     setRoomTitle('');
     await loadHistory();
+  };
+
+  const saveCallSettings = async () => {
+    if (!callSettings) return;
+    setCallMsg('');
+    try {
+      await apiFetch('/api/calls/settings', {
+        method: 'PATCH',
+        body: JSON.stringify(callSettings),
+      });
+      setCallMsg(t('callscenter.saveSettings'));
+    } catch (err) {
+      setCallErr((err as Error).message);
+    }
+  };
+
+  const scheduleCall = async () => {
+    if (!scheduleTitle.trim() || !scheduleStart) return;
+    setCallMsg('');
+    try {
+      await apiFetch('/api/calls/schedule', {
+        method: 'POST',
+        body: JSON.stringify({ title: scheduleTitle, peerId: schedulePeer || null, startsAt: scheduleStart, callType: scheduleType }),
+      });
+      setScheduleTitle('');
+      setScheduleStart('');
+      setCallMsg(t('callscenter.scheduleNow'));
+      await loadCallExtras();
+    } catch (err) {
+      setCallErr((err as Error).message);
+    }
+  };
+
+  const cancelSchedule = async (id: string) => {
+    try {
+      await apiFetch(`/api/calls/schedule/${id}/cancel`, { method: 'POST' });
+      await loadCallExtras();
+    } catch (err) {
+      setCallErr((err as Error).message);
+    }
+  };
+
+  const callbackMissed = async (callId: string) => {
+    try {
+      const res = await apiFetch<{ callerId: string }>(`/api/calls/${callId}/callback`, { method: 'POST' });
+      if (res.callerId) onStartCall(res.callerId, t('Callback'), 'voice');
+    } catch (err) {
+      setCallErr((err as Error).message);
+    }
+  };
+
+  const reportCall = async (callId: string) => {
+    if (!window.confirm(t('callscenter.report'))) return;
+    try {
+      await apiFetch(`/api/calls/${callId}/report`, { method: 'POST', body: JSON.stringify({ reason: 'spam', details: '' }) });
+      setCallMsg(t('callscenter.reported'));
+    } catch (err) {
+      setCallErr((err as Error).message);
+    }
+  };
+
+  const blockCaller = async (callId: string) => {
+    if (!window.confirm(t('callscenter.block'))) return;
+    try {
+      await apiFetch(`/api/calls/${callId}/block`, { method: 'POST' });
+      setCallMsg(t('callscenter.blocked'));
+    } catch (err) {
+      setCallErr((err as Error).message);
+    }
   };
 
   const filteredCalls = calls.filter(
@@ -752,6 +855,131 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                 </div>
               ))
             )}
+          </div>
+        </div>
+
+        {/* Call Settings */}
+        <div className="card p-4 space-y-3">
+          <h2 className="font-display text-sm font-semibold text-ink-2">{t('callscenter.settings')}</h2>
+          {callMsg && <p className="text-sm text-green-600">{callMsg}</p>}
+          {callErr && <p className="text-sm text-red-500">{callErr}</p>}
+          {callSettings && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={callSettings.notifications} onChange={(e) => setCallSettings({ ...callSettings, notifications: e.target.checked })} />
+                {t('callscenter.notifications')}
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={callSettings.vibration} onChange={(e) => setCallSettings({ ...callSettings, vibration: e.target.checked })} />
+                {t('callscenter.vibration')}
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={callSettings.captions} onChange={(e) => setCallSettings({ ...callSettings, captions: e.target.checked })} />
+                {t('callscenter.captions')}
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={callSettings.speakerBoost} onChange={(e) => setCallSettings({ ...callSettings, speakerBoost: e.target.checked })} />
+                {t('callscenter.speakerBoost')}
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={callSettings.lowBandwidth} onChange={(e) => setCallSettings({ ...callSettings, lowBandwidth: e.target.checked })} />
+                {t('callscenter.lowBandwidth')}
+              </label>
+              <label className="text-sm">
+                <span className="block text-ink-3 mb-1">{t('callscenter.ringtone')}</span>
+                <input className="w-full px-3 py-2 rounded-lg border border-line bg-[var(--surface)]" value={callSettings.ringtone} onChange={(e) => setCallSettings({ ...callSettings, ringtone: e.target.value })} />
+              </label>
+            </div>
+          )}
+          <button type="button" onClick={saveCallSettings} className="btn btn-primary text-xs">{t('callscenter.saveSettings')}</button>
+        </div>
+
+        {/* Missed Reminders */}
+        <div className="space-y-3">
+          <h2 className="font-display text-sm font-semibold text-ink-2">{t('callscenter.missedReminders')}</h2>
+          <div className="card overflow-hidden divide-y divide-line">
+            {missedReminders.length === 0 ? (
+              <div className="p-6 text-center text-sm text-ink-3">{t('callscenter.noMissedReminders')}</div>
+            ) : (
+              missedReminders.map((r) => (
+                <div key={r.callId} className="p-4 flex items-center justify-between gap-3 text-sm">
+                  <span className="text-ink-2">{r.text}</span>
+                  <button type="button" onClick={() => callbackMissed(r.callId)} className="btn btn-primary text-xs">{t('callscenter.callback')}</button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Diagnostics & Analytics */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="card p-4 space-y-2 text-sm">
+            <h2 className="font-display text-sm font-semibold text-ink-2">{t('callscenter.diagnostics')}</h2>
+            {diagnostics && (
+              <div className="text-ink-3">
+                {t('callscenter.turnStatus')}: {diagnostics.quality || 'n/a'} · RTT {diagnostics.rtt_ms ?? '-'}ms · Loss {diagnostics.loss_pct ?? '-'}%
+              </div>
+            )}
+            <p className="text-xs text-ink-3">ICE: {iceMode} · {iceState}</p>
+          </div>
+          <div className="card p-4 space-y-2 text-sm">
+            <h2 className="font-display text-sm font-semibold text-ink-2">{t('callscenter.analytics')}</h2>
+            {analytics && (
+              <div className="text-ink-3">
+                {t('callscenter.reliability')}: {analytics.reliability?.score ?? '-'} · {t('callscenter.diagnostics')}: {analytics.quality?.averageRtt ?? '-'}ms
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Scheduled Calls */}
+        <div className="space-y-3">
+          <h2 className="font-display text-sm font-semibold text-ink-2">{t('callscenter.schedule')}</h2>
+          <div className="card p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <input className="px-3 py-2 rounded-lg border border-line bg-[var(--surface)]" placeholder={t('callscenter.scheduleTitle')} value={scheduleTitle} onChange={(e) => setScheduleTitle(e.target.value)} />
+              <input className="px-3 py-2 rounded-lg border border-line bg-[var(--surface)]" placeholder="peer id" value={schedulePeer} onChange={(e) => setSchedulePeer(e.target.value)} />
+              <input type="datetime-local" className="px-3 py-2 rounded-lg border border-line bg-[var(--surface)]" value={scheduleStart} onChange={(e) => setScheduleStart(e.target.value)} />
+              <select className="px-3 py-2 rounded-lg border border-line bg-[var(--surface)]" value={scheduleType} onChange={(e) => setScheduleType(e.target.value as 'voice' | 'video')}>
+                <option value="voice">voice</option>
+                <option value="video">video</option>
+              </select>
+            </div>
+            <button type="button" onClick={scheduleCall} className="btn btn-primary text-xs">{t('callscenter.scheduleNow')}</button>
+          </div>
+          <div className="card overflow-hidden divide-y divide-line">
+            {schedules.length === 0 ? (
+              <div className="p-6 text-center text-sm text-ink-3">{t('callscenter.noSchedules')}</div>
+            ) : (
+              schedules.map((s) => (
+                <div key={s.id} className="p-4 flex items-center justify-between gap-3 text-sm">
+                  <div>
+                    <div className="font-semibold">{s.title}</div>
+                    <div className="text-xs text-ink-3">{s.call_type} · {formatDateTime(new Date(s.starts_at), lang)}</div>
+                  </div>
+                  <button type="button" onClick={() => cancelSchedule(s.id)} className="btn btn-danger text-xs">{t('callscenter.cancelSchedule')}</button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Actions on history */}
+        <div className="space-y-3">
+          <h2 className="font-display text-sm font-semibold text-ink-2">{t('callscenter.allHistory')}</h2>
+          <div className="card overflow-hidden divide-y divide-line">
+            {filteredCalls.map((call) => (
+              <div key={call.id} className="p-4 flex items-center justify-between gap-3 text-sm">
+                <div className="min-w-0">
+                  <div className="font-semibold break-words">{call.caller_name} → {call.peer_name}</div>
+                  <div className="text-xs text-ink-3">{call.call_type} · {call.status} · {call.duration_sec}s</div>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  <button type="button" onClick={() => reportCall(call.id)} className="btn btn-secondary text-xs">{t('callscenter.report')}</button>
+                  <button type="button" onClick={() => blockCaller(call.id)} className="btn btn-danger text-xs">{t('callscenter.block')}</button>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>
