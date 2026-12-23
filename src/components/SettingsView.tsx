@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Shield,
   ShieldCheck,
+  SlidersHorizontal,
   Store,
   Trash2,
   User,
@@ -43,6 +44,7 @@ import { SecurityCenterView } from './SecurityCenterView';
 import { MediaToolsView } from './MediaToolsView';
 import { ChatToolsView } from './ChatToolsView';
 import { BusinessToolsView } from './BusinessToolsView';
+import { AppearanceCenterView } from './AppearanceCenterView';
 import type { BackupRecord, DeviceApprovalRequest, PresenceStatus, PrivacyScope, SessionInfo, UserProfile, UserSettings } from '../lib/types';
 
 interface SettingsViewProps {
@@ -55,7 +57,7 @@ interface SettingsViewProps {
   onOpenChat?: (conversationId: string) => void;
 }
 
-type SettingsTab = 'account' | 'privacy' | 'tools' | 'securitycenter' | 'mediatools' | 'chattools' | 'businesstools' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
+type SettingsTab = 'account' | 'privacy' | 'tools' | 'securitycenter' | 'mediatools' | 'chattools' | 'businesstools' | 'appearancecenter' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUser,
@@ -248,6 +250,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { id: 'mediatools', label: t('settings.mediaTools'), icon: Image },
     { id: 'chattools', label: t('settings.chatTools'), icon: MessageSquare },
     { id: 'businesstools', label: t('settings.businessTools'), icon: Store },
+    { id: 'appearancecenter', label: t('settings.appearanceCenter'), icon: SlidersHorizontal },
     { id: 'notifications', label: t('settings.notifications'), icon: Bell },
     { id: 'security', label: t('settings.security'), icon: Lock },
     { id: 'encryption', label: t('settings.encryption'), icon: KeyRound },
@@ -1534,6 +1537,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'businesstools' && (
             <BusinessToolsView />
+          )}
+
+          {tab === 'appearancecenter' && (
+            <AppearanceCenterView />
           )}
 
           {tab === 'whatsapp' && (
