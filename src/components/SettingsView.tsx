@@ -49,6 +49,7 @@ import { BusinessToolsView } from './BusinessToolsView';
 import { AppearanceCenterView } from './AppearanceCenterView';
 import { GroupAdminView } from './GroupAdminView';
 import { ProductivityCenterView } from './ProductivityCenterView';
+import { StatusSocialCenterView } from './StatusSocialCenterView';
 import type { BackupRecord, DeviceApprovalRequest, PresenceStatus, PrivacyScope, SessionInfo, UserProfile, UserSettings } from '../lib/types';
 
 interface SettingsViewProps {
@@ -61,7 +62,7 @@ interface SettingsViewProps {
   onOpenChat?: (conversationId: string) => void;
 }
 
-type SettingsTab = 'account' | 'privacy' | 'tools' | 'securitycenter' | 'mediatools' | 'chattools' | 'businesstools' | 'appearancecenter' | 'groupadmin' | 'productivitycenter' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
+type SettingsTab = 'account' | 'privacy' | 'tools' | 'securitycenter' | 'mediatools' | 'chattools' | 'businesstools' | 'appearancecenter' | 'groupadmin' | 'productivitycenter' | 'statussocialcenter' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUser,
@@ -257,6 +258,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { id: 'appearancecenter', label: t('settings.appearanceCenter'), icon: SlidersHorizontal },
     { id: 'groupadmin', label: t('settings.groupAdmin'), icon: Users },
     { id: 'productivitycenter', label: t('settings.productivityCenter'), icon: CheckSquare },
+    { id: 'statussocialcenter', label: t('settings.statusSocialCenter'), icon: Globe },
     { id: 'notifications', label: t('settings.notifications'), icon: Bell },
     { id: 'security', label: t('settings.security'), icon: Lock },
     { id: 'encryption', label: t('settings.encryption'), icon: KeyRound },
@@ -1555,6 +1557,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'productivitycenter' && (
             <ProductivityCenterView currentUser={currentUser} />
+          )}
+
+          {tab === 'statussocialcenter' && (
+            <StatusSocialCenterView currentUser={currentUser} />
           )}
 
           {tab === 'whatsapp' && (

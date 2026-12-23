@@ -235,6 +235,8 @@ export interface StatusUpdateRecord {
   audience_exceptions?: string[];
   view_count: number;
   viewed_by_me: boolean;
+  my_reaction?: string | null;
+  caption?: string | null;
   expires_at: string;
   created_at: string;
 }
