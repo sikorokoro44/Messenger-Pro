@@ -82,6 +82,10 @@ class MainActivity : AppCompatActivity() {
         } else if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
             permissionsToRequest.add(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            permissionsToRequest.add(Manifest.permission.BLUETOOTH_CONNECT)
+            permissionsToRequest.add(Manifest.permission.BLUETOOTH_SCAN)
+        }
         val missing = permissionsToRequest.filter { !hasPermission(it) }
         if (missing.isNotEmpty()) {
             mediaPermissionLauncher.launch(missing.toTypedArray())
@@ -169,6 +173,8 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+
+        webView.addJavascriptInterface(BluetoothBridge(this, webView), "MessengerBT")
 
         webView.loadUrl("https://$appHost")
     }

@@ -1390,6 +1390,8 @@ const VERIFIED_CORE: Record<number, string> = {
   1025: 'A scam report warns about a short link or prize words and saves the report for review.',
   1026: 'A panic request ends all other sessions and clears the app lock in one call.',
   1027: 'A panic request returns three plain steps that tell the person what was done.',
+  1028: 'BT chat: chat between two phones with no internet, over Bluetooth (or Wi-Fi Direct if Bluetooth is too slow for photos).',
+  1029: 'MoMo: mobile money (MTN MoMo) request and send inside a chat.',
 };
 
 export function buildFeatureRegistry(): FeatureRegistryEntry[] {
