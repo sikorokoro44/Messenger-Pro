@@ -1647,7 +1647,57 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         392: 'Wi-Fi only download helper; src/lib/piece34.test.ts.',
         393: 'Storage limit helper; src/lib/piece34.test.ts.',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum)
+      const PIECE35_TESTED = new Set([
+        100, 101, 102, 103, 105, 107, 109, 111, 113, 114, 115, 116, 117, 118, 119, 121, 122, 124, 125, 126, 127, 128, 131, 132, 133, 134, 135, 136, 137, 138, 141, 145, 146, 147, 148, 149, 173, 174, 175, 176, 177, 178, 184, 201, 202,
+      ]);
+      const PIECE35_EVIDENCE: Record<number, string> = {
+        100: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        101: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        102: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        103: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        105: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        107: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        109: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        111: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        113: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        114: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        115: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        116: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        117: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        118: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        119: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        121: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        122: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        124: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        125: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        126: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        127: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        128: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        131: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        132: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        133: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        134: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        135: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        136: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        137: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        138: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        141: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        145: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        146: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        147: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        148: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        149: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        173: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        174: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        175: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        176: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        177: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        178: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        184: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        201: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+        202: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1692,6 +1742,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE33_EVIDENCE[globalNum]
               : PIECE34_EVIDENCE[globalNum]
                 ? PIECE34_EVIDENCE[globalNum]
+              : PIECE35_EVIDENCE[globalNum]
+                ? PIECE35_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
