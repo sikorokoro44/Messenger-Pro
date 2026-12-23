@@ -2798,4 +2798,6 @@ export const siswati: Dictionary = {
   'Suggested groups': 'Emacembu laproponyiwe',
   'Social notifications': 'Tatiso tesocial',
   'No notifications': 'Tatiso lute',
+
+  'Groups': 'Emacembu',
 };

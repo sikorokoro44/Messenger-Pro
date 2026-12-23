@@ -73,7 +73,7 @@ export const CommunitiesView: React.FC<CommunitiesViewProps> = ({ onOpenChannel 
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="font-display text-2xl font-bold">{t('Communities & Channels')}</h1>
+            <h1 className="font-display text-2xl font-bold">{t('Groups')}</h1>
             <p className="text-sm text-ink-3">
               {t('Multi-channel guilds with announcement feeds, discussion rooms, member directories, and role-based moderation.')}
             </p>

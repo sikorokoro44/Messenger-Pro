@@ -714,15 +714,9 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="font-display text-2xl font-bold">{t("Voice & Video Calls")}</h1>
-              <span className="text-xs font-mono px-2.5 py-1 rounded-lg border border-line surface-2 text-ink-2">
-                {iceMode === 'stun+turn' ? t('STUN + TURN Relay') : t('STUN Direct (TURN Optional)')}
-              </span>
-            </div>
-            <p className="text-sm text-ink-3 mt-1">
-              {t('WebRTC DTLS-SRTP calling over WebSockets, live quality telemetry, screen sharing, and joinable call rooms.')}
-            </p>
+            <h1 className="font-display text-2xl font-bold">{t("Voice & Video Calls")}</h1>
+            <p className="text-sm text-ink-3 mt-1">{t('Voice and video calls, private and encrypted.')}</p>
+            <details className="text-xs text-ink-3"><summary>{t('Details')}</summary>{t('WebRTC DTLS-SRTP calling over WebSockets, live quality telemetry, screen sharing, and joinable call rooms.')}</details>
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
             <input
@@ -848,7 +842,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
               <div>
                 <div className="text-xs font-mono text-emerald-400 flex items-center gap-2">
                   <span>
-                    {callState === 'connected' ? t('Encrypted in the browser with DTLS-SRTP') : t(callState)} · ICE: {iceState} · {iceMode === 'stun+turn' ? t('TURN Relay Ready') : t('STUN')}
+                    {callState === 'connected' ? t('Encrypted') : t(callState)}
                   </span>
                   <span>·</span>
                   <span>

@@ -233,7 +233,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     <div className="flex-1 flex h-full min-h-0 overflow-hidden bg-[var(--bg)] relative">
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto thin-scroll">
         <div className="w-full max-w-3xl mx-auto px-4 pt-5 pb-8 sm:p-6 space-y-5">
-          <div className="flex items-start justify-between gap-3">
+          <div className="space-y-3">
             <div className="min-w-0">
               <h1 className="font-display text-[26px] leading-tight font-bold tracking-tight">{t("Contacts")}</h1>
               <p className="text-[13px] text-ink-3 mt-0.5 tabular-nums">{contacts.length} saved contact{contacts.length === 1 ? '' : 's'}</p>
@@ -247,24 +247,25 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   setShowPermissionModal(true);
                 }
               }}
-              className="btn btn-secondary min-h-[42px] rounded-full px-4 text-[13px] shrink-0"
+              className="btn btn-secondary min-h-[42px] rounded-full px-4 text-[13px]"
             >
               <Users className="w-4 h-4" />
-              <span className="hidden sm:inline">{t("Find friends from phone contacts")}</span>
-              <span className="sm:hidden">{t("Find friends")}</span>
+              <span>{t("Find friends")}</span>
             </button>
           </div>
 
-          <div className="card p-4 space-y-2">
+          <div className="card p-4 space-y-3">
             <h2 className="font-display text-sm font-semibold">{t('Import contacts')}</h2>
-            <input type="file" accept=".csv,.vcf" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImportFile(f); }} />
-            {importPreview.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-xs text-ink-3">{importPreview.length} {t('preview')}</p>
-                <button type="button" onClick={confirmImport} className="btn btn-primary text-xs">{t('Confirm import')}</button>
-              </div>
-            )}
-            {importMsg && <p className="text-xs text-green-600">{importMsg}</p>}
+            <div className="space-y-2">
+              <input type="file" accept=".csv,.vcf" className="block w-full" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImportFile(f); }} />
+              {importPreview.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs text-ink-3">{importPreview.length} {t('preview')}</p>
+                  <button type="button" onClick={confirmImport} className="btn btn-primary text-xs">{t('Confirm import')}</button>
+                </div>
+              )}
+              {importMsg && <p className="text-xs text-green-600">{importMsg}</p>}
+            </div>
           </div>
 
           {showDiscoveryPanel && contactsPermissionGranted && (

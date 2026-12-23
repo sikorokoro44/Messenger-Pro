@@ -2787,4 +2787,6 @@ export const en: Dictionary = {
   'Suggested groups': 'Suggested groups',
   'Social notifications': 'Social notifications',
   'No notifications': 'No notifications',
+
+  'Groups': 'Groups',
 };

@@ -15,6 +15,7 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  User,
   Users,
   X,
 } from 'lucide-react';
@@ -472,7 +473,7 @@ export default function App() {
     { id: 'status', label: t('Status'), icon: Circle, badge: 0 },
     { id: 'contacts', label: t('Contacts'), icon: Users },
     { id: 'calls', label: t('Calls'), icon: Phone },
-    { id: 'communities', label: t('Guilds'), icon: Hash },
+    { id: 'communities', label: t('Groups'), icon: Hash },
     { id: 'social', label: t('Social'), icon: Globe },
     { id: 'productivity', label: t('Tasks'), icon: CheckSquare },
     { id: 'ai', label: t('AI'), icon: Bot },
@@ -518,7 +519,7 @@ export default function App() {
           <div className="w-8 h-8 rounded-xl accent-bg text-white flex items-center justify-center shadow-sm shrink-0">
             <MessageSquare className="w-4 h-4" />
           </div>
-          <span className="font-display font-bold text-[17px] tracking-tight truncate">Messenger Pro</span>
+          <span className="font-display font-bold text-[15px] tracking-tight whitespace-nowrap">Messenger Pro</span>
           <span
             className={`hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full ${wsConnected ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10' : 'text-amber-700 dark:text-amber-300 bg-amber-500/10'}`}
             title={wsConnected ? t('Connected in real time') : t('Reconnecting')}
@@ -582,8 +583,10 @@ export default function App() {
             <div className="avatar avatar-sm">
               {currentUser.avatar_url ? (
                 <img src={currentUser.avatar_url} alt={currentUser.display_name} referrerPolicy="no-referrer" />
+              ) : currentUser.display_name && !currentUser.display_name.startsWith('+') ? (
+                currentUser.display_name.slice(0, 2).toUpperCase()
               ) : (
-                (currentUser.display_name || 'U').slice(0, 2).toUpperCase()
+                <User className="w-4 h-4" />
               )}
             </div>
             <span className="hidden lg:inline text-xs font-semibold truncate max-w-[120px]">{currentUser.display_name}</span>
@@ -786,9 +789,9 @@ export default function App() {
       >
         {[
           { id: 'chats', label: t('Chats'), icon: MessageSquare, badge: unreadMsgs },
-          { id: 'contacts', label: t('Contacts'), icon: Users },
+          { id: 'contacts', label: t('People'), icon: Users },
           { id: 'calls', label: t('Calls'), icon: Phone },
-          { id: 'communities', label: t('Guilds'), icon: Hash },
+          { id: 'communities', label: t('Groups'), icon: Hash },
         ].map((tab) => {
           const Icon = tab.icon;
           const active = activeNav === tab.id;
@@ -856,7 +859,7 @@ export default function App() {
                 { id: 'productivity', label: t('Tasks'), icon: CheckSquare },
                 { id: 'ai', label: t('AI'), icon: Bot },
                 { id: 'settings', label: t('Settings'), icon: Settings },
-                { id: 'admin', label: t('Registry'), icon: ShieldAlert },
+                ...(currentUser?.role === 'admin' ? [{ id: 'admin', label: t('Registry'), icon: ShieldAlert }] : []),
               ].map((item) => {
                 const Icon = item.icon;
                 const active = activeNav === item.id;
