@@ -1,15 +1,11 @@
 name: Robot phone
 
 on:
-  workflow_dispatch:
   push:
     branches: [main]
 
 jobs:
-  robot-phone:
-    name: Robot phone: install and open
+  robot:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
       - run: echo hello
