@@ -2769,6 +2769,7 @@ export const siswati: Dictionary = {
   'Switch': 'Gucula',
   'Report failure': 'Bika kwehluleka',
   'Media is not recorded or stored.': 'Imidiya ayirekhodwa futsi ayigcinwa.',
+  'Call sound and picture travel directly between the phones and are scrambled on the way. The relay only passes them along.': 'Call sound and picture travel directly between the phones and are scrambled on the way. The relay only passes them along.',
   'Encrypted in the browser with DTLS-SRTP': 'Kubhaliwe esipheqululweni nge-DTLS-SRTP',
 
   'Missed': 'Kuphuthelwe',

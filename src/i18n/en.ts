@@ -2758,6 +2758,7 @@ export const en: Dictionary = {
   'Switch': 'Switch',
   'Report failure': 'Report failure',
   'Media is not recorded or stored.': 'Media is not recorded or stored.',
+  'Call sound and picture travel directly between the phones and are scrambled on the way. The relay only passes them along.': 'Call sound and picture travel directly between the phones and are scrambled on the way. The relay only passes them along.',
   'Encrypted in the browser with DTLS-SRTP': 'Encrypted in the browser with DTLS-SRTP',
 
   'Missed': 'Missed',

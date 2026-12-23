@@ -1223,6 +1223,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
 
         {/* Media not recorded */}
         <p className="text-xs text-ink-3">{t('Media is not recorded or stored.')}</p>
+        <p className="text-xs text-ink-3">{t('Call sound and picture travel directly between the phones and are scrambled on the way. The relay only passes them along.')}</p>
 
         {/* Permission management */}
         <div className="card p-4 space-y-3">
