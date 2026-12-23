@@ -12,6 +12,7 @@ import {
   PhoneIncoming,
   PhoneMissed,
   PhoneOff,
+  Maximize2,
   PictureInPicture2,
   Play,
   RefreshCw,
@@ -21,6 +22,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { GroupCallView } from './GroupCallView';
 import { classifyCallQuality } from '../lib/crypto';
 import type { CallLinkRecord, CallRecord, CallSignalPayload, ContactRecord, UserProfile } from '../lib/types';
 
@@ -75,6 +77,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
   const [search, setSearch] = useState('');
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
+  const [videoQuality, setVideoQuality] = useState<'low' | 'medium' | 'high'>('medium');
   const [onHold, setOnHold] = useState(false);
   const [peerOnHold, setPeerOnHold] = useState(false);
   const [speakerMode, setSpeakerMode] = useState(true);
@@ -575,6 +578,8 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
           </div>
         )}
 
+        <GroupCallView currentUser={currentUser} />
+
         {/* Group Call Room Lobby */}
         {activeRoomId && (
           <div className="rounded-2xl border border-line bg-slate-950 text-white p-4 sm:p-5 space-y-4">
@@ -719,6 +724,30 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
                   >
                     <RefreshCw className="w-4 h-4" />
                     <span>{t("Flip Camera")}</span>
+                  </button>
+                  <select
+                    value={videoQuality}
+                    onChange={(e) => setVideoQuality(e.target.value as 'low' | 'medium' | 'high')}
+                    className="min-h-[44px] px-2 rounded-xl bg-white/10 border border-white/10 text-white text-xs"
+                  >
+                    <option value="low">{t('Low')}</option>
+                    <option value="medium">{t('Medium')}</option>
+                    <option value="high">{t('High')}</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const el = remoteVideoRef.current || localVideoRef.current;
+                        if (el && el.requestFullscreen) await el.requestFullscreen();
+                      } catch {
+                        setMediaNotice(t('Full screen is unavailable.'));
+                      }
+                    }}
+                    className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-semibold inline-flex items-center gap-2"
+                  >
+                    <Maximize2 className="w-4 h-4" />
+                    <span>{t('Full screen')}</span>
                   </button>
                   <button
                     type="button"
