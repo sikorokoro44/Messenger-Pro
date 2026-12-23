@@ -1779,7 +1779,22 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         94: 'account privacy preferences screen and storage; src/components/piece40.test.tsx (piece40 key 94 ...) and route harness settings privacy write and read back.',
         96: 'account language settings screen; src/components/piece40.test.tsx (piece40 key 96 account language settings screen shows english and siswati).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum)
+      const PIECE41_TESTED = new Set([
+        501, 558, 390, 385, 387, 680, 373, 370, 679, 372,
+      ]);
+      const PIECE41_EVIDENCE: Record<number, string> = {
+        501: 'group create route; src/lib/routeHarness.test.ts (route harness group create returns id).',
+        558: 'group shared files via thread gallery route; src/lib/routeHarness.test.ts (route harness thread gallery returns uploaded media).',
+        390: 'shared media gallery route; src/lib/routeHarness.test.ts (route harness thread gallery returns uploaded media).',
+        385: 'secure attachment storage upload route; src/lib/routeHarness.test.ts (route harness attachment upload returns id and download url).',
+        387: 'attachment access permissions signed download route; src/lib/routeHarness.test.ts (route harness signed download link returns file).',
+        680: 'attachment access auditing on download; src/lib/routeHarness.test.ts (route harness attachment audit recorded on download).',
+        373: 'file deletion route; src/lib/routeHarness.test.ts (route harness attachment delete returns deleted).',
+        370: 'file download route; src/lib/routeHarness.test.ts (route harness signed download link returns file).',
+        679: 'secure file access signed link route; src/lib/routeHarness.test.ts (route harness signed download link returns file).',
+        372: 'file renaming route; src/lib/routeHarness.test.ts (route harness attachment rename returns ok).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1836,6 +1851,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE39_EVIDENCE[globalNum]
               : PIECE40_EVIDENCE[globalNum]
                 ? PIECE40_EVIDENCE[globalNum]
+              : PIECE41_EVIDENCE[globalNum]
+                ? PIECE41_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote

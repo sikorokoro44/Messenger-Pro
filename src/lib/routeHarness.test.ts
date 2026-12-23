@@ -234,6 +234,92 @@ mock.module('../../server/db', {
           chat_wallpaper TEXT NOT NULL DEFAULT 'default',
           contacts_permission_granted INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS statuses (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'text',
+          body TEXT,
+          media_type TEXT NOT NULL DEFAULT 'text',
+          content TEXT NOT NULL DEFAULT '',
+          media_path TEXT,
+          background TEXT NOT NULL DEFAULT '#1e3a8a',
+          bg_color TEXT NOT NULL DEFAULT '#1e3a8a',
+          font_size TEXT NOT NULL DEFAULT 'md',
+          font_style TEXT NOT NULL DEFAULT 'sans',
+          location_tag TEXT,
+          audience TEXT NOT NULL DEFAULT 'all_contacts',
+          audience_exceptions TEXT NOT NULL DEFAULT '[]',
+          audience_list TEXT NOT NULL DEFAULT '[]',
+          allow_download INTEGER NOT NULL DEFAULT 1,
+          caption TEXT,
+          sticker_placement TEXT NOT NULL DEFAULT '{}',
+          expires_at TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          archived INTEGER NOT NULL DEFAULT 0,
+          font_family TEXT NOT NULL DEFAULT 'sans',
+          text_color TEXT NOT NULL DEFAULT '#ffffff',
+          bold INTEGER NOT NULL DEFAULT 0,
+          italic INTEGER NOT NULL DEFAULT 0,
+          background_color TEXT,
+          music_title TEXT,
+          music_artist TEXT
+        );
+        CREATE TABLE IF NOT EXISTS status_views (
+          status_id TEXT NOT NULL,
+          viewer_id TEXT NOT NULL,
+          reaction TEXT,
+          viewed_at TEXT NOT NULL,
+          PRIMARY KEY (status_id, viewer_id)
+        );
+        CREATE TABLE IF NOT EXISTS attachments (
+          id TEXT PRIMARY KEY,
+          uploader_id TEXT NOT NULL,
+          filename TEXT NOT NULL,
+          mime_type TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          storage_path TEXT NOT NULL,
+          sha256 TEXT NOT NULL,
+          view_once INTEGER NOT NULL DEFAULT 0,
+          expires_at TEXT,
+          created_at TEXT NOT NULL,
+          scan_status TEXT NOT NULL DEFAULT 'clean',
+          scan_engine TEXT NOT NULL DEFAULT 'builtin_magic_xss_sha256'
+        );
+        CREATE TABLE IF NOT EXISTS quarantined_hashes (
+          sha256 TEXT PRIMARY KEY,
+          reason TEXT NOT NULL,
+          added_by TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS attachment_audits (
+          id TEXT PRIMARY KEY,
+          attachment_id TEXT NOT NULL,
+          ip_addr TEXT,
+          via TEXT NOT NULL DEFAULT 'link',
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS status_reactions (
+          status_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          emoji TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (status_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS status_reports (
+          id TEXT PRIMARY KEY,
+          status_id TEXT NOT NULL,
+          reporter_id TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS group_activity (
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL,
+          actor_id TEXT NOT NULL,
+          action TEXT NOT NULL,
+          detail TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS sessions (
           id TEXT PRIMARY KEY,
           user_id TEXT NOT NULL,
@@ -279,6 +365,8 @@ before(async () => {
   db.prepare('INSERT INTO user_settings (user_id, privacy_json, notifications_json) VALUES (?,?,?)').run(userId, '{}', '{"sound":true,"vibration":true,"preview_text":true,"quiet_hours":false}');
   db.prepare('INSERT INTO users (id, phone_e164, role, account_status, public_key, created_at, last_login_at) VALUES (?,?,?,?,?,?,?)')
     .run('u_peer', '+26870000001', 'user', 'active', 'pk2', now, now);
+  db.prepare('INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, created_at) VALUES (?,?,?)').run(userId, 'u_peer', now);
+  db.prepare('INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, created_at) VALUES (?,?,?)').run('u_peer', userId, now);
   db.prepare('INSERT INTO auth_audit_logs (id, user_id, phone_e164, event_type, ip_addr, risk_score, metadata_json, created_at) VALUES (?,?,?,?,?,?,?,?)')
     .run('seed_aud', userId, '+26870000000', 'login', '127.0.0.1', 0, '{}', now);
   db.prepare('INSERT INTO device_approvals (id, user_id, phone_e164, purpose, approval_code_hash, device_name, device_os, ip_addr, status, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
@@ -547,6 +635,253 @@ test('route harness settings privacy write and read back', async () => {
   assert.equal(getRes.status, 200);
   const getBody: any = await getRes.json();
   assert.equal(getBody.settings.privacy.last_seen, 'nobody');
+});
+
+
+test('route harness status post text returns id', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'hello status', kind: 'text' }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  assert.ok(typeof body.id === 'string' && body.id.length > 0);
+});
+
+test('route harness status list returns statuses', async () => {
+  await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'listed status', kind: 'text' }),
+  });
+  const res = await fetch(url('/api/statuses'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.statuses) && body.statuses.length >= 1);
+  assert.ok(body.statuses.some((st: any) => st.body === 'listed status' || st.content === 'listed status'));
+});
+
+test('route harness status view and viewers list', async () => {
+  const cRes = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'viewed status', kind: 'text' }),
+  });
+  const statusId = (await cRes.json()).id;
+  // peer session + token
+  const peerSid = 'peer_status_sess';
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  db.prepare('INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(peerSid, 'u_peer', peerSid + '_hash', 'PeerDev', 'web', '127.0.0.1', future, new Date().toISOString());
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: peerSid, role: 'user' }, 900);
+  const vRes = await fetch(url(`/api/statuses/${statusId}/view`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(vRes.status, 200);
+  const viewersRes = await fetch(url(`/api/statuses/${statusId}/viewers`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(viewersRes.status, 200);
+  const vb: any = await viewersRes.json();
+  assert.ok(Array.isArray(vb.viewers) && vb.viewers.length >= 1);
+  assert.ok(vb.viewers.some((v: any) => v.viewer_id === 'u_peer'));
+});
+
+test('route harness status delete returns ok', async () => {
+  const cRes = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'to delete', kind: 'text' }),
+  });
+  const statusId = (await cRes.json()).id;
+  const res = await fetch(url(`/api/statuses/${statusId}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.ok, true);
+});
+
+test('route harness attachment upload returns id and download url', async () => {
+  const b64 = Buffer.from('hello file').toString('base64');
+  const res = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'test.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  assert.ok(typeof body.attachment.id === 'string');
+  assert.ok(typeof body.attachment.download_url === 'string');
+});
+
+test('route harness signed download link returns file', async () => {
+  const b64 = Buffer.from('download me').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'dl.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const upBody: any = await upRes.json();
+  const downloadUrl = upBody.attachment.download_url;
+  const res = await fetch(url(downloadUrl));
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  assert.equal(text, 'download me');
+});
+
+test('route harness attachment audit recorded on download', async () => {
+  const b64 = Buffer.from('audit me').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'aud.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const upBody: any = await upRes.json();
+  const attId = upBody.attachment.id;
+  const downloadUrl = upBody.attachment.download_url;
+  await fetch(url(downloadUrl));
+  const row = db.prepare('SELECT COUNT(*) as c FROM attachment_audits WHERE attachment_id = ?').get(attId) as { c: number };
+  assert.ok(row.c >= 1);
+});
+
+test('route harness attachment delete returns deleted', async () => {
+  const b64 = Buffer.from('delete me').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'del.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const res = await fetch(url(`/api/attachments/${attId}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.deleted, true);
+});
+
+test('route harness thread gallery returns uploaded media', async () => {
+  // upload attachment
+  const b64 = Buffer.from('gallery file').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'gal.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  // create conversation
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  // send message referencing attachment
+  await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'see file', attachment_id: attId }),
+  });
+  const res = await fetch(url(`/api/conversations/${convId}/media`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.items) && body.items.length >= 1);
+  assert.ok(body.items.some((it: any) => it.id === attId));
+});
+
+test('route harness group create returns id', async () => {
+  const res = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Test Group', memberIds: ['u_peer'] }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(typeof body.conversationId === 'string' && body.conversationId.length > 0);
+});
+
+test('route harness group add member returns added', async () => {
+  const cRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'AddMem Group' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}/members`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ memberIds: ['u_peer'] }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.added, 1);
+});
+
+test('route harness group remove member returns removed', async () => {
+  const cRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'RemMem Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const res = await fetch(url(`/api/groups/${convId}/members/u_peer/remove`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.removed, true);
+});
+
+test('route harness group leave returns left', async () => {
+  // peer creates group including userId
+  const peerSid = 'peer_grp_sess';
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  db.prepare('INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(peerSid, 'u_peer', peerSid + '_hash', 'PeerDev', 'web', '127.0.0.1', future, new Date().toISOString());
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: peerSid, role: 'user' }, 900);
+  const cRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Leave Group', memberIds: [userId] }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const res = await fetch(url(`/api/groups/${convId}/leave`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.left, true);
+});
+
+test('route harness attachment rename returns ok', async () => {
+  const b64 = Buffer.from('rename me').toString('base64');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'old.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const res = await fetch(url(`/api/attachments/${attId}/rename`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'new.txt' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.filename, 'new.txt');
 });
 
 test('route harness logout all revokes sessions', async () => {
