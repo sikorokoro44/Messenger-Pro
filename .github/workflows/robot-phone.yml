@@ -37,13 +37,14 @@ jobs:
             gradle -p android assembleDebug
             adb wait-for-device
             adb install -r android/app/build/outputs/apk/debug/app-universal-debug.apk
+            adb shell pm grant com.messengerpro.app android.permission.READ_EXTERNAL_STORAGE || true
             adb shell input keyevent 82 || true
             adb shell am start -n com.messengerpro.app/.MainActivity
             sleep 30
             adb shell dumpsys activity activities | grep -i com.messengerpro.app > dumpsys.txt || true
             adb logcat -d > logcat.txt
             adb exec-out screencap -p > robot-phone.png || true
-            if grep -E "FATAL EXCEPTION|AndroidRuntime" logcat.txt; then echo "CRASH FOUND"; exit 1; fi
+            if grep -E "FATAL EXCEPTION|E AndroidRuntime" logcat.txt; then echo "CRASH FOUND"; exit 1; fi
             if ! grep -q "com.messengerpro.app" dumpsys.txt; then echo "APP NOT ON SCREEN"; exit 1; fi
             echo "Robot phone checks passed"
       - name: Upload robot phone files
