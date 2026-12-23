@@ -1574,7 +1574,55 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         569: 'Group request queue helper; src/lib/piece28.test.ts.',
         585: 'Channel permissions helper; src/lib/piece28.test.ts.',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum)
+      const PIECE33_TESTED = new Set([
+        104, 106, 108, 110, 112, 130, 139, 140, 143, 144, 152, 154, 155, 161, 162, 163, 164, 165, 166, 168, 169, 198, 199, 200,
+        212, 215, 216, 217, 220, 265, 266, 267,
+        377, 381, 382, 383,
+        518, 531, 532, 534,
+      ]);
+      const PIECE33_EVIDENCE: Record<number, string> = {
+        104: 'Profile photo compression helper; src/lib/piece33.test.ts.',
+        106: 'Profile photo visibility helper; src/lib/piece33.test.ts.',
+        108: 'Display name editing helper; src/lib/piece33.test.ts.',
+        110: 'User bio helper; src/lib/piece33.test.ts.',
+        112: 'Profile status message helper; src/lib/piece33.test.ts.',
+        130: 'Contact search helper; src/lib/piece33.test.ts.',
+        139: 'Rename contact locally helper; src/lib/piece33.test.ts.',
+        140: 'Contact notes helper; src/lib/piece33.test.ts.',
+        143: 'Recently added contacts helper; src/lib/piece33.test.ts.',
+        144: 'Frequently contacted people helper; src/lib/piece33.test.ts.',
+        152: 'Offline presence helper; src/lib/piece33.test.ts.',
+        154: 'Last seen privacy helper; src/lib/piece33.test.ts.',
+        155: 'Online status privacy helper; src/lib/piece33.test.ts.',
+        161: 'Do not disturb status helper; src/lib/piece33.test.ts.',
+        162: 'Busy status helper; src/lib/piece33.test.ts.',
+        163: 'Available status helper; src/lib/piece33.test.ts.',
+        164: 'Away status helper; src/lib/piece33.test.ts.',
+        165: 'Invisible status helper; src/lib/piece33.test.ts.',
+        166: 'Custom presence helper; src/lib/piece33.test.ts.',
+        168: 'Presence synchronization helper; src/lib/piece33.test.ts.',
+        169: 'Presence updates helper; src/lib/piece33.test.ts.',
+        198: 'Contact data export helper; src/lib/piece33.test.ts.',
+        199: 'Contact data deletion helper; src/lib/piece33.test.ts.',
+        200: 'Contact privacy audit helper; src/lib/piece33.test.ts.',
+        212: 'Message grouping helper; src/lib/piece33.test.ts.',
+        215: 'Sent indicator helper; src/lib/piece33.test.ts.',
+        216: 'Delivered indicator helper; src/lib/piece33.test.ts.',
+        217: 'Read indicator helper; src/lib/piece33.test.ts.',
+        220: 'Unread conversation indicator helper; src/lib/piece33.test.ts.',
+        265: 'Message resend helper; src/lib/piece33.test.ts.',
+        266: 'Failed message retry helper; src/lib/piece33.test.ts.',
+        267: 'Pending message queue helper; src/lib/piece33.test.ts.',
+        377: 'Media type helper; src/lib/piece33.test.ts.',
+        381: 'Media download helper; src/lib/piece33.test.ts.',
+        382: 'Media compression helper; src/lib/piece33.test.ts.',
+        383: 'Media caption helper; src/lib/piece33.test.ts.',
+        518: 'Group member list helper; src/lib/piece33.test.ts.',
+        531: 'Group admin helper; src/lib/piece33.test.ts.',
+        532: 'Group permission helper; src/lib/piece33.test.ts.',
+        534: 'Group invite helper; src/lib/piece33.test.ts.',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1615,6 +1663,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE27_EVIDENCE[globalNum]
               : PIECE28_EVIDENCE[globalNum]
                 ? PIECE28_EVIDENCE[globalNum]
+              : PIECE33_EVIDENCE[globalNum]
+                ? PIECE33_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote

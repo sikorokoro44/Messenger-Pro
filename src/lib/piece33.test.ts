@@ -1,0 +1,178 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as C from './contacts';
+import * as PR from './presence';
+import * as CT from './chatTools';
+import * as CO from './chatOrganization';
+import * as M from './media';
+import * as ML from './mediaLibrary';
+import * as ST from './storage';
+import * as GA from './groupAdmin';
+import * as CM from './community';
+import * as GE from './groupExtras';
+
+test('Piece 33: profiles, contacts and presence helpers', () => {
+  assert.equal(C.contactName({ local_alias: 'Mum', display_name: 'X' } as any), 'Mum');
+  assert.equal(C.contactName({} as any), 'Contact');
+  assert.equal(C.normalizeCategory('Work'), 'work');
+  assert.equal(C.normalizeCategory('zzz'), 'other');
+  assert.equal(C.isFavorite({ is_favorite: 1 } as any), true);
+  assert.equal(C.isBlocked({ is_blocked: 1 } as any), true);
+  assert.equal(C.onlineNow({ presence_status: 'available' } as any), true);
+  assert.equal(C.onlineNow({ presence_status: 'invisible' } as any), false);
+  assert.equal(C.normalizeContactSort('zzz'), 'name');
+  assert.equal(C.sortContacts([{ display_name: 'Z', is_favorite: 0, is_pinned: 0, is_blocked: 0 } as any, { display_name: 'A', is_favorite: 0, is_pinned: 0, is_blocked: 0 } as any], 'name')[0].display_name, 'A');
+  assert.equal(C.filterContacts([{ is_blocked: 0 } as any, { is_blocked: 1 } as any], 'all').length, 1);
+  assert.equal(C.filterContacts([{ is_blocked: 1 } as any], 'blocked').length, 1);
+  const page = C.contactPage([{ display_name: 'a' } as any, { display_name: 'b' } as any], 1, 1);
+  assert.equal(page.items.length, 1);
+  assert.equal(page.total, 2);
+  const groups = C.duplicateGroups([{ phone_e164: '+1' } as any, { phone_e164: '+1' } as any]);
+  assert.equal(groups.length, 1);
+  assert.equal(C.invitePhoneError(''), 'Add a phone number');
+  assert.equal(C.invitePhoneError('+26876000000'), null);
+  const payload = C.qrPayload('sipho', '+26878601720');
+  assert.equal(C.parseQrPayload(payload)?.username, 'sipho');
+  assert.equal(C.birthdayDue('1990-12-22', new Date('2026-12-22T10:00:00Z')), true);
+  assert.equal(C.birthdayDue('1990-11-22', new Date('2026-12-22T10:00:00Z')), false);
+  const added = C.recentlyAdded([{ created_at: '2026-12-22T00:00:00Z' } as any, { created_at: '2020-01-01T00:00:00Z' } as any], 1);
+  assert.equal(added.length, 1);
+  const freq = C.frequentContacts([{ contact_user_id: 'u1' } as any, { contact_user_id: 'u2' } as any], { u1: 5, u2: 1 }, 1);
+  assert.equal(freq.length, 1);
+  assert.equal(freq[0].contact_user_id, 'u1');
+  const merged = C.mergeContacts({ display_name: 'A' } as any, { display_name: 'B' } as any);
+  assert.equal(typeof merged, 'object');
+
+  assert.deepEqual(PR.PRESENCE_VALUES, ['available', 'busy', 'away', 'dnd', 'invisible', 'offline']);
+  assert.equal(PR.normalizePresence('Online'), 'available');
+  assert.equal(PR.normalizePresence('busy'), 'busy');
+  assert.equal(PR.normalizePresence('away'), 'away');
+  assert.equal(PR.normalizePresence('invisible'), 'invisible');
+  assert.equal(PR.normalizePresence('zzz'), 'available');
+  assert.equal(PR.presenceLabel('dnd'), 'Do not disturb');
+  assert.equal(PR.presenceVisible('available'), true);
+  assert.equal(PR.presenceVisible('invisible'), false);
+  assert.equal(PR.canShowLastSeen('everyone', false), true);
+  assert.equal(PR.canShowLastSeen('contacts', false), false);
+  assert.equal(PR.canShowLastSeen('nobody', false), false);
+  assert.equal(typeof PR.presenceExpiry(5, new Date('2026-12-22T10:00:00Z')), 'string');
+  assert.equal(typeof PR.presenceExpired('2026-12-22T09:00:00Z', new Date('2026-12-22T10:00:00Z')), 'boolean');
+  assert.equal(PR.activePresence({ presence: 'available', presence_expires_at: '2099-01-01T00:00:00Z' } as any, new Date('2026-12-22T10:00:00Z')).presence, 'available');
+  assert.equal(PR.idlePresence('2026-12-22T09:00:00Z', new Date('2026-12-22T10:00:00Z'), 10), 'away');
+  const ti = PR.typingIndicator({ typing: true, last_typing_at: new Date().toISOString() } as any, new Date());
+  assert.equal(typeof ti, 'object');
+  const ps = PR.presenceSummary([{ presence_status: 'available' } as any, { presence_status: 'offline' } as any]);
+  assert.equal(typeof ps, 'object');
+});
+
+test('Piece 33: private messaging helpers', () => {
+  assert.equal(CT.chatTitle({ title: 'T' } as any), 'T');
+  assert.equal(CT.isPinned({ is_pinned: 1 } as any), true);
+  assert.equal(CT.filterChats([{ archived: false } as any, { archived: true } as any], 'all').length, 2);
+  assert.equal(typeof CT.jumpToDateIndex([{ created_at: '2026-12-22T10:00:00Z' } as any], '2026-12-22'), 'number');
+  assert.equal(CT.quickReplyText('  hi  '), 'hi');
+  assert.equal(CT.quickReplyError('hi'), null);
+  assert.equal(CT.applyCannedResponse('hello {name}', { name: 'Sam' }), 'hello Sam');
+  assert.equal(CT.shouldShowDivider('2026-12-22T10:00:00Z', '2026-12-22T11:00:00Z'), true);
+});
+
+test('Piece 33: media and files helpers', () => {
+  assert.equal(M.extensionOf('a.PNG'), 'png');
+  assert.equal(M.detectKind('a.png'), 'image');
+  assert.equal(M.detectKind('a.mp4'), 'video');
+  assert.equal(M.detectKind('a.mp3'), 'audio');
+  assert.equal(M.fileCheck('a.png', 100).ok, true);
+  assert.equal(M.fileCheck('a.exe', 100).ok, false);
+  assert.equal(M.sizeText(1024), '1 KB');
+  assert.equal(M.previewable('image'), true);
+  assert.equal(M.previewable('archive'), false);
+  assert.equal(M.normalizeVideoQuality('720p'), '720p');
+  assert.equal(M.normalizeSpeed(1.5), 1.5);
+  const tw = M.trimWindow(10, 5, 100);
+  assert.equal(tw.start, 10);
+  const vp = M.videoCompressionPlan('1080p', 60);
+  const ct = M.captionTrack('en.vtt');
+  assert.equal(ct.ok, true);
+  assert.equal(M.normalizeBitrate(128), 128);
+  assert.equal(M.normalizeJobStatus('queued'), 'queued');
+  const rc = M.renameCheck('b.txt');
+  assert.equal(rc.ok, true);
+  const ms = M.multipleSelectionCheck(3, 'image');
+  assert.equal(ms.ok, true);
+
+  assert.equal(ML.extensionOf('a.PNG'), 'png');
+  assert.equal(ML.isBlockedFile('a.exe'), true);
+  assert.equal(ML.isBlockedFile('a.png'), false);
+  assert.equal(ML.monthKey('2026-12-22T10:00:00Z'), '2026-12');
+  assert.equal(typeof ML.exportManifest([{ id: '1' } as any]), 'object');
+
+  assert.equal(ST.formatBytes(1024), '1.0 KB');
+  assert.equal(ST.normalizeDownloadRule('wifi'), 'wifi');
+  assert.equal(ST.canAutoDownload('wifi', false), false);
+  assert.equal(ST.wifiOnlyDownloads(true), true);
+  assert.equal(typeof ST.cacheReport([] as any), 'object');
+  assert.equal(typeof ST.storagePressure(90), 'string');
+});
+
+test('Piece 33: groups and communities helpers', () => {
+  assert.equal(GA.normalizeGroupRole('ADMIN'), 'admin');
+  assert.equal(GA.roleRank('admin') >= GA.roleRank('member'), true);
+  assert.equal(GA.canModerate('admin'), true);
+  assert.equal(GA.canRemoveMember('admin', 'member'), true);
+  assert.equal(GA.rolePermissions('admin').length > 0, true);
+  assert.equal(typeof GA.adminCount([{ role: 'admin' } as any, { role: 'member' } as any]), 'number');
+  assert.equal(GA.normalizeMemberLimit(1000), 1000);
+  const gp = GA.normalizeGroupProfile({ name: 'G' } as any);
+  assert.equal(typeof gp, 'object');
+  assert.equal(GA.normalizeUsername('Sipho'), 'sipho');
+  assert.equal(GA.normalizePhone('+268 76'), '+26876');
+  assert.equal(GA.memberFits(5, 10), true);
+  assert.equal(GA.searchMembers([{ display_name: 'Sam' } as any], 'sam').length, 1);
+  assert.equal(typeof GA.verifyTransfer('code', 'code'), 'boolean');
+
+  assert.equal(CM.normalizeCommunityRole('ADMIN'), 'admin');
+  assert.equal(CM.roleRank('admin') >= CM.roleRank('member'), true);
+  assert.equal(CM.canManageCommunity('owner'), true);
+  assert.equal(CM.canModerateCommunity('moderator'), true);
+  assert.equal(CM.isPublicCommunity({ visibility: 'public' } as any), true);
+  assert.equal(CM.membershipStatus({ status: 'pending' } as any), 'pending');
+  assert.equal(typeof CM.rulesText(['r1']), 'string');
+  assert.equal(CM.searchCommunities([{ name: 'Sam' } as any], 'sam').length, 1);
+  assert.equal(CM.deletionDaysLeft('2026-12-30T00:00:00Z', new Date('2026-12-22T00:00:00Z')), 38);
+
+  assert.equal(GE.normalizeAttendance('yes'), 'going');
+  assert.equal(typeof GE.eventReminderTime('2026-12-22T10:00:00Z', 10), 'string');
+  assert.equal(typeof GE.eventReminderDue('2026-12-22T09:50:00Z', new Date('2026-12-22T10:00:00Z')), 'boolean');
+  assert.equal(GE.linksIn('see https://x.com').length, 1);
+  assert.equal(GE.galleryKind('a.png'), 'file');
+  assert.equal(GE.normalizeChatFilter('photos'), 'photos');
+
+  assert.equal(GE.searchMessages([{ body: 'hello' } as any], 'ell').length, 1);
+  assert.equal(GE.normalizeNotifyLevel('all'), 'all');
+  assert.equal(GE.orderPins([{ pinned_at: '2026-12-22T10:00:00Z' } as any]).length, 1);
+});
+
+test('Piece 33: chat organization and tools helpers', () => {
+  assert.equal(CO.normalizeChatFolder('archive'), 'archive');
+  assert.equal(CO.normalizeLabel('  Work  '), 'work');
+  assert.deepEqual(CO.parseLabels('a, b'), ['a', 'b']);
+  assert.equal(CO.addLabel(['a'], 'b').includes('b'), true);
+  assert.equal(CO.removeLabel(['a', 'b'], 'a').includes('a'), false);
+  assert.equal(typeof CO.chatsInFolder([{ folder: 'inbox' } as any], 'inbox'), 'object');
+  assert.equal(typeof CO.labeledChats([{ labels: ['a'] } as any], 'a'), 'object');
+  assert.equal(typeof CO.folderCounts([{ folder: 'inbox' } as any]), 'object');
+  assert.equal(typeof CO.importantMessages([{ starred: true } as any]), 'object');
+  assert.equal(typeof CO.unreadSummary([{ unread_count: 2 } as any]), 'object');
+  assert.equal(CO.normalizeChatBulkAction('archive'), 'archive');
+  assert.equal(CO.normalizeMessageBulkAction('delete'), 'delete');
+  assert.deepEqual(CO.cleanIds(['a', '', 'b']), ['a', 'b']);
+  assert.equal(typeof CO.bulkPatch(['a'], { archived: true }), 'object');
+  assert.equal(CT.PIN_LIMIT > 0, true);
+  assert.equal(CT.QUICK_REPLY_LIMIT > 0, true);
+  assert.equal(CT.QUICK_REPLY_MAX_CHARS > 0, true);
+  assert.equal(CO.CHAT_FOLDERS.length > 0, true);
+  assert.equal(CO.LABEL_LIMIT > 0, true);
+  assert.equal(CO.BULK_ID_LIMIT > 0, true);
+  assert.equal(CO.CHAT_BULK_ACTIONS.length > 0, true);
+  assert.equal(CO.MESSAGE_BULK_ACTIONS.length > 0, true);
+});
