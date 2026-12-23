@@ -12,3 +12,5 @@ Totals (after Piece 19):
 New test file: src/lib/helpersBatch.test.ts (75 tests).
 
 Keys that stayed BUILT: 453 keys — no reachable test or screen yet.
+
+A test must assert a specific value or a specific row. A range check with >= 0 does not count.
