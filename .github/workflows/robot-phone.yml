@@ -10,7 +10,7 @@ on:
 
 jobs:
   robot-phone:
-    name: Robot phone: install and open
+    name: 'Robot phone: install and open'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -25,7 +25,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - name: Run robot phone
+        uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
           target: google_apis
@@ -33,23 +34,30 @@ jobs:
           profile: pixel_5
           disable-animations: true
           script: |
-            cd android && gradle assembleDebug
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            set -e
+            cd android
+            gradle assembleDebug
             adb wait-for-device
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell input keyevent 82 || true
             adb shell am start -n com.messengerpro.app/.MainActivity
             sleep 20
             adb shell dumpsys activity activities | grep -i com.messengerpro.app > dumpsys.txt || true
             adb logcat -d > logcat.txt
-            if grep -E "FATAL EXCEPTION|AndroidRuntime" logcat.txt; then exit 1; fi
-            if ! grep -q "com.messengerpro.app" dumpsys.txt; then exit 1; fi
-            adb exec-out screencap -p > robot-phone.png
-      - uses: actions/upload-artifact@v4
+            adb exec-out screencap -p > robot-phone.png || true
+            if grep -E "FATAL EXCEPTION|AndroidRuntime" logcat.txt; then echo "CRASH FOUND"; exit 1; fi
+            if ! grep -q "com.messengerpro.app" dumpsys.txt; then echo "APP NOT ON SCREEN"; exit 1; fi
+            echo "Robot phone checks passed"
+      - name: Upload robot phone files
         if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: robot-phone-artifacts
           path: |
-            logcat.txt
-            robot-phone.png
+            android/logcat.txt
+            android/robot-phone.png
+            android/dumpsys.txt
+          if-no-files-found: warn
       - name: Print artifact link
         if: always()
-        run: echo "Artifact: robot-phone-artifacts"
+        run: 'echo "Artifact: robot-phone-artifacts (logcat.txt, robot-phone.png)"'
