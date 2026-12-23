@@ -658,7 +658,7 @@ initSchema();
 const persistence = createSupabasePersistence(db, process.env);
 const objectStore = resolveObjectStoreConfig(process.env);
 
-const app = express();
+export const app = express();
 app.set('trust proxy', 1);
 app.use((_req, res, next) => {
   res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
@@ -12616,4 +12616,6 @@ async function shutdown(signal: string): Promise<void> {
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
 
-startServer();
+if (import.meta.url === `file://${process.argv[1]}`) {
+  startServer();
+}

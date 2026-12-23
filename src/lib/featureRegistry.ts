@@ -1745,7 +1745,18 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         202: 'start conversation screen; src/components/piece37.test.tsx (piece37 key 202 ...).',
         922: 'low-data mode default; src/lib/piece37.test.ts (piece37 key 922 ...).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum)
+      const PIECE38_TESTED = new Set([
+        633, 634, 693, 694, 131, 202,
+      ]);
+      const PIECE38_EVIDENCE: Record<number, string> = {
+        633: 'TOTP setup route; src/lib/routeHarness.test.ts (route harness TOTP setup returns secret and otpauth url).',
+        634: 'TOTP verify route; src/lib/routeHarness.test.ts (route harness TOTP verify enables with valid code).',
+        693: 'session list route; src/lib/routeHarness.test.ts (route harness session list returns the session).',
+        694: 'logout all route; src/lib/routeHarness.test.ts (route harness logout all revokes sessions).',
+        131: 'add contact screen; src/components/piece38.test.tsx (piece38 key 131 add contact screen shows add a contact heading).',
+        202: 'start conversation screen; src/components/piece38.test.tsx (piece38 key 202 start conversation screen shows new chat button).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1796,6 +1807,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE36_EVIDENCE[globalNum]
               : PIECE37_EVIDENCE[globalNum]
                 ? PIECE37_EVIDENCE[globalNum]
+              : PIECE38_EVIDENCE[globalNum]
+                ? PIECE38_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
