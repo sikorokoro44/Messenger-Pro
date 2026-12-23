@@ -11737,7 +11737,108 @@ app.post('/api/ai/search', requireAuth, async (req: AuthedRequest, res) => {
   }
 });
 
-// ---------- FEATURE REGISTRY, REPORTS, DIAGNOSTICS & ADMIN ----------
+// ---------- AI CENTER ROUTES ----------
+
+app.post('/api/ai/draft', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const { context = '', goal = '', tone } = req.body as { context?: string; goal?: string; tone?: string };
+    const input = [context, goal].filter(Boolean).join('\n');
+    if (!input.trim()) { res.status(400).json({ error: 'Context or goal is required' }); return; }
+    const result = await runAiTextTask({ mode: 'draft', input, tone: tone || 'professional' });
+    res.json(result);
+  } catch (err) { res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message }); }
+});
+
+app.post('/api/ai/rewrite', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const { text = '', tone = 'clear' } = req.body as { text?: string; tone?: string };
+    if (!text.trim()) { res.status(400).json({ error: 'Text is required' }); return; }
+    const result = await runAiTextTask({ mode: 'rewrite', input: text, tone });
+    res.json(result);
+  } catch (err) { res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message }); }
+});
+
+app.post('/api/ai/grammar', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const { text = '' } = req.body as { text?: string };
+    if (!text.trim()) { res.status(400).json({ error: 'Text is required' }); return; }
+    const result = await runAiTextTask({ mode: 'grammar', input: text });
+    res.json(result);
+  } catch (err) { res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message }); }
+});
+
+app.post('/api/ai/translate', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const { text = '', targetLanguage = 'English' } = req.body as { text?: string; targetLanguage?: string };
+    if (!text.trim()) { res.status(400).json({ error: 'Text is required' }); return; }
+    const result = await runAiTextTask({ mode: 'translate', input: text, targetLanguage });
+    res.json(result);
+  } catch (err) { res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message }); }
+});
+
+app.post('/api/ai/summarize', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const { text, conversationId } = req.body as { text?: string; conversationId?: string };
+    let input = text || '';
+    if (conversationId && !input.trim()) {
+      const rows = db.prepare('SELECT body FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 40').all(conversationId) as Array<{ body: string }>;
+      input = rows.map((r) => r.body).reverse().join('\n');
+    }
+    if (!input.trim()) { res.status(400).json({ error: 'Text or conversation is required' }); return; }
+    const result = await runAiTextTask({ mode: 'summarize', input });
+    res.json(result);
+  } catch (err) { res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message }); }
+});
+
+app.post('/api/ai/transcribe', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const { text, audioBase64 } = req.body as { text?: string; audioBase64?: string };
+    if (audioBase64) {
+      res.status(400).json({ error: 'Audio transcription is not available; send text instead.' });
+      return;
+    }
+    if (!text?.trim()) { res.status(400).json({ error: 'Text is required' }); return; }
+    res.json({ text: text.trim(), model: 'text' });
+  } catch (err) { res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message }); }
+});
+
+app.post('/api/ai/detect-language', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const { text = '' } = req.body as { text?: string };
+    if (!text.trim()) { res.status(400).json({ error: 'Text is required' }); return; }
+    const result = await runAiTextTask({ mode: 'detect_language', input: text });
+    res.json(result);
+  } catch (err) { res.status(isAiConfigured() ? 500 : 503).json({ error: (err as Error).message }); }
+});
+
+app.get('/api/ai/settings', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const row = db.prepare('SELECT privacy_json FROM user_settings WHERE user_id = ?').get(userId) as { privacy_json?: string } | undefined;
+  const privacy = row ? JSON.parse(String(row.privacy_json || '{}')) : {};
+  const ai = (privacy.ai && typeof privacy.ai === 'object') ? privacy.ai : {};
+  res.json({ settings: { tone: ai.tone || 'professional', language: ai.language || 'en', smartReplies: ai.smartReplies !== false, consent: Boolean(ai.consent) } });
+});
+
+app.post('/api/ai/settings', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body || {}) as Record<string, unknown>;
+  const row = db.prepare('SELECT privacy_json FROM user_settings WHERE user_id = ?').get(userId) as { privacy_json?: string } | undefined;
+  const privacy = row ? JSON.parse(String(row.privacy_json || '{}')) : {};
+  privacy.ai = {
+    tone: String(body.tone || 'professional'),
+    language: String(body.language || 'en'),
+    smartReplies: body.smartReplies !== false && body.smart_replies !== false,
+    consent: Boolean(body.consent),
+  };
+  if (row) {
+    db.prepare('UPDATE user_settings SET privacy_json = ? WHERE user_id = ?').run(JSON.stringify(privacy), userId);
+  } else {
+    db.prepare('INSERT INTO user_settings (user_id, privacy_json, notifications_json, search_history_json) VALUES (?, ?, ?, ?)').run(userId, JSON.stringify(privacy), JSON.stringify({ sound: true, vibration: true, preview: 'full' }), '[]');
+  }
+  res.json({ settings: privacy.ai });
+});
+
+// ---------- FEATURE REGISTRY, REPORTS, DIAGNOSTICS & ADMIN ----------""
 
 const linkPreviewCache = new Map<string, { domain: string; title: string | null; expires: number }>();
 const linkPreviewRate = new Map<string, number[]>();

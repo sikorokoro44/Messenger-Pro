@@ -60,7 +60,7 @@ async function generateTextWithFallback(
 }
 
 export async function runAiTextTask(params: {
-  mode: 'chat' | 'draft' | 'rewrite' | 'grammar' | 'translate' | 'summarize' | 'accessibility';
+  mode: 'chat' | 'draft' | 'rewrite' | 'grammar' | 'translate' | 'summarize' | 'accessibility' | 'detect_language';
   input: string;
   targetLanguage?: string;
   tone?: string;
@@ -74,6 +74,7 @@ export async function runAiTextTask(params: {
     translate: `Translate the following text accurately into ${params.targetLanguage || 'Spanish'}. Return only the translation.`,
     summarize: 'Summarize the following conversation concisely with key decisions and open follow-ups.',
     accessibility: 'Generate a concise, clear screen-reader accessible description of the provided message or media caption.',
+    detect_language: 'Detect the language of the following text. Return only the language name.',
   };
 
   const contextBlock =

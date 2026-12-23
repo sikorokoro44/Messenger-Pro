@@ -33,6 +33,7 @@ const SocialAndStatusView = lazy(() => import('./components/SocialAndStatusView'
 const StatusView = lazy(() => import('./components/StatusView').then((m) => ({ default: m.StatusView })));
 const ProductivityView = lazy(() => import('./components/ProductivityView').then((m) => ({ default: m.ProductivityView })));
 const AiAssistantView = lazy(() => import('./components/AiAssistantView').then((m) => ({ default: m.AiAssistantView })));
+const AiCenterView = lazy(() => import('./components/AiCenterView').then((m) => ({ default: m.AiCenterView })));
 const SettingsView = lazy(() => import('./components/SettingsView').then((m) => ({ default: m.SettingsView })));
 const AdminDashboard = lazy(() => import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
 const CallsWorkspace = lazy(() => import('./components/CallsWorkspace').then((m) => ({ default: m.CallsWorkspace })));
@@ -755,7 +756,7 @@ export default function App() {
           )}
           {activeNav === 'social' && <SocialAndStatusView currentUser={currentUser} />}
           {activeNav === 'productivity' && <ProductivityView />}
-          {activeNav === 'ai' && <AiAssistantView />}
+          {activeNav === 'ai' && <AiCenterView currentUser={currentUser} />}
           {activeNav === 'settings' && (
             <SettingsView
               currentUser={currentUser}
