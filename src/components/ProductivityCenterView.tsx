@@ -20,6 +20,7 @@ interface TaskRecord {
   assigned_name?: string | null;
   remind_at?: string | null;
   remind_done?: boolean;
+  priority?: string;
   created_at?: string;
 }
 
@@ -156,7 +157,8 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
   const [tasksLoading, setTasksLoading] = useState(false);
   const [tasksError, setTasksError] = useState('');
   const [taskFilter, setTaskFilter] = useState<TaskFilter>('open');
-  const [taskForm, setTaskForm] = useState({ id: '', title: '', description: '', due: '', assignMe: false });
+  const [taskPriorityFilter, setTaskPriorityFilter] = useState('');
+  const [taskForm, setTaskForm] = useState({ id: '', title: '', description: '', due: '', assignMe: false, priority: 'normal' });
   const [taskDeleteTarget, setTaskDeleteTarget] = useState<TaskRecord | null>(null);
 
   // Reminders
@@ -176,6 +178,9 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
   const [notesError, setNotesError] = useState('');
   const [noteForm, setNoteForm] = useState({ title: '', content: '' });
   const [noteDeleteTarget, setNoteDeleteTarget] = useState<NoteRecord | null>(null);
+  const [editingNote, setEditingNote] = useState<NoteRecord | null>(null);
+  const [editingNoteTitle, setEditingNoteTitle] = useState('');
+  const [editingNoteContent, setEditingNoteContent] = useState('');
 
   // Calendar
   const [calMonth, setCalMonth] = useState(currentMonth());
@@ -204,6 +209,10 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
   const [folderEditId, setFolderEditId] = useState('');
   const [folderEditValue, setFolderEditValue] = useState('');
+  const [chatFolders, setChatFolders] = useState<Array<{ id: string; name: string }>>([]);
+  const [chatFolderForm, setChatFolderForm] = useState('');
+  const [editingChatFolderId, setEditingChatFolderId] = useState('');
+  const [editingChatFolderName, setEditingChatFolderName] = useState('');
 
   // Workflow rules
   const [rules, setRules] = useState<RuleRecord[]>([]);
@@ -267,7 +276,8 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
     setTasksLoading(true);
     setTasksError('');
     try {
-      const data = await apiFetch<{ tasks?: TaskRecord[] }>('/api/tasks');
+      const qs = taskPriorityFilter ? `?priority=${encodeURIComponent(taskPriorityFilter)}` : '';
+      const data = await apiFetch<{ tasks?: TaskRecord[] }>(`/api/tasks${qs}`);
       setTasks(Array.isArray(data.tasks) ? data.tasks : []);
     } catch {
       setTasksError(t('prodcenter.loadError'));
@@ -368,7 +378,7 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
       void loadSaved();
       void loadNotes();
     } else if (tab === 'calendar') void loadEvents(calMonth);
-    else if (tab === 'chats') void loadChats();
+    else if (tab === 'chats') { void loadChats(); void loadChatFolders(); }
     else if (tab === 'workflow') void loadRules();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, calMonth]);
@@ -380,7 +390,7 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
     else if (tab === 'reminders') await Promise.all([loadReminders(), loadTasks(), loadSaved()]);
     else if (tab === 'saved') await Promise.all([loadSaved(), loadNotes()]);
     else if (tab === 'calendar') await loadEvents(calMonth);
-    else if (tab === 'chats') await loadChats();
+    else if (tab === 'chats') { await loadChats(); await loadChatFolders(); }
     else if (tab === 'workflow') await loadRules();
   };
 
@@ -398,6 +408,7 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
           title: taskForm.title.trim(),
           description: taskForm.description.trim(),
           due_at: dueIso,
+          priority: taskForm.priority,
         };
         const wasMine = Boolean(editing && editing.assigned_to === currentUser.id);
         if (taskForm.assignMe !== wasMine) body.assigned_to = taskForm.assignMe ? currentUser.id : null;
@@ -405,7 +416,7 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
           method: 'PATCH',
           body: JSON.stringify(body),
         });
-        setTaskForm({ id: '', title: '', description: '', due: '', assignMe: false });
+        setTaskForm({ id: '', title: '', description: '', due: '', assignMe: false, priority: 'normal' });
         await loadTasks();
         setNotice(t('prodcenter.tasks.updated'));
       });
@@ -423,9 +434,10 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
           description: taskForm.description.trim(),
           due_at: dueIso,
           assigned_to: taskForm.assignMe ? currentUser.id : null,
+          priority: taskForm.priority,
         }),
       });
-      setTaskForm({ id: '', title: '', description: '', due: '', assignMe: false });
+      setTaskForm({ id: '', title: '', description: '', due: '', assignMe: false, priority: 'normal' });
       await loadTasks();
       setNotice(t('prodcenter.tasks.created'));
     });
@@ -543,6 +555,28 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
       await apiFetch(`/api/notes/${encodeURIComponent(note.id)}`, { method: 'DELETE' });
       await loadNotes();
       setNotice(t('prodcenter.notes.deleted'));
+    });
+  };
+
+  const startEditNote = (note: NoteRecord): void => {
+    setEditingNote(note);
+    setEditingNoteTitle(note.title || '');
+    setEditingNoteContent(note.content || '');
+  };
+
+  const saveNoteEdit = async (): Promise<void> => {
+    if (!editingNote || !editingNoteTitle.trim()) {
+      setActionError(t('prodcenter.notes.needTitle'));
+      return;
+    }
+    await runAction('note-edit', async () => {
+      await apiFetch(`/api/notes/${encodeURIComponent(editingNote.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title: editingNoteTitle.trim(), content: editingNoteContent }),
+      });
+      setEditingNote(null);
+      await loadNotes();
+      setNotice(t('prodcenter.notes.updated'));
     });
   };
 
@@ -695,6 +729,48 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
     await saveChatFolder(chat, 'All');
   };
 
+  const loadChatFolders = async (): Promise<void> => {
+    try {
+      const data = await apiFetch<{ folders?: Array<{ id: string; name: string }> }>('/api/chat-folders');
+      setChatFolders(Array.isArray(data.folders) ? data.folders : []);
+    } catch {
+      setActionError(t('prodcenter.loadError'));
+    }
+  };
+
+  const createChatFolder = async (): Promise<void> => {
+    const name = chatFolderForm.trim();
+    if (!name) return;
+    await runAction('chat-folder-create', async () => {
+      await apiFetch('/api/chat-folders', { method: 'POST', body: JSON.stringify({ name }) });
+      setChatFolderForm('');
+      await loadChatFolders();
+      setNotice(t('prodcenter.chats.folderCreated'));
+    });
+  };
+
+  const renameChatFolder = async (id: string): Promise<void> => {
+    const name = editingChatFolderName.trim();
+    if (!name) return;
+    await runAction(`chat-folder-rename-${id}`, async () => {
+      await apiFetch(`/api/chat-folders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+      setEditingChatFolderId('');
+      setEditingChatFolderName('');
+      await loadChatFolders();
+      await loadChats();
+      setNotice(t('prodcenter.chats.folderRenamed'));
+    });
+  };
+
+  const deleteChatFolder = async (id: string): Promise<void> => {
+    if (!window.confirm(t('prodcenter.chats.confirmDeleteFolder'))) return;
+    await runAction(`chat-folder-delete-${id}`, async () => {
+      await apiFetch(`/api/chat-folders/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      await loadChatFolders();
+      setNotice(t('prodcenter.chats.folderDeleted'));
+    });
+  };
+
   // ---------- Workflow actions ----------
   const createRule = async (): Promise<void> => {
     if (!ruleForm.name.trim()) {
@@ -838,6 +914,14 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
                 onChange={(e) => setTaskForm({ ...taskForm, due: e.target.value })}
               />
             </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium">{t('prodcenter.tasks.priority')}</span>
+              <select className="input min-h-[48px] w-full text-base" value={taskForm.priority} onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}>
+                <option value="low">{t('prodcenter.tasks.priorityLow')}</option>
+                <option value="normal">{t('prodcenter.tasks.priorityNormal')}</option>
+                <option value="high">{t('prodcenter.tasks.priorityHigh')}</option>
+              </select>
+            </label>
             <label className="flex items-center justify-between gap-3 rounded-xl border border-line p-3 cursor-pointer">
               <span className="text-sm font-medium">{t('prodcenter.tasks.assignMe')}</span>
               <input
@@ -859,7 +943,7 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
               {taskForm.id && (
                 <button
                   type="button"
-                  onClick={() => setTaskForm({ id: '', title: '', description: '', due: '', assignMe: false })}
+                  onClick={() => setTaskForm({ id: '', title: '', description: '', due: '', assignMe: false, priority: 'normal' })}
                   className="btn btn-secondary min-h-[48px] flex-1 text-sm"
                 >
                   {t('common.cancel')}
@@ -885,6 +969,16 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
               </div>
             </div>
             {renderState(tasksLoading, tasksError, () => void loadTasks())}
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-ink-3">{t('prodcenter.tasks.priority')}</span>
+              <select className="input min-h-[40px] text-xs" value={taskPriorityFilter} onChange={(e) => { setTaskPriorityFilter(e.target.value); }}>
+                <option value="">{t('prodcenter.tasks.allPriorities')}</option>
+                <option value="low">{t('prodcenter.tasks.priorityLow')}</option>
+                <option value="normal">{t('prodcenter.tasks.priorityNormal')}</option>
+                <option value="high">{t('prodcenter.tasks.priorityHigh')}</option>
+              </select>
+              <button type="button" onClick={() => void loadTasks()} className="btn btn-secondary text-xs min-h-[40px]">{t('common.refresh')}</button>
+            </div>
             {!tasksLoading && !tasksError && filteredTasks.length === 0 && (
               <p className="text-sm text-ink-3">{t('prodcenter.tasks.empty')}</p>
             )}
@@ -902,7 +996,7 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
                       />
                       <div className="min-w-0 flex-1">
                         <div className={`text-sm font-semibold break-words ${task.completed ? 'line-through text-ink-3' : ''}`}>
-                          {task.title || t('prodcenter.tasks.untitled')}
+                          {task.title || t('prodcenter.tasks.untitled')} {task.priority && task.priority !== 'normal' && <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded border border-line">{task.priority}</span>}
                         </div>
                         {task.description && <div className="text-xs text-ink-2 break-words mt-1">{task.description}</div>}
                         <div className="text-[11px] text-ink-3 mt-1 space-y-0.5">
@@ -922,6 +1016,7 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
                             description: task.description || '',
                             due: toLocalInput(task.due_at),
                             assignMe: task.assigned_to === currentUser.id,
+                            priority: task.priority || 'normal',
                           });
                           setNotice('');
                           setActionError('');
@@ -1168,13 +1263,22 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
                     <div className="text-sm font-semibold break-words">{note.title || t('prodcenter.notes.untitled')}</div>
                     {note.content && <div className="text-xs text-ink-2 whitespace-pre-wrap break-words">{note.content}</div>}
                     {note.updated_at && <div className="text-[11px] text-ink-3">{formatWhen(note.updated_at)}</div>}
-                    <button
-                      type="button"
-                      onClick={() => setNoteDeleteTarget(note)}
-                      className="btn btn-secondary min-h-[44px] w-full text-xs"
-                    >
-                      {t('prodcenter.delete')}
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => startEditNote(note)}
+                        className="btn btn-secondary min-h-[44px] text-xs"
+                      >
+                        {t('common.edit')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNoteDeleteTarget(note)}
+                        className="btn btn-secondary min-h-[44px] text-xs"
+                      >
+                        {t('prodcenter.delete')}
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -1384,6 +1488,35 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
       {/* CHATS */}
       {tab === 'chats' && (
         <>
+          <section className="card p-4 sm:p-5 space-y-3">
+            <div>
+              <h2 className="font-display text-lg font-bold">{t('prodcenter.chats.foldersTitle')}</h2>
+            </div>
+            <div className="flex gap-2">
+              <input className="input min-h-[44px] flex-1 text-sm" value={chatFolderForm} onChange={(e) => setChatFolderForm(e.target.value)} placeholder={t('prodcenter.chats.folderPlaceholder')} />
+              <button type="button" onClick={() => void createChatFolder()} className="btn btn-primary min-h-[44px] px-4 text-sm">{t('prodcenter.chats.createFolder')}</button>
+            </div>
+            <ul className="space-y-2">
+              {chatFolders.map((folder) => (
+                <li key={folder.id} className="flex items-center gap-2 rounded-xl border border-line p-2">
+                  {editingChatFolderId === folder.id ? (
+                    <>
+                      <input className="input min-h-[40px] flex-1 text-sm" value={editingChatFolderName} onChange={(e) => setEditingChatFolderName(e.target.value)} />
+                      <button type="button" onClick={() => void renameChatFolder(folder.id)} className="btn btn-primary min-h-[40px] text-xs">{t('common.save')}</button>
+                      <button type="button" onClick={() => { setEditingChatFolderId(''); setEditingChatFolderName(''); }} className="btn btn-secondary min-h-[40px] text-xs">{t('common.cancel')}</button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="flex-1 text-sm">{folder.name}</span>
+                      <button type="button" onClick={() => { setEditingChatFolderId(folder.id); setEditingChatFolderName(folder.name); }} className="btn btn-secondary min-h-[40px] text-xs">{t('common.edit')}</button>
+                      <button type="button" onClick={() => void deleteChatFolder(folder.id)} className="btn btn-secondary min-h-[40px] text-xs">{t('prodcenter.delete')}</button>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+
           <section className="card p-4 sm:p-5 space-y-3">
             <div>
               <h2 className="font-display text-lg font-bold">{t('prodcenter.chats.bulkTitle')}</h2>
@@ -1690,6 +1823,20 @@ export const ProductivityCenterView: React.FC<ProductivityCenterViewProps> = ({ 
               <button type="button" onClick={() => setSavedDeleteTarget(null)} className="btn btn-secondary min-h-[48px] w-full text-sm">
                 {t('common.cancel')}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editingNote && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setEditingNote(null)}>
+          <div className="surface rounded-2xl p-4 w-full max-w-md space-y-3" onClick={(e) => e.stopPropagation()}>
+            <h2 className="font-display text-base font-bold">{t('prodcenter.notes.edit')}</h2>
+            <input className="input min-h-[48px] w-full text-base" value={editingNoteTitle} onChange={(e) => setEditingNoteTitle(e.target.value)} />
+            <textarea className="input min-h-[96px] w-full text-base" value={editingNoteContent} onChange={(e) => setEditingNoteContent(e.target.value)} />
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setEditingNote(null)} className="btn btn-secondary min-h-[44px] text-xs">{t('common.cancel')}</button>
+              <button type="button" onClick={() => void saveNoteEdit()} className="btn btn-primary min-h-[44px] text-xs">{t('common.save')}</button>
             </div>
           </div>
         </div>

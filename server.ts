@@ -5595,6 +5595,38 @@ app.post('/api/media/sync', requireAuth, (req: AuthedRequest, res) => {
   res.json({ changed: rows, cursor: syncCursor(rows) });
 });
 
+app.get('/api/media/auto-download', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT media_kind, network, enabled FROM media_auto_download WHERE user_id = ?').all(req.auth!.userId) as Array<{ media_kind: string; network: string; enabled: number }>;
+  const settings: Record<string, Record<string, boolean>> = {};
+  const kinds = ['photo', 'audio', 'video', 'document'];
+  const networks = ['wifi', 'mobile', 'roaming', 'never'];
+  for (const kind of kinds) {
+    settings[kind] = {};
+    for (const net of networks) {
+      const match = rows.find((r) => r.media_kind === kind && r.network === net);
+      settings[kind][net] = match ? Boolean(match.enabled) : net === 'wifi';
+    }
+  }
+  res.json({ settings });
+});
+
+app.put('/api/media/auto-download', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const kinds = ['photo', 'audio', 'video', 'document'];
+  const networks = ['wifi', 'mobile', 'roaming', 'never'];
+  const settings = (body.settings ?? body) as Record<string, Record<string, unknown>>;
+  const now = new Date().toISOString();
+  const insert = db.prepare('INSERT OR REPLACE INTO media_auto_download (user_id, media_kind, network, enabled) VALUES (?, ?, ?, ?)');
+  for (const kind of kinds) {
+    if (!settings || typeof settings[kind] !== 'object' || settings[kind] === null) continue;
+    for (const net of networks) {
+      if (settings[kind][net] === undefined) continue;
+      insert.run(req.auth!.userId, kind, net, settings[kind][net] ? 1 : 0);
+    }
+  }
+  res.json({ ok: true, updated_at: now });
+});
+
 app.get('/api/birthdays/today', requireAuth, (req: AuthedRequest, res) => {
   const rows = db.prepare('SELECT u.display_name, c.birthday FROM contacts c JOIN users u ON u.id = c.contact_user_id WHERE c.owner_id = ? AND c.birthday IS NOT NULL').all(req.auth!.userId) as Array<Record<string, unknown>>;
   const names = birthdaysToday(rows.map((row) => ({ display_name: row.display_name, birthday: row.birthday })));
@@ -6913,6 +6945,80 @@ app.get('/api/statuses/:id/save', requireAuth, (req: AuthedRequest, res) => {
     return;
   }
   res.json({ ok: true, media_path: status.media_path ?? null });
+});
+
+app.patch('/api/statuses/:id', requireAuth, (req: AuthedRequest, res) => {
+  const status = db.prepare('SELECT * FROM statuses WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!status || String(status.user_id) !== req.auth!.userId) {
+    res.status(404).json({ error: 'Status not found' });
+    return;
+  }
+  const expiresAt = new Date(String(status.expires_at));
+  if (Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
+    res.status(400).json({ error: 'This status has expired' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  if (body.text !== undefined || body.body !== undefined || body.content !== undefined) {
+    const text = String(body.text ?? body.body ?? body.content ?? '').trim();
+    db.prepare('UPDATE statuses SET body = ?, content = ? WHERE id = ?').run(text, text, req.params.id);
+  }
+  if (body.caption !== undefined) {
+    db.prepare('UPDATE statuses SET caption = ? WHERE id = ?').run(String(body.caption ?? '').trim() || null, req.params.id);
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/statuses/:id/archive', requireAuth, (req: AuthedRequest, res) => {
+  const status = db.prepare('SELECT * FROM statuses WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!status || String(status.user_id) !== req.auth!.userId) {
+    res.status(404).json({ error: 'Status not found' });
+    return;
+  }
+  db.prepare('UPDATE statuses SET archived = 1 WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/statuses/:id/archive', requireAuth, (req: AuthedRequest, res) => {
+  const status = db.prepare('SELECT * FROM statuses WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!status || String(status.user_id) !== req.auth!.userId) {
+    res.status(404).json({ error: 'Status not found' });
+    return;
+  }
+  db.prepare('UPDATE statuses SET archived = 0 WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+app.get('/api/statuses/archive', requireAuth, (req: AuthedRequest, res) => {
+  const q = String(req.query.q ?? '').trim().toLowerCase();
+  const rows = db
+    .prepare('SELECT * FROM statuses WHERE user_id = ? AND archived = 1 ORDER BY created_at DESC')
+    .all(req.auth!.userId) as Array<Record<string, unknown>>;
+  const filtered = q
+    ? rows.filter((r) => String(r.body ?? r.content ?? '').toLowerCase().includes(q) || String(r.caption ?? '').toLowerCase().includes(q))
+    : rows;
+  res.json({ statuses: filtered });
+});
+
+app.post('/api/statuses/mute/:userId', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('INSERT OR IGNORE INTO status_mutes (user_id, muted_user_id, created_at) VALUES (?, ?, ?)').run(
+    req.auth!.userId,
+    req.params.userId,
+    new Date().toISOString()
+  );
+  res.json({ ok: true });
+});
+
+app.delete('/api/statuses/mute/:userId', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM status_mutes WHERE user_id = ? AND muted_user_id = ?').run(req.auth!.userId, req.params.userId);
+  res.json({ ok: true });
+});
+
+app.get('/api/statuses/muted', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare('SELECT muted_user_id FROM status_mutes WHERE user_id = ?')
+    .all(req.auth!.userId) as Array<{ muted_user_id: string }>;
+  res.json({ muted: rows.map((r) => r.muted_user_id) });
 });
 
 // ---------- GROUP PROFILES, INVITES, MEMBERS AND OWNERS ----------
@@ -9344,13 +9450,13 @@ function taskRowFor(id: string): Record<string, unknown> | undefined {
 
 app.get('/api/tasks', requireAuth, (req: AuthedRequest, res) => {
   const userId = req.auth!.userId;
-  const rows = db
-    .prepare(
-      `SELECT t.*, u.display_name as assigned_name FROM tasks t LEFT JOIN users u ON u.id = t.assigned_to
-       WHERE t.user_id = ? OR t.assigned_to = ? OR t.shared_with_json LIKE ?
-       ORDER BY t.completed ASC, t.created_at DESC`
-    )
-    .all(userId, userId, `%"${userId}"%`) as Array<Record<string, unknown>>;
+  const priority = String(req.query.priority ?? '').trim().toLowerCase();
+  const baseSql = `SELECT t.*, u.display_name as assigned_name FROM tasks t LEFT JOIN users u ON u.id = t.assigned_to
+       WHERE (t.user_id = ? OR t.assigned_to = ? OR t.shared_with_json LIKE ?)`;
+  const params: unknown[] = [userId, userId, `%"${userId}"%`];
+  const sql = priority ? `${baseSql} AND t.priority = ? ORDER BY t.completed ASC, t.created_at DESC` : `${baseSql} ORDER BY t.completed ASC, t.created_at DESC`;
+  if (priority) params.push(priority);
+  const rows = db.prepare(sql).all(...params) as Array<Record<string, unknown>>;
   const mapped = rows.map((r) => ({
     ...r,
     completed: Boolean(r.completed),
@@ -9390,6 +9496,7 @@ app.post('/api/tasks', requireAuth, (req: AuthedRequest, res) => {
       assigned_to: body.assigned_to,
       shared_with: body.shared_with,
       remind_at: body.remind_at,
+      priority: body.priority,
     },
     Date.now()
   );
@@ -9400,8 +9507,8 @@ app.post('/api/tasks', requireAuth, (req: AuthedRequest, res) => {
   const value = check.value;
   const id = newId('tsk');
   db.prepare(
-    `INSERT INTO tasks (id, user_id, title, description, source_message_id, due_at, completed, list_id, assigned_to, shared_with_json, remind_at, remind_done, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?)`
+    `INSERT INTO tasks (id, user_id, title, description, source_message_id, due_at, completed, list_id, assigned_to, shared_with_json, remind_at, remind_done, priority, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?, ?)`
   ).run(
     id,
     req.auth!.userId,
@@ -9413,6 +9520,7 @@ app.post('/api/tasks', requireAuth, (req: AuthedRequest, res) => {
     value.assigned_to,
     JSON.stringify(value.shared_with),
     value.remind_at,
+    value.priority,
     new Date().toISOString()
   );
   res.status(201).json({ id });
@@ -9468,6 +9576,12 @@ app.patch('/api/tasks/:id', requireAuth, (req: AuthedRequest, res) => {
     }
     if (body.description !== undefined) {
       db.prepare('UPDATE tasks SET description = ? WHERE id = ?').run(String(body.description ?? '').slice(0, 2000), req.params.id);
+    }
+    if (body.priority !== undefined) {
+      const p = String(body.priority ?? '').toLowerCase();
+      if (p === 'low' || p === 'normal' || p === 'high') {
+        db.prepare('UPDATE tasks SET priority = ? WHERE id = ?').run(p, req.params.id);
+      }
     }
   }
   const updated = taskRowFor(req.params.id) as Record<string, unknown>;
@@ -9669,8 +9783,73 @@ app.post('/api/notes', requireAuth, (req: AuthedRequest, res) => {
   res.status(201).json({ id });
 });
 
+app.patch('/api/notes/:id', requireAuth, (req: AuthedRequest, res) => {
+  const note = db.prepare('SELECT * FROM notes WHERE id = ? AND user_id = ?').get(req.params.id, req.auth!.userId) as Record<string, unknown> | undefined;
+  if (!note) {
+    res.status(404).json({ error: 'Note not found' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  if (body.title !== undefined) {
+    const title = String(body.title ?? '').trim();
+    if (!title) {
+      res.status(400).json({ error: 'Note title required' });
+      return;
+    }
+    db.prepare('UPDATE notes SET title = ? WHERE id = ?').run(title, req.params.id);
+  }
+  if (body.content !== undefined || body.body !== undefined) {
+    db.prepare('UPDATE notes SET content = ? WHERE id = ?').run(String(body.content ?? body.body ?? ''), req.params.id);
+  }
+  db.prepare('UPDATE notes SET updated_at = ? WHERE id = ?').run(new Date().toISOString(), req.params.id);
+  res.json({ ok: true });
+});
+
 app.delete('/api/notes/:id', requireAuth, (req: AuthedRequest, res) => {
   db.prepare('DELETE FROM notes WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  res.json({ ok: true });
+});
+
+app.get('/api/chat-folders', requireAuth, (req: AuthedRequest, res) => {
+  const folders = db.prepare('SELECT * FROM chat_folders WHERE user_id = ? ORDER BY created_at ASC').all(req.auth!.userId);
+  res.json({ folders });
+});
+
+app.post('/api/chat-folders', requireAuth, (req: AuthedRequest, res) => {
+  const name = String((req.body as Record<string, unknown>)?.name ?? '').trim();
+  if (!name) {
+    res.status(400).json({ error: 'Folder name required' });
+    return;
+  }
+  const id = newId('cf');
+  db.prepare('INSERT INTO chat_folders (id, user_id, name, created_at) VALUES (?, ?, ?, ?)').run(id, req.auth!.userId, name, new Date().toISOString());
+  res.status(201).json({ id, name });
+});
+
+app.patch('/api/chat-folders/:id', requireAuth, (req: AuthedRequest, res) => {
+  const folder = db.prepare('SELECT * FROM chat_folders WHERE id = ? AND user_id = ?').get(req.params.id, req.auth!.userId) as Record<string, unknown> | undefined;
+  if (!folder) {
+    res.status(404).json({ error: 'Folder not found' });
+    return;
+  }
+  const name = String((req.body as Record<string, unknown>)?.name ?? '').trim();
+  if (!name) {
+    res.status(400).json({ error: 'Folder name required' });
+    return;
+  }
+  const oldName = String(folder.name);
+  db.prepare('UPDATE chat_folders SET name = ? WHERE id = ?').run(name, req.params.id);
+  db.prepare('UPDATE conversation_members SET folder = ? WHERE user_id = ? AND folder = ?').run(name, req.auth!.userId, oldName);
+  res.json({ ok: true });
+});
+
+app.delete('/api/chat-folders/:id', requireAuth, (req: AuthedRequest, res) => {
+  const folder = db.prepare('SELECT * FROM chat_folders WHERE id = ? AND user_id = ?').get(req.params.id, req.auth!.userId) as Record<string, unknown> | undefined;
+  if (!folder) {
+    res.status(404).json({ error: 'Folder not found' });
+    return;
+  }
+  db.prepare('DELETE FROM chat_folders WHERE id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
   res.json({ ok: true });
 });
 

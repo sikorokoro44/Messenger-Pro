@@ -256,6 +256,13 @@ export function initSchema(): void {
       sim_id TEXT,
       updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS media_auto_download (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      media_kind TEXT NOT NULL,
+      network TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY (user_id, media_kind, network)
+    );
 
     CREATE TABLE IF NOT EXISTS marketplace_listings (
       id TEXT PRIMARY KEY,
@@ -534,7 +541,8 @@ export function initSchema(): void {
       caption TEXT,
       sticker_placement TEXT NOT NULL DEFAULT '{}',
       expires_at TEXT NOT NULL,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      archived INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS status_views (
@@ -560,6 +568,12 @@ export function initSchema(): void {
       reason TEXT,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS status_mutes (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      muted_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, muted_user_id)
+    );
   `);
 
 
@@ -576,6 +590,7 @@ export function initSchema(): void {
     ['allow_download', 'INTEGER NOT NULL DEFAULT 1'],
     ['caption', 'TEXT'],
     ['sticker_placement', "TEXT NOT NULL DEFAULT '{}'"],
+    ['archived', 'INTEGER NOT NULL DEFAULT 0'],
   ];
   for (const [column, definition] of statusAdditions) {
     if (!statusSet.has(column)) {
@@ -615,6 +630,7 @@ export function initSchema(): void {
     if (!taskColumnSet.has('shared_with_json')) db.exec(`ALTER TABLE tasks ADD COLUMN shared_with_json TEXT NOT NULL DEFAULT '[]';`);
     if (!taskColumnSet.has('remind_at')) db.exec(`ALTER TABLE tasks ADD COLUMN remind_at TEXT;`);
     if (!taskColumnSet.has('remind_done')) db.exec(`ALTER TABLE tasks ADD COLUMN remind_done INTEGER NOT NULL DEFAULT 0;`);
+    if (!taskColumnSet.has('priority')) db.exec(`ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal';`);
   }
   const eventCols = db.prepare(`PRAGMA table_info(calendar_events)`).all() as Array<{ name: string }>;
   const eventSet = new Set(eventCols.map((c) => c.name));
@@ -917,6 +933,12 @@ export function initSchema(): void {
     );
 
     CREATE TABLE IF NOT EXISTS saved_folders (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS chat_folders (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       name TEXT NOT NULL,

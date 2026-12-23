@@ -1283,6 +1283,35 @@ CREATE TABLE IF NOT EXISTS public.mp_backup_runs (
   created_at TEXT NOT NULL
 );
 
+
+
+-- Piece 5h additions
+ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS archived INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS public.mp_status_mutes (
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  muted_user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, muted_user_id)
+);
+
+ALTER TABLE public.mp_tasks ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'normal';
+
+CREATE TABLE IF NOT EXISTS public.mp_chat_folders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_media_auto_download (
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  media_kind TEXT NOT NULL,
+  network TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (user_id, media_kind, network)
+);
+
 -- =========================================================================
 -- PHASE 2/6 - additive SMS OTP columns and index
 -- Source: supabase/migrations/202612040012_mp_sms_otp_registration.sql
@@ -1504,6 +1533,7 @@ DECLARE
     'mp_backup_runs',
     'mp_media_jobs',
     'mp_extras_settings',
+    'mp_media_auto_download',
     'mp_marketplace_listings',
     'mp_price_lists',
     'mp_collections',
@@ -1536,6 +1566,7 @@ DECLARE
     'mp_status_views',
     'mp_status_reactions',
     'mp_status_reports',
+    'mp_status_mutes',
     'mp_social_posts',
     'mp_post_reactions',
     'mp_post_comments',
@@ -1564,6 +1595,7 @@ DECLARE
     'mp_tasks',
     'mp_task_lists',
     'mp_saved_folders',
+    'mp_chat_folders',
     'mp_saved_messages',
     'mp_message_reminders',
     'mp_notes',

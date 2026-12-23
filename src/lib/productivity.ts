@@ -102,6 +102,7 @@ export interface TaskInput {
   assigned_to: string | null;
   shared_with: string[];
   remind_at: string | null;
+  priority: 'low' | 'normal' | 'high';
 }
 
 export function validateTaskInput(input: Record<string, unknown>, now: number = Date.now()): { ok: true; value: TaskInput } | { ok: false; error: string } {
@@ -122,6 +123,8 @@ export function validateTaskInput(input: Record<string, unknown>, now: number = 
     remind = check.value;
   }
   const shared = Array.isArray(input.shared_with) ? [...new Set(input.shared_with.map((id) => String(id)).filter(Boolean))] : [];
+  const priorityRaw = String(input.priority ?? 'normal').toLowerCase();
+  const priority = priorityRaw === 'low' || priorityRaw === 'high' ? priorityRaw : 'normal';
   return {
     ok: true,
     value: {
@@ -132,6 +135,7 @@ export function validateTaskInput(input: Record<string, unknown>, now: number = 
       assigned_to: String(input.assigned_to ?? '').trim() || null,
       shared_with: shared,
       remind_at: remind,
+      priority,
     },
   };
 }

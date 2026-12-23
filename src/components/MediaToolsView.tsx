@@ -152,6 +152,8 @@ export const MediaToolsView: React.FC = () => {
     low_data_mode: false,
     photo_compression: true,
   });
+  const [autoDownload, setAutoDownload] = useState<Record<string, Record<string, boolean>>>({});
+  const [autoDownloadBusy, setAutoDownloadBusy] = useState(false);
   const [storageAdvice, setStorageAdvice] = useState<string>('');
   const [confirmClear, setConfirmClear] = useState(false);
 
@@ -269,6 +271,27 @@ export const MediaToolsView: React.FC = () => {
       if (data.advice) setStorageAdvice(data.advice);
     });
 
+  const loadAutoDownload = async (): Promise<void> => {
+    try {
+      const data = await apiFetch<{ settings: Record<string, Record<string, boolean>> }>('/api/media/auto-download');
+      setAutoDownload(data.settings || {});
+    } catch {
+      // ignore
+    }
+  };
+
+  const saveAutoDownload = async (): Promise<void> => {
+    setAutoDownloadBusy(true);
+    try {
+      await apiFetch('/api/media/auto-download', { method: 'PUT', body: JSON.stringify({ settings: autoDownload }) });
+      setNotice(t('media.autoDownload.saved'));
+    } catch (e) {
+      setActionError((e as Error).message || t('common.error'));
+    } finally {
+      setAutoDownloadBusy(false);
+    }
+  };
+
   const loadLimits = (): Promise<void> =>
     loadGroup('limits', async () => {
       const [limitsData, types] = await Promise.all([
@@ -298,6 +321,7 @@ export const MediaToolsView: React.FC = () => {
   useEffect(() => {
     void loadUsage();
     void loadSettings();
+    void loadAutoDownload();
     void loadLimits();
     void loadJobs();
     void loadMediaTools();
@@ -588,6 +612,43 @@ export const MediaToolsView: React.FC = () => {
             )}
           </div>
         )}
+      </section>
+
+      <section className="card p-4 sm:p-5 space-y-3">
+        <div>
+          <h2 className="font-display text-lg font-bold">{t('media.autoDownload.title')}</h2>
+          <p className="text-xs text-ink-2">{t('media.autoDownload.desc')}</p>
+        </div>
+        <div className="space-y-3">
+          {['photo', 'audio', 'video', 'document'].map((kind) => (
+            <div key={kind} className="rounded-xl border border-line p-3 space-y-2">
+              <div className="text-sm font-medium">{t(`media.autoDownload.kind.${kind}`)}</div>
+              <div className="flex flex-wrap gap-2">
+                {['wifi', 'mobile', 'roaming', 'never'].map((net) => (
+                  <label key={net} className="flex items-center gap-1 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(autoDownload?.[kind]?.[net])}
+                      onChange={(e) => setAutoDownload((prev) => ({
+                        ...prev,
+                        [kind]: { ...(prev?.[kind] || {}), [net]: e.target.checked },
+                      }))}
+                    />
+                    {t(`media.autoDownload.net.${net}`)}
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => void saveAutoDownload()}
+            disabled={autoDownloadBusy}
+            className="btn btn-primary min-h-[48px] w-full text-sm"
+          >
+            {autoDownloadBusy ? t('media.saving') : t('media.save')}
+          </button>
+        </div>
       </section>
 
       {/* Cache */}

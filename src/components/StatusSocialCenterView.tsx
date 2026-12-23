@@ -2,13 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { useT, useLanguage, formatDateTime } from '../i18n';
 import {
   Activity,
+  Archive,
+  BellOff,
   Bookmark,
+  Pencil,
+
   Calendar,
   Check,
   Eye,
   Heart,
   MessageCircle,
   Plus,
+  RotateCcw,
   Send,
   Share2,
   Trash2,
@@ -52,6 +57,14 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
   const [statusViewersLoading, setStatusViewersLoading] = useState(false);
   const [statusViewersError, setStatusViewersError] = useState('');
   const [statusReactionBusy, setStatusReactionBusy] = useState(false);
+  const [editingStatus, setEditingStatus] = useState<StatusUpdateRecord | null>(null);
+  const [editStatusText, setEditStatusText] = useState('');
+  const [editStatusCaption, setEditStatusCaption] = useState('');
+  const [mutedUsers, setMutedUsers] = useState<string[]>([]);
+  const [mutedLoading, setMutedLoading] = useState(false);
+  const [archiveQuery, setArchiveQuery] = useState('');
+  const [archivedStatuses, setArchivedStatuses] = useState<StatusUpdateRecord[]>([]);
+  const [archiveLoading, setArchiveLoading] = useState(false);
   const [statusReplyText, setStatusReplyText] = useState('');
   const [statusReplyConversation, setStatusReplyConversation] = useState('');
   const [conversations, setConversations] = useState<Array<Record<string, unknown>>>([]);
@@ -287,6 +300,80 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
     try {
       await apiFetch(`/api/statuses/${id}`, { method: 'DELETE' });
       setSelectedStatus(null);
+      await loadStatuses();
+    } catch (e) {
+      setStatusError((e as Error).message || t('common.error'));
+    }
+  };
+
+  const loadMuted = async () => {
+    setMutedLoading(true);
+    try {
+      const res = await apiFetch<{ muted: string[] }>('/api/statuses/muted');
+      setMutedUsers(res.muted || []);
+    } catch (e) {
+      setStatusError((e as Error).message || t('common.error'));
+    } finally {
+      setMutedLoading(false);
+    }
+  };
+
+  const muteUser = async (userId: string) => {
+    try {
+      await apiFetch(`/api/statuses/mute/${userId}`, { method: 'POST' });
+      await loadMuted();
+    } catch (e) {
+      setStatusError((e as Error).message || t('common.error'));
+    }
+  };
+
+  const unmuteUser = async (userId: string) => {
+    if (!window.confirm(t('statussocial.confirmUnmute'))) return;
+    try {
+      await apiFetch(`/api/statuses/mute/${userId}`, { method: 'DELETE' });
+      await loadMuted();
+    } catch (e) {
+      setStatusError((e as Error).message || t('common.error'));
+    }
+  };
+
+  const archiveStatus = async (id: string) => {
+    try {
+      await apiFetch(`/api/statuses/${id}/archive`, { method: 'POST' });
+      await loadStatuses();
+      await loadArchive();
+    } catch (e) {
+      setStatusError((e as Error).message || t('common.error'));
+    }
+  };
+
+  const unarchiveStatus = async (id: string) => {
+    try {
+      await apiFetch(`/api/statuses/${id}/archive`, { method: 'DELETE' });
+      await loadArchive();
+      await loadStatuses();
+    } catch (e) {
+      setStatusError((e as Error).message || t('common.error'));
+    }
+  };
+
+  const loadArchive = async () => {
+    setArchiveLoading(true);
+    try {
+      const res = await apiFetch<{ statuses: StatusUpdateRecord[] }>(`/api/statuses/archive?q=${encodeURIComponent(archiveQuery)}`);
+      setArchivedStatuses(res.statuses || []);
+    } catch (e) {
+      setStatusError((e as Error).message || t('common.error'));
+    } finally {
+      setArchiveLoading(false);
+    }
+  };
+
+  const saveStatusEdit = async () => {
+    if (!editingStatus) return;
+    try {
+      await apiFetch(`/api/statuses/${editingStatus.id}`, { method: 'PATCH', body: JSON.stringify({ text: editStatusText, caption: editStatusCaption }) });
+      setEditingStatus(null);
       await loadStatuses();
     } catch (e) {
       setStatusError((e as Error).message || t('common.error'));
@@ -586,14 +673,75 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
             </button>
             <div className="flex items-center gap-1 shrink-0">
               {String(s.user_id) === currentUser.id && (
-                <button type="button" onClick={() => removeStatus(s.id)} aria-label={t('common.delete')} className="icon-btn">
-                  <Trash2 className="w-4 h-4" />
+                <>
+                  <button type="button" onClick={() => { setEditingStatus(s); setEditStatusText(String(s.content || s.body || '')); setEditStatusCaption(String(s.caption || '')); }} aria-label={t('statussocial.editStatus')} className="icon-btn">
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button type="button" onClick={() => archiveStatus(s.id)} aria-label={t('statussocial.archive')} className="icon-btn">
+                    <Archive className="w-4 h-4" />
+                  </button>
+                  <button type="button" onClick={() => removeStatus(s.id)} aria-label={t('common.delete')} className="icon-btn">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+              {String(s.user_id) !== currentUser.id && (
+                <button type="button" onClick={() => (mutedUsers.includes(String(s.user_id)) ? unmuteUser(String(s.user_id)) : muteUser(String(s.user_id)))} aria-label={t('statussocial.mute')} className="icon-btn">
+                  <BellOff className="w-4 h-4" />
                 </button>
               )}
             </div>
           </div>
         ))}
       </div>
+
+      <div className="card p-3 space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="font-display text-sm font-bold">{t('statussocial.mutedList')}</h3>
+          <button type="button" className="btn btn-secondary text-xs" onClick={loadMuted}>{t('common.retry')}</button>
+        </div>
+        {mutedLoading && <div className="text-xs text-ink-3">{t('common.loading')}</div>}
+        {!mutedLoading && mutedUsers.length === 0 && <div className="text-xs text-ink-3">{t('statussocial.noMuted')}</div>}
+        <div className="flex flex-wrap gap-2">
+          {mutedUsers.map((id) => (
+            <button key={id} type="button" onClick={() => unmuteUser(id)} className="px-2 py-1 rounded-lg border text-xs">
+              {id} · {t('statussocial.unmute')}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card p-3 space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="font-display text-sm font-bold">{t('statussocial.archive')}</h3>
+          <button type="button" className="btn btn-secondary text-xs" onClick={loadArchive}>{t('common.retry')}</button>
+        </div>
+        <input value={archiveQuery} onChange={(e) => setArchiveQuery(e.target.value)} placeholder={t('statussocial.searchArchive')} className="input text-xs" />
+        {archiveLoading && <div className="text-xs text-ink-3">{t('common.loading')}</div>}
+        <div className="space-y-1">
+          {archivedStatuses.map((s) => (
+            <div key={s.id} className="flex items-center justify-between text-xs surface-2 rounded-lg p-2">
+              <span className="truncate">{s.content || s.body}</span>
+              <button type="button" onClick={() => unarchiveStatus(s.id)} className="icon-btn"><RotateCcw className="w-4 h-4" /></button>
+            </div>
+          ))}
+          {!archiveLoading && archivedStatuses.length === 0 && <div className="text-xs text-ink-3">{t('statussocial.noArchive')}</div>}
+        </div>
+      </div>
+
+      {editingStatus && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setEditingStatus(null)}>
+          <div className="surface rounded-2xl p-4 w-full max-w-md space-y-3" onClick={(e) => e.stopPropagation()}>
+            <h2 className="font-display text-base font-bold">{t('statussocial.editStatus')}</h2>
+            <textarea value={editStatusText} onChange={(e) => setEditStatusText(e.target.value)} className="input text-sm" rows={3} />
+            <input value={editStatusCaption} onChange={(e) => setEditStatusCaption(e.target.value)} placeholder={t('statussocial.caption')} className="input text-xs" />
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setEditingStatus(null)} className="btn btn-secondary flex-1">{t('common.cancel')}</button>
+              <button type="button" onClick={saveStatusEdit} className="btn btn-primary flex-1">{t('common.save')}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {composingStatus && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setComposingStatus(false)}>
