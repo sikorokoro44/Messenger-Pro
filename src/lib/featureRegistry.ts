@@ -1805,9 +1805,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         369: 'download returns inline content-disposition; src/lib/routeHarness.test.ts (route harness file preview inline disposition).',
         391: 'shared document gallery returns items; src/lib/routeHarness.test.ts (route harness shared document gallery).',
       };
-      const PIECE43_TESTED = new Set([
-        371, 374, 366, 305, 311, 536, 537, 539, 566, 368,
-      ]);
+      const PIECE43_TESTED = new Set([371, 374, 366, 537, 539, 566]);
       const PIECE43_EVIDENCE: Record<number, string> = {
         371: 'forwarded message keeps attachment_id; src/lib/routeHarness.test.ts (route harness file forwarding keeps attachment reference).',
         374: 'formatBytes returns B/KB/MB/GB; src/lib/routeHarness.test.ts (route harness file size formatter bytes kb mb gb).',
