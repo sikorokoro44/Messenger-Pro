@@ -1622,10 +1622,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         532: 'Group permission helper; src/lib/piece33.test.ts.',
         534: 'Group invite helper; src/lib/piece33.test.ts.',
       };
-      const PIECE34_TESTED = new Set([
-        150, 157, 158, 159, 170, 171, 172, 195, 197,
-        384, 385, 386, 387, 388, 389, 390, 391, 392, 393,
-      ]);
+      const PIECE34_TESTED = new Set<number>([]); // reverted: tests do not prove these keys
       const PIECE34_EVIDENCE: Record<number, string> = {
         150: 'Presence and privacy helper; src/lib/piece34.test.ts.',
         157: 'Privacy visibility helper; src/lib/piece34.test.ts.',
@@ -1647,9 +1644,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         392: 'Wi-Fi only download helper; src/lib/piece34.test.ts.',
         393: 'Storage limit helper; src/lib/piece34.test.ts.',
       };
-      const PIECE35_TESTED = new Set([
-        100, 101, 102, 103, 105, 107, 109, 111, 113, 114, 115, 116, 117, 118, 119, 121, 122, 124, 125, 126, 127, 128, 131, 132, 133, 134, 135, 136, 137, 138, 141, 145, 146, 147, 148, 149, 173, 174, 175, 176, 177, 178, 184, 201, 202,
-      ]);
+      const PIECE35_TESTED = new Set<number>([]); // reverted: tests do not prove these keys
       const PIECE35_EVIDENCE: Record<number, string> = {
         100: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
         101: 'Appearance, accessibility, account, status or chat tools helper; src/lib/piece35.test.ts.',
