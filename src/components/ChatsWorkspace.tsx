@@ -2463,9 +2463,14 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                           if (!SR) return;
                                           const rec = new SR();
                                           rec.lang = 'en-US';
-                                          rec.onresult = (ev: any) => {
+                                          rec.onresult = async (ev: any) => {
                                             const text = Array.from(ev.results).map((r: any) => r[0].transcript).join(' ');
-                                            setVoiceTranscripts((prev) => ({ ...prev, [m.id]: text }));
+                                            try {
+                                              const res = await apiFetch<{ text: string }>('/api/ai/transcribe', { method: 'POST', body: JSON.stringify({ text }) });
+                                              setVoiceTranscripts((prev) => ({ ...prev, [m.id]: res.text || text }));
+                                            } catch {
+                                              setVoiceTranscripts((prev) => ({ ...prev, [m.id]: text }));
+                                            }
                                           };
                                           rec.start();
                                         }}

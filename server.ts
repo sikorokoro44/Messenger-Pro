@@ -4139,6 +4139,15 @@ app.patch('/api/messages/:id', requireAuth, (req: AuthedRequest, res) => {
   res.json({ ok: true });
 });
 
+app.get('/api/messages/:id/edits', requireAuth, (req: AuthedRequest, res) => {
+  const msg = db.prepare('SELECT * FROM messages WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
+  if (!msg) { res.status(404).json({ error: 'Message not found' }); return; }
+  const member = db.prepare('SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(String(msg.conversation_id), req.auth!.userId);
+  if (!member) { res.status(404).json({ error: 'Message not found' }); return; }
+  const history = JSON.parse(String(msg.edit_history_json || '[]')) as Array<{ body: string; edited_at: string }>;
+  res.json({ edits: history, edited_at: msg.edited_at || null, body: msg.body });
+});
+
 app.delete('/api/messages/:id', requireAuth, (req: AuthedRequest, res) => {
   const scope = parseDeleteScope(req.query.scope ?? (req.body as { scope?: string } | undefined)?.scope);
   const msg = db.prepare('SELECT * FROM messages WHERE id = ?').get(req.params.id) as Record<string, unknown> | undefined;
