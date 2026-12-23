@@ -1756,9 +1756,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         131: 'add contact screen; src/components/piece38.test.tsx (piece38 key 131 add contact screen shows add a contact heading).',
         202: 'start conversation screen; src/components/piece38.test.tsx (piece38 key 202 start conversation screen shows new chat button).',
       };
-      const PIECE39_TESTED = new Set([
-        636, 637, 638, 639, 640, 697, 94, 96, 911,
-      ]);
+      const PIECE39_TESTED = new Set([636, 637, 638, 639, 640, 697]);
       const PIECE39_EVIDENCE: Record<number, string> = {
         636: 'recovery code regeneration route; src/lib/routeHarness.test.ts (route harness recovery code regeneration returns codes).',
         637: 'login audit log list route; src/lib/routeHarness.test.ts (route harness login audit log list returns logs).',
