@@ -21,3 +21,4 @@ test('apiFetch throws on 400', async () => {
   (global as any).fetch = async () => ({ ok: false, status: 400, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ error: 'bad' }), json: async () => ({ error: 'bad' }) });
   await assert.rejects(() => apiFetch('/api/messages', { method: 'POST', body: '{}' }), /bad/);
 });
+
