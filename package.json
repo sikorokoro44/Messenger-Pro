@@ -9,6 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "tsx --test src/lib/messenger.test.ts",
+    "smoke": "node scripts/e2e-smoke.mjs",
     "build:supabase-sql": "node scripts/build-supabase-bundle.mjs",
     "check:supabase-sql": "node scripts/build-supabase-bundle.mjs --check",
     "clean": "rm -rf dist server.js",

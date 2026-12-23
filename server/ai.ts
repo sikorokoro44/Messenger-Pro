@@ -265,13 +265,23 @@ export async function describeImage(imageUrlOrBase64: string): Promise<{ text: s
   const ai = getAiClient();
   if (!ai) throw new Error('GEMINI_API_KEY is not configured in server environment secrets.');
   let lastError: unknown = null;
+  const dataUrlMatch = /^data:(image\/[a-zA-Z0-9.+-]+);base64,/i.exec(imageUrlOrBase64);
   const raw = imageUrlOrBase64.includes(',') ? imageUrlOrBase64.split(',')[1] : imageUrlOrBase64;
   const isUrl = /^https?:\/\//i.test(imageUrlOrBase64);
+  let mimeType = 'image/jpeg';
+  if (dataUrlMatch) mimeType = dataUrlMatch[1];
+  else if (!isUrl) {
+    const head = raw.slice(0, 16);
+    if (head.startsWith('iVBORw0KGgo')) mimeType = 'image/png';
+    else if (head.startsWith('/9j/')) mimeType = 'image/jpeg';
+    else if (head.startsWith('R0lGOD')) mimeType = 'image/gif';
+    else if (head.startsWith('UklGR')) mimeType = 'image/webp';
+  }
   for (const model of FREE_AI_MODELS) {
     try {
       const contents = isUrl
         ? [{ role: 'user', parts: [{ text: 'Describe this image in one short sentence for a chat message.' }, { fileData: { fileUri: imageUrlOrBase64 } }] }]
-        : [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: raw } }, { text: 'Describe this image in one short sentence for a chat message.' }] }];
+        : [{ role: 'user', parts: [{ inlineData: { mimeType, data: raw } }, { text: 'Describe this image in one short sentence for a chat message.' }] }];
       const response = await ai.models.generateContent({ model, contents });
       return { text: (response.text ?? '').trim(), model };
     } catch (err) {
