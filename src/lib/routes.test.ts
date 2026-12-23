@@ -22,3 +22,4 @@ test('apiFetch throws on 400', async () => {
   await assert.rejects(() => apiFetch('/api/messages', { method: 'POST', body: '{}' }), /bad/);
 });
 
+
