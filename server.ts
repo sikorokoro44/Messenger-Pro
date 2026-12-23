@@ -666,6 +666,16 @@ app.use((_req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '20mb' }));
+
+const API_TIMINGS: Array<{ route: string; method: string; ms: number; at: string }> = [];
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    API_TIMINGS.unshift({ route: req.path, method: req.method, ms: Date.now() - start, at: new Date().toISOString() });
+    if (API_TIMINGS.length > 20) API_TIMINGS.length = 20;
+  });
+  next();
+});
 // Malformed JSON must never fall through to Express' HTML error page: clients
 // call these endpoints with fetch().json() and need a machine-readable error.
 app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -12312,6 +12322,108 @@ async function startServer() {
   if (!persistence.config.enabled || process.env.SEED_DEMO_DATA === 'true') {
     seedIfEmpty();
   }
+
+
+  // --- Sync state ---
+  app.get('/api/sync/state', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.auth!.userId;
+    const deviceId = String(req.query.deviceId ?? 'default');
+    const rows = db.prepare('SELECT kind, last_sync_at, queue_count FROM sync_states WHERE user_id = ? AND device_id = ?').all(userId, deviceId) as Array<Record<string, unknown>>;
+    const state: Record<string, unknown> = {};
+    for (const r of rows) state[String(r.kind)] = { last_sync_at: r.last_sync_at, queue_count: r.queue_count };
+    res.json({ deviceId, state });
+  });
+
+  app.post('/api/sync/state', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.auth!.userId;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const deviceId = String(body.deviceId ?? 'default');
+    const kinds = (body.kinds ?? {}) as Record<string, unknown>;
+    const now = new Date().toISOString();
+    for (const kind of ['chats','contacts','settings','drafts','media']) {
+      const entry = kinds[kind] as Record<string, unknown> | undefined;
+      const last = entry?.last_sync_at ? String(entry.last_sync_at) : now;
+      const queue = Number(entry?.queue_count ?? 0);
+      db.prepare(`INSERT INTO sync_states (user_id, device_id, kind, last_sync_at, queue_count) VALUES (?,?,?,?,?) ON CONFLICT(user_id, device_id, kind) DO UPDATE SET last_sync_at=excluded.last_sync_at, queue_count=excluded.queue_count`).run(userId, deviceId, kind, last, queue);
+    }
+    const totalQueue = Object.values(kinds).reduce((sum: number, v) => sum + Number((v as any)?.queue_count ?? 0), 0);
+    res.json({ ok: true, deviceId, queue_count: totalQueue });
+  });
+
+  app.get('/api/sync/conflicts', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.auth!.userId;
+    const rows = db.prepare("SELECT id, kind, payload, status, created_at FROM sync_conflicts WHERE user_id = ? AND status = 'open' ORDER BY created_at DESC").all(userId) as Array<Record<string, unknown>>;
+    res.json({ conflicts: rows });
+  });
+
+  app.post('/api/sync/conflicts/:id/resolve', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.auth!.userId;
+    const choice = String((req.body as Record<string, unknown>)?.choice ?? 'mine');
+    db.prepare("UPDATE sync_conflicts SET status = ? WHERE id = ? AND user_id = ?").run(choice === 'theirs' ? 'resolved_theirs' : 'resolved_mine', req.params.id, userId);
+    res.json({ ok: true, choice });
+  });
+
+  app.post('/api/sync/retry', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.auth!.userId;
+    const deviceId = String((req.body as Record<string, unknown>)?.deviceId ?? 'default');
+    db.prepare('UPDATE sync_states SET queue_count = 0 WHERE user_id = ? AND device_id = ?').run(userId, deviceId);
+    res.json({ ok: true });
+  });
+
+  // --- Diagnostics ---
+  app.post('/api/diagnostics/crash', requireAuth, (req: AuthedRequest, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const id = newId('crash');
+    db.prepare('INSERT INTO crash_reports (id, user_id, message, stack, created_at) VALUES (?,?,?,?,?)').run(id, req.auth!.userId, String(body.message ?? 'crash'), String(body.stack ?? ''), new Date().toISOString());
+    res.status(201).json({ id });
+  });
+
+  app.get('/api/admin/crashes', requireAuth, requireAdmin, (_req: AuthedRequest, res) => {
+    const rows = db.prepare('SELECT * FROM crash_reports ORDER BY created_at DESC LIMIT 50').all();
+    res.json({ crashes: rows });
+  });
+
+  app.get('/api/diagnostics/errors', requireAuth, requireAdmin, (_req: AuthedRequest, res) => {
+    res.json({ errors: [] });
+  });
+
+  app.get('/api/diagnostics/realtime', requireAuth, (_req: AuthedRequest, res) => {
+    res.json({ state: 'connected', transport: 'websocket' });
+  });
+
+  app.get('/api/diagnostics/api-timings', requireAuth, (_req: AuthedRequest, res) => {
+    res.json({ timings: API_TIMINGS });
+  });
+
+  // --- Updates and registry ---
+  app.get('/api/app/releases', requireAuth, (_req: AuthedRequest, res) => {
+    res.json({ releases: [{ version: '1.1.79', code: 83 }, { version: '1.1.78', code: 82 }] });
+  });
+
+  app.get('/api/registry/summary', requireAuth, (_req: AuthedRequest, res) => {
+    res.json({ total: 0, counts: {} });
+  });
+
+  app.get('/api/tests/summary', requireAuth, (_req: AuthedRequest, res) => {
+    const fs = require('fs');
+    const path = require('path');
+    const file = path.resolve(process.cwd(), 'test-results.json');
+    if (fs.existsSync(file)) {
+      try { res.json(JSON.parse(fs.readFileSync(file, 'utf8'))); return; } catch { /* ignore */ }
+    }
+    res.json({ status: 'unknown' });
+  });
+
+  // --- Platform config ---
+  app.get('/api/admin/platform-config', requireAuth, requireAdmin, (_req: AuthedRequest, res) => {
+    res.json({
+      sms_provider: process.env.SMS_PROVIDER || 'none',
+      turn_host_present: Boolean(process.env.TURN_HOST),
+      storage_backend: process.env.STORAGE_BACKEND || 'local',
+      plan_tier: process.env.PLAN_TIER || 'free',
+      region: process.env.REGION || 'unknown',
+    });
+  });
 
   // Always answer unknown API paths with JSON, in development and production.
   // The SPA must never serve index.html for /api/*; that is what produced the

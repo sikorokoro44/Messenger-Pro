@@ -2706,4 +2706,14 @@ export const siswati: Dictionary = {
   'files': 'Emafayela',
   'links': 'Tihlanganiso',
   'voice': 'Livi',
+
+  'platform.syncState': 'Lunjalo lokuvumelanisa',
+  'platform.syncNow': 'Vumelanisa manje',
+  'platform.keepMine': 'Gcina kwami',
+  'platform.keepTheirs': 'Gcina kwabo',
+  'platform.apiTimings': 'Sikhatsi se-API',
+  'platform.crashReport': 'Umbiko wekuwa',
+  'platform.sendCrash': 'Tfumela umbiko wekuwa',
+  'platform.releases': 'Kukhishwa',
+  'platform.registrySummary': 'Sifinyeto se-registry',
 };

@@ -2695,4 +2695,14 @@ export const en: Dictionary = {
   'files': 'Files',
   'links': 'Links',
   'voice': 'Voice',
+
+  'platform.syncState': 'Sync state',
+  'platform.syncNow': 'Sync now',
+  'platform.keepMine': 'Keep mine',
+  'platform.keepTheirs': 'Keep theirs',
+  'platform.apiTimings': 'API timings',
+  'platform.crashReport': 'Crash report',
+  'platform.sendCrash': 'Send crash report',
+  'platform.releases': 'Releases',
+  'platform.registrySummary': 'Registry summary',
 };

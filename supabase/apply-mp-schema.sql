@@ -1322,6 +1322,35 @@ ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS background_color TEXT;
 ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS music_title TEXT;
 ALTER TABLE public.mp_statuses ADD COLUMN IF NOT EXISTS music_artist TEXT;
 
+
+
+CREATE TABLE IF NOT EXISTS public.mp_sync_states (
+  user_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  last_sync_at TEXT NOT NULL,
+  queue_count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, device_id, kind)
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_sync_conflicts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  payload TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_crash_reports (
+  id TEXT PRIMARY KEY,
+  user_id TEXT,
+  message TEXT NOT NULL,
+  stack TEXT,
+  created_at TEXT NOT NULL
+);
+
 -- =========================================================================
 -- PHASE 2/6 - additive SMS OTP columns and index
 -- Source: supabase/migrations/202612040012_mp_sms_otp_registration.sql
@@ -1629,7 +1658,10 @@ DECLARE
     'mp_voice_transcripts',
     'mp_automation_rules',
     'mp_abuse_reports',
-    'mp_platform_announcements'
+    'mp_platform_announcements',
+    'mp_sync_states',
+    'mp_sync_conflicts',
+    'mp_crash_reports'
   ];
 BEGIN
   FOREACH t IN ARRAY tables LOOP

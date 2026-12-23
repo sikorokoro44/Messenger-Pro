@@ -126,7 +126,10 @@ DECLARE
     'mp_voice_transcripts',
     'mp_automation_rules',
     'mp_abuse_reports',
-    'mp_platform_announcements'
+    'mp_platform_announcements',
+    'mp_sync_states',
+    'mp_sync_conflicts',
+    'mp_crash_reports'
   ];
 BEGIN
   FOREACH t IN ARRAY tables LOOP
