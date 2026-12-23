@@ -65,7 +65,9 @@ interface NotificationPrefsResponse {
     vibration?: boolean;
     preview?: string;
     quiet?: { enabled?: boolean; start?: string; end?: string; dnd?: boolean };
+    kind?: Record<string, boolean>;
   };
+  kinds?: string[];
   quiet_now?: boolean;
 }
 
@@ -163,6 +165,8 @@ export const AppearanceCenterView: React.FC = () => {
     quietEnd: '07:00',
     dnd: false,
   });
+  const [kindPrefs, setKindPrefs] = useState<Record<string, boolean>>({});
+  const [kindList, setKindList] = useState<string[]>([]);
 
   const [pushLoading, setPushLoading] = useState(true);
   const [pushError, setPushError] = useState('');
@@ -346,6 +350,8 @@ export const AppearanceCenterView: React.FC = () => {
         quietEnd: prefs.quiet?.end || '07:00',
         dnd: Boolean(prefs.quiet?.dnd),
       });
+      setKindPrefs(prefs.kind || {});
+      setKindList(Array.isArray(data.kinds) ? data.kinds : []);
       setPrefsLoaded(true);
     } catch {
       setPrefsError(t('appcenter.loadError'));
@@ -497,6 +503,7 @@ export const AppearanceCenterView: React.FC = () => {
           sound: prefsForm.sound,
           vibration: prefsForm.vibration,
           preview: prefsForm.preview,
+          kind: kindPrefs,
           quiet: {
             quietEnabled: prefsForm.quietEnabled,
             quiet_start: prefsForm.quietStart,
@@ -515,6 +522,7 @@ export const AppearanceCenterView: React.FC = () => {
         quietEnd: prefs.quiet?.end || prefsForm.quietEnd,
         dnd: Boolean(prefs.quiet?.dnd),
       });
+      if (prefs.kind) setKindPrefs(prefs.kind);
       setNotice(t('appcenter.notif.prefs.saved'));
     });
   };
@@ -1028,6 +1036,20 @@ export const AppearanceCenterView: React.FC = () => {
                   prefsForm.dnd,
                   (next) => setPrefsForm({ ...prefsForm, dnd: next }),
                 )}
+                <div className="space-y-1">
+                  <p className="text-xs font-medium">{t('appcenter.notif.kindsTitle')}</p>
+                  {kindList.map((kind) => (
+                    <div key={kind} className="flex items-center justify-between rounded-lg border border-line px-3 py-2">
+                      <span className="text-xs">{kind.replace(/_/g, ' ')}</span>
+                      <input
+                        type="checkbox"
+                        checked={kindPrefs[kind] !== false}
+                        onChange={(e) => setKindPrefs({ ...kindPrefs, [kind]: e.target.checked })}
+                        className="w-5 h-5"
+                      />
+                    </div>
+                  ))}
+                </div>
                 <button
                   type="button"
                   onClick={() => void savePrefs()}

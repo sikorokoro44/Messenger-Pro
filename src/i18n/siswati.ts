@@ -2484,6 +2484,7 @@ export const siswati: Dictionary = {
   'callscenter.raisedHands': 'Tandla letiphakanyisiwe',
 
   'settings.platform': 'Iphulatifomu',
+  'settings.searchReports': 'Kusesha nemibiko',
   'platform.title': 'Iphulatifomu',
   'platform.subtitle': 'Kuhlanganisa, kuhlola, umphathi kanye nephulatifomu.',
   'platform.tabSync': 'Hlanganisa',
@@ -2629,4 +2630,20 @@ export const siswati: Dictionary = {
   'statussocial.phone': 'Lucingo',
   'statussocial.zoom': 'Sondzela',
   'statussocial.export': 'Sebentisa sitfombe',
+
+  'searchreports.search': 'Sesha',
+  'searchreports.drafts': 'Emadrafti',
+  'searchreports.reports': 'Imibiko',
+  'searchreports.searchPlaceholder': 'Sesha imilayeto, labantu...',
+  'searchreports.recent': 'Kusesha kwakamuva',
+  'searchreports.clearHistory': 'Sula umlandvo',
+  'searchreports.loadMore': 'Layisha lokunyenti',
+  'searchreports.noDrafts': 'Kute emadrafti',
+  'searchreports.exportSchedules': 'Tikhatsi tekutfumela',
+  'searchreports.addSchedule': 'Engeta tikhatsi',
+  'searchreports.activityReport': 'Umbiko wekusebenta',
+  'searchreports.productivity': 'Kukhiqita',
+  'searchreports.confirmDelete': 'Sula leli-ithemu?',
+  'common.on': 'Vuliwe',
+  'common.off': 'Valiwe',
 };

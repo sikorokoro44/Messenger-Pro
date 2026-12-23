@@ -2473,6 +2473,7 @@ export const en: Dictionary = {
   'callscenter.raisedHands': 'Raised hands',
 
   'settings.platform': 'Platform',
+  'settings.searchReports': 'Search and reports',
   'platform.title': 'Platform',
   'platform.subtitle': 'Sync, diagnostics, admin and platform tools.',
   'platform.tabSync': 'Sync',
@@ -2618,4 +2619,20 @@ export const en: Dictionary = {
   'statussocial.phone': 'Phone',
   'statussocial.zoom': 'Zoom',
   'statussocial.export': 'Use image',
+
+  'searchreports.search': 'Search',
+  'searchreports.drafts': 'Drafts',
+  'searchreports.reports': 'Reports',
+  'searchreports.searchPlaceholder': 'Search messages, contacts, groups...',
+  'searchreports.recent': 'Recent searches',
+  'searchreports.clearHistory': 'Clear history',
+  'searchreports.loadMore': 'Load more',
+  'searchreports.noDrafts': 'No drafts',
+  'searchreports.exportSchedules': 'Export schedules',
+  'searchreports.addSchedule': 'Add schedule',
+  'searchreports.activityReport': 'Activity report',
+  'searchreports.productivity': 'Productivity',
+  'searchreports.confirmDelete': 'Delete this item?',
+  'common.on': 'On',
+  'common.off': 'Off',
 };

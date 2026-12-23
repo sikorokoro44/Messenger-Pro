@@ -17,6 +17,7 @@ import {
   MessageSquare,
   Palette,
   RefreshCw,
+  Search,
   Shield,
   ShieldCheck,
   SlidersHorizontal,
@@ -52,6 +53,7 @@ import { ProductivityCenterView } from './ProductivityCenterView';
 import { StatusSocialCenterView } from './StatusSocialCenterView';
 import { AdvancedSettingsView } from './AdvancedSettingsView';
 import { PlatformView } from './PlatformView';
+import { SearchAndReportsView } from './SearchAndReportsView';
 import type { BackupRecord, DeviceApprovalRequest, PresenceStatus, PrivacyScope, SessionInfo, UserProfile, UserSettings } from '../lib/types';
 
 interface SettingsViewProps {
@@ -64,7 +66,7 @@ interface SettingsViewProps {
   onOpenChat?: (conversationId: string) => void;
 }
 
-type SettingsTab = 'account' | 'privacy' | 'tools' | 'securitycenter' | 'mediatools' | 'chattools' | 'businesstools' | 'appearancecenter' | 'groupadmin' | 'productivitycenter' | 'statussocialcenter' | 'advancedsettings' | 'platform' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
+type SettingsTab = 'account' | 'privacy' | 'tools' | 'securitycenter' | 'mediatools' | 'chattools' | 'businesstools' | 'appearancecenter' | 'groupadmin' | 'productivitycenter' | 'statussocialcenter' | 'advancedsettings' | 'platform' | 'searchreports' | 'notifications' | 'security' | 'encryption' | 'devices' | 'backup' | 'chatbackup' | 'storage' | 'appearance' | 'language' | 'accessibility' | 'help' | 'whatsapp';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUser,
@@ -263,6 +265,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { id: 'statussocialcenter', label: t('settings.statusSocialCenter'), icon: Globe },
     { id: 'advancedsettings', label: t('settings.advancedSettings'), icon: SlidersHorizontal },
     { id: 'platform', label: t('settings.platform'), icon: Globe },
+    { id: 'searchreports', label: t('settings.searchReports'), icon: Search },
     { id: 'notifications', label: t('settings.notifications'), icon: Bell },
     { id: 'security', label: t('settings.security'), icon: Lock },
     { id: 'encryption', label: t('settings.encryption'), icon: KeyRound },
@@ -1573,6 +1576,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {tab === 'platform' && (
             <PlatformView currentUser={currentUser} />
+          )}
+
+          {tab === 'searchreports' && (
+            <SearchAndReportsView currentUser={currentUser} />
           )}
 
           {tab === 'whatsapp' && (
