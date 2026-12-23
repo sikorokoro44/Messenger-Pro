@@ -691,6 +691,7 @@ export const en: Dictionary = {
   'Offline: encrypted messages cannot be queued because their one-time keys would be lost. Try again when you are online.': 'Offline: encrypted messages cannot be queued because their one-time keys would be lost. Try again when you are online.',
   'Offline: message queued. It will send automatically when you are back online.': 'Offline: message queued. It will send automatically when you are back online.',
   'Waiting to send': 'Waiting to send',
+  'Waiting for internet': 'Waiting for internet',
   'Not sent': 'Not sent',
   'Retry': 'Retry',
   'Offline. {count} messages waiting': 'Offline. {count} messages waiting',

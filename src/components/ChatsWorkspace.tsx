@@ -840,6 +840,12 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
   }, []);
 
   useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.onLine && wsLastEventTs) {
+      void flushOfflineQueueRef.current();
+    }
+  }, [wsLastEventTs]);
+
+  useEffect(() => {
     return () => {
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
       stopSpeaking();
@@ -2379,7 +2385,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                               <Clock className="w-3 h-3" />
                               {m.offline_status === 'not_sent' || m.offline_status === 'not-sent' || m.offline_status === 'failed'
                                 ? t('Not sent')
-                                : t('Waiting to send')}
+                                                                 : t('Waiting for internet')}
                             </span>
                           )}
                           {m.pending_offline && (m.offline_status === 'not_sent' || m.offline_status === 'not-sent' || m.offline_status === 'failed') && (

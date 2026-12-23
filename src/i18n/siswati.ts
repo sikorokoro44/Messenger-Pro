@@ -696,6 +696,7 @@ export const siswati: Dictionary = {
   'Offline: encrypted messages cannot be queued because their one-time keys would be lost. Try again when you are online.': 'Ngaphandle kwe-inthanethi: imilayeto lebhalwe ngekubhala ayikhoni kulayini ngoba tikhiya tabo tesikhatsi sinye titawulahleka. ',
   'Offline: message queued. It will send automatically when you are back online.': 'Ngaphandle kwe-inthanethi: umlayeto usemgceni. ',
   'Waiting to send': 'Kulindza kutfunyelwa',
+  'Waiting for internet': 'Kulindza inthanethi',
   'Not sent': 'Akutfunyelwanga',
   'Retry': 'Phindza',
   'Offline. {count} messages waiting': 'Ngaphandle kwe-inthanethi. {count} imilayeto liyalindza',
