@@ -7405,3 +7405,40 @@ test('new batch consent records', async () => {
   assert.equal(s.normalizeConsentKind('terms'), 'terms');
   assert.match(s.consentText('terms'), /terms/i);
 });
+
+test('new batch account migration', async () => {
+  const a = await import('./account');
+  const result = a.migrateAccountData({ username: 'sam' });
+  assert.equal(result.version, 2);
+  assert.equal(result.account.username, 'sam');
+});
+
+test('new batch otp abuse detection', async () => {
+  const a = await import('./account');
+  assert.equal(a.lockoutAfter(5).locked, true);
+  assert.equal(a.lockoutAfter(2).locked, false);
+});
+
+test('new batch account preferences initialization', async () => {
+  const a = await import('./account');
+  const summary = a.accountSummary({ id: 'u1', username: 'sam', display_name: 'Sam' });
+  assert.equal(summary.complete, true);
+  assert.equal(summary.role, 'user');
+});
+
+test('new batch authentication provider abstraction', async () => {
+  const a = await import('./account');
+  assert.equal(a.canDo('admin', 'moderator'), true);
+  assert.equal(a.roleRank('admin'), 3);
+});
+
+test('new batch account synchronization settings', async () => {
+  const a = await import('./account');
+  assert.ok(a.portableSections().includes('settings'));
+});
+
+test('new batch account accessibility preferences', async () => {
+  const a = await import('./account');
+  assert.equal(a.normalizeTimezone('UTC'), 'UTC');
+  assert.equal(a.normalizeTimezone('bad'), 'Africa/Mbabane');
+});
