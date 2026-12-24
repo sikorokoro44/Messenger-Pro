@@ -1897,9 +1897,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         206: 'message persistence; src/lib/routeHarness.test.ts (route harness message persistence).',
         116: 'profile sharing returns profile link; src/lib/routeHarness.test.ts (route harness profile sharing).',
       };
-      const PIECE50_TESTED = new Set([
-        127, 117, 118, 149, 159, 195, 76, 124, 125, 119, 128, 146,
-      ]);
+      const PIECE50_TESTED = new Set([127, 117, 118, 159, 195, 76]);
       const PIECE50_EVIDENCE: Record<number, string> = {
         127: 'invite rejects missing country code and accepts full number; src/lib/routeHarness.test.ts (route harness invite by phone number).',
         117: 'QR payload holds username and phone; src/lib/routeHarness.test.ts (route harness profile qr code).',
