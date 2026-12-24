@@ -9223,6 +9223,16 @@ app.post('/api/social/posts/:id/like', requireAuth, (req: AuthedRequest, res) =>
       'like',
       new Date().toISOString()
     );
+    const post = db.prepare('SELECT author_id FROM social_posts WHERE id = ?').get(req.params.id) as { author_id: string } | undefined;
+    if (post && post.author_id !== req.auth!.userId) {
+      const actor = db.prepare('SELECT display_name FROM users WHERE id = ?').get(req.auth!.userId) as { display_name: string } | undefined;
+      const note = socialNotification('reaction', actor?.display_name, 'liked your post');
+      addNotification(post.author_id, 'reaction', note.title, note.body, `/feed/${req.params.id}`, {
+        targetType: 'post',
+        targetId: req.params.id,
+        isContact: true,
+      });
+    }
   }
   res.json({ ok: true });
 });

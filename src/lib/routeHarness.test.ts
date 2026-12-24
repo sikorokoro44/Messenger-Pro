@@ -374,6 +374,12 @@ mock.module('../../server/db', {
           dnd INTEGER NOT NULL DEFAULT 0,
           updated_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS push_subscriptions (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          endpoint TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS notification_mutes (
           user_id TEXT NOT NULL,
           target_id TEXT NOT NULL,
@@ -7727,4 +7733,163 @@ test('route harness hashtags and trending hashtags', async () => {
   const trendingBody: any = await trendingRes.json();
   assert.equal(trendingRes.status, 200);
   assert.ok(Array.isArray(trendingBody.hashtags));
+});
+
+test('route harness mention and reaction notifications', async () => {
+  db.prepare("UPDATE users SET username = 'peer' WHERE id = 'u_peer'").run();
+  const peerNow = new Date().toISOString();
+  const peerFuture = new Date(Date.now() + 3600_000).toISOString();
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('s_peer2', 'u_peer', 'hash_peer2', 'PeerDevice', 'web', '127.0.0.1', peerFuture, peerNow);
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: 's_peer2', role: 'user' }, 900);
+  const mentionRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Hello @peer' }),
+  });
+  assert.equal(mentionRes.status, 201);
+  const mentionNotifsRes = await fetch(url('/api/notifications'), {
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const mentionNotifsBody: any = await mentionNotifsRes.json();
+  assert.equal(mentionNotifsRes.status, 200);
+  assert.ok(mentionNotifsBody.notifications.some((n: any) => n.kind === 'mention'));
+  const peerPostRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Peer post', privacy: 'public' }),
+  });
+  const peerPostId = (await peerPostRes.json()).id;
+  const likeRes = await fetch(url(`/api/social/posts/${peerPostId}/like`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(likeRes.status, 200);
+  const reactionNotifsRes = await fetch(url('/api/notifications'), {
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const reactionNotifsBody: any = await reactionNotifsRes.json();
+  assert.ok(reactionNotifsBody.notifications.some((n: any) => n.kind === 'reaction'));
+});
+
+test('route harness notification center read status and grouping', async () => {
+  const unreadBeforeRes = await fetch(url('/api/notifications/unread'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const unreadBeforeBody: any = await unreadBeforeRes.json();
+  assert.equal(unreadBeforeRes.status, 200);
+  assert.ok(typeof unreadBeforeBody.unread === 'number');
+  const listRes = await fetch(url('/api/notifications'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  assert.equal(listRes.status, 200);
+  assert.ok(Array.isArray(listBody.notifications));
+  assert.ok(Array.isArray(listBody.groups));
+  if (listBody.notifications.length > 0) {
+    const firstId = listBody.notifications[0].id;
+    const readRes = await fetch(url(`/api/notifications/${firstId}/read`), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(readRes.status, 200);
+  }
+  const readAllRes = await fetch(url('/api/notifications/read-all'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(readAllRes.status, 200);
+  const unreadAfterRes = await fetch(url('/api/notifications/unread'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const unreadAfterBody: any = await unreadAfterRes.json();
+  assert.equal(unreadAfterBody.unread, 0);
+});
+
+test('route harness notification prefs sound preview and quiet hours', async () => {
+  const putRes = await fetch(url('/api/notifications/prefs'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sound: false, preview: 'hidden', quietEnabled: true, quiet_start: '22:00', quiet_end: '07:00' }),
+  });
+  const putBody: any = await putRes.json();
+  assert.equal(putRes.status, 200);
+  assert.equal(putBody.prefs.sound, false);
+  assert.equal(putBody.prefs.preview, 'hidden');
+  assert.equal(putBody.prefs.quiet.enabled, true);
+  const getRes = await fetch(url('/api/notifications/prefs'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  assert.equal(getBody.prefs.sound, false);
+  assert.equal(getBody.prefs.preview, 'hidden');
+});
+
+test('route harness settings theme wallpaper font language and data mode', async () => {
+  const patchRes = await fetch(url('/api/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ theme: 'dark', chat_wallpaper: 'default', font_size: 'large', language: 'fr', low_data_mode: true }),
+  });
+  const patchBody: any = await patchRes.json();
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchBody.settings.theme, 'dark');
+  assert.equal(patchBody.settings.chat_wallpaper, 'default');
+  assert.equal(patchBody.settings.font_size, 'lg');
+  assert.equal(patchBody.settings.language, 'fr');
+  assert.equal(patchBody.settings.low_data_mode, true);
+  const getRes = await fetch(url('/api/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  assert.equal(getBody.settings.theme, 'dark');
+  assert.equal(getBody.settings.font_size, 'lg');
+});
+
+test('route harness storage summary and clear cache', async () => {
+  db.prepare('INSERT INTO notifications (id, user_id, category, title, body, link_target, created_at, is_read) VALUES (?,?,?,?,?,?,?,?)')
+    .run('ntf_read', userId, 'social', 'Read', 'Body', null, new Date().toISOString(), 1);
+  const summaryRes = await fetch(url('/api/storage/summary'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const summaryBody: any = await summaryRes.json();
+  assert.equal(summaryRes.status, 200);
+  assert.ok(typeof summaryBody.file_count === 'number');
+  assert.ok(typeof summaryBody.attachments_bytes === 'number');
+  const clearRes = await fetch(url('/api/storage/clear-cache'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const clearBody: any = await clearRes.json();
+  assert.equal(clearRes.status, 200);
+  assert.ok(typeof clearBody.clearedNotifications === 'number');
+});
+
+test('route harness themes and conversation wallpaper', async () => {
+  for (const theme of ['light', 'dark', 'system']) {
+    const res = await fetch(url('/api/settings'), {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ theme }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.settings.theme, theme);
+  }
+  const customRes = await fetch(url('/api/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ theme: 'custom', custom_theme: { primary: '#ff0000' } }),
+  });
+  const customBody: any = await customRes.json();
+  assert.equal(customRes.status, 200);
+  assert.equal(customBody.settings.theme, 'custom');
+  const wallpaperRes = await fetch(url('/api/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_wallpaper: '#ff0000' }),
+  });
+  const wallpaperBody: any = await wallpaperRes.json();
+  assert.equal(wallpaperRes.status, 200);
+  assert.equal(wallpaperBody.settings.chat_wallpaper, '#ff0000');
 });
