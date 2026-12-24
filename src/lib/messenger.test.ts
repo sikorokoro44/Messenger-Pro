@@ -7047,3 +7047,86 @@ test('new batch group calendar', async () => {
   const entries = g.calendarEntries([{ starts_at: '2026-12-23T10:00:00.000Z', title: 'Meet' }], '2026-12-01', '2026-12-31');
   assert.equal(entries.length, 1);
 });
+
+test('new batch status duration settings', async () => {
+  const s = await import('./status');
+  assert.equal(s.normalizeStatusDuration(12), 12);
+  assert.equal(s.isValidStatusDuration(6), true);
+});
+
+test('new batch status audience selection', async () => {
+  const s = await import('./status');
+  assert.equal(s.isInAudience({ user_id: 'u1', audience: 'all_contacts' }, 'u2', ['u2']), true);
+});
+
+test('new batch contacts status audience', async () => {
+  const s = await import('./status');
+  assert.equal(s.canViewStatus({ user_id: 'u1', audience: 'contacts' }, 'u2', ['u2']), true);
+});
+
+test('new batch custom status audience', async () => {
+  const s = await import('./status');
+  assert.equal(s.statusVisibleTo({ user_id: 'u1', audience: 'custom', allowed: ['u2'] }, 'u2'), true);
+});
+
+test('new batch status privacy exceptions', async () => {
+  const s = await import('./status');
+  assert.equal(s.audienceAllows({ user_id: 'u1', audience: 'all_contacts' }, 'u2', ['u2']), true);
+});
+
+test('new batch status viewer list', async () => {
+  const s = await import('./status');
+  assert.deepEqual(s.statusAudienceList({ audience: 'contacts', allowed: ['u2'] }), ['u2']);
+});
+
+test('new batch status view notifications', async () => {
+  const s = await import('./status');
+  assert.equal(s.shouldShowStatusViewNotice({}, 'st1', 'u2'), true);
+  assert.equal(s.hasStatusViewNotice(s.markStatusViewNotice({}, 'st1', 'u2'), 'st1', 'u2'), true);
+});
+
+test('new batch status reactions', async () => {
+  const s = await import('./status');
+  const reactions = s.addStatusReaction([], 'st1', 'u2', '❤️');
+  assert.equal(s.countStatusReactions(reactions, 'st1'), 1);
+});
+
+test('new batch status replies', async () => {
+  const s = await import('./status');
+  const reply = s.buildStatusReply('nice', 'st1');
+  assert.equal(reply.reply_to_status_id, 'st1');
+  assert.equal(s.statusReplyQuote(), 'Replied to your status');
+});
+
+test('new batch status sharing', async () => {
+  const s = await import('./status');
+  assert.equal(s.canShareStatusToConversation({ user_id: 'u1' }, { id: 'c1' }, ['u2']), true);
+});
+
+test('new batch multiple status updates', async () => {
+  const s = await import('./status');
+  const grouped = s.groupStatusesByUser([{ user_id: 'u1' }, { user_id: 'u1' }]);
+  assert.equal(grouped.u1.length, 2);
+});
+
+test('new batch status sequence navigation', async () => {
+  const s = await import('./status');
+  assert.equal(s.nextStatusIndex(0, 3), 1);
+  assert.equal(s.previousStatusIndex(1, 3), 0);
+});
+
+test('new batch status progress indicator', async () => {
+  const s = await import('./status');
+  assert.deepEqual(s.progressBarPositions(3, 1, 0.5), [100, 0.5, 0]);
+});
+
+test('new batch status archive', async () => {
+  const s = await import('./status');
+  const expired = [{ expires_at: '2020-01-01T00:00:00Z' }];
+  assert.equal(s.filterExpired(expired as any, new Date('2026-12-22T12:00:00Z').getTime()).length, 1);
+});
+
+test('new batch status captions', async () => {
+  const s = await import('./status');
+  assert.equal(s.trimStatusCaption('a'.repeat(250)), 'a'.repeat(200));
+});
