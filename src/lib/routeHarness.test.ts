@@ -442,8 +442,8 @@ before(async () => {
   db.prepare('INSERT INTO users (id, phone_e164, role, account_status, totp_enabled, totp_secret, public_key, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?)')
     .run(userId, '+26870000000', 'user', 'active', 1, 'JBSWY3DPEHPK3PXP', 'pk', now, now);
   db.prepare('INSERT INTO user_settings (user_id, privacy_json, notifications_json) VALUES (?,?,?)').run(userId, '{}', '{"sound":true,"vibration":true,"preview_text":true,"quiet_hours":false}');
-  db.prepare('INSERT INTO users (id, phone_e164, role, account_status, public_key, created_at, last_login_at) VALUES (?,?,?,?,?,?,?)')
-    .run('u_peer', '+26870000001', 'user', 'active', 'pk2', now, now);
+  db.prepare('INSERT INTO users (id, phone_e164, role, account_status, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('u_peer', '+26870000001', 'user', 'active', 'pk2', 1, now, now);
   db.prepare('INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, created_at) VALUES (?,?,?)').run(userId, 'u_peer', now);
   db.prepare('INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, created_at) VALUES (?,?,?)').run('u_peer', userId, now);
   db.prepare('INSERT INTO auth_audit_logs (id, user_id, phone_e164, event_type, ip_addr, risk_score, metadata_json, created_at) VALUES (?,?,?,?,?,?,?,?)')
@@ -2686,18 +2686,24 @@ test('route harness personal qr scanner', async () => {
 });
 
 test('route harness contact availability', async () => {
-  const putRes = await fetch(url('/api/presence'), {
+  for (const state of ['available', 'busy', 'away', 'dnd', 'invisible']) {
+    const putRes = await fetch(url('/api/presence'), {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ presence: state }),
+    });
+    assert.equal(putRes.status, 200);
+    const res = await fetch(url('/api/presence'), {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const body: any = await res.json();
+    assert.equal(body.current.presence, state);
+  }
+  await fetch(url('/api/presence'), {
     method: 'PUT',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ presence: 'busy' }),
+    body: JSON.stringify({ presence: 'available' }),
   });
-  assert.equal(putRes.status, 200);
-  const res = await fetch(url('/api/presence'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  assert.equal(res.status, 200);
-  const body: any = await res.json();
-  assert.equal(body.current.presence, 'busy');
 });
 
 test('route harness user activity indicator', async () => {
@@ -2783,26 +2789,42 @@ test('route harness invalid token handling', async () => {
 });
 
 test('route harness contact matching', async () => {
+  const crypto = await import('node:crypto');
+  const hash = crypto.createHash('sha256').update('mp:contact:v1:+26870000001').digest('hex');
   const res = await fetch(url('/api/contacts/match-hashes'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ hashes: [] }),
+    body: JSON.stringify({ hashes: [hash] }),
   });
   assert.equal(res.status, 200);
   const body: any = await res.json();
   assert.ok(Array.isArray(body.matches));
+  assert.equal(body.matches[0].id, 'u_peer');
 });
 
 test('route harness profile link', async () => {
+  const username = 'linkuser_' + Date.now();
+  await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: 'Test User', username }),
+  });
   const res = await fetch(url('/api/contacts/qr?base_url=http://example.com'), {
     headers: { Authorization: `Bearer ${token}` },
   });
   assert.equal(res.status, 200);
   const body: any = await res.json();
-  assert.ok(typeof body.profile_link === 'string' && body.profile_link.length > 0);
+  assert.ok(body.profile_link.includes('example.com'));
+  assert.ok(body.profile_link.includes(username));
 });
 
 test('route harness invite link', async () => {
+  const username = 'linkuser_' + Date.now();
+  await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: 'Test User', username }),
+  });
   const res = await fetch(url('/api/contacts/invite'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -2810,26 +2832,146 @@ test('route harness invite link', async () => {
   });
   assert.equal(res.status, 200);
   const body: any = await res.json();
-  assert.ok(typeof body.invite_link === 'string' && body.invite_link.length > 0);
+  assert.ok(body.invite_link.includes('example.com'));
+  assert.ok(body.invite_link.includes(username));
 });
 
 test('route harness mutual contacts', async () => {
+  db.prepare('INSERT OR IGNORE INTO users (id, phone_e164, display_name, username, created_at, account_status, onboarding_completed, public_key, last_login_at) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run('u_third', '+26870000002', 'Third User', 'third', new Date().toISOString(), 'active', 1, 'pk3', new Date().toISOString());
+
+  db.prepare('INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, created_at) VALUES (?,?,?)')
+    .run('u_test', 'u_third', new Date().toISOString());
+  db.prepare('INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, created_at) VALUES (?,?,?)')
+    .run('u_peer', 'u_third', new Date().toISOString());
   const res = await fetch(url('/api/contacts/mutual/u_peer'), {
     headers: { Authorization: `Bearer ${token}` },
   });
   assert.equal(res.status, 200);
   const body: any = await res.json();
-  assert.ok(typeof body.count === 'number');
   assert.ok(Array.isArray(body.people));
+  assert.ok(body.people.length > 0);
+  assert.ok(body.people.some((p: any) => p.display_name === 'Third User' || p.username === 'third'));
 });
 
 test('route harness contact discovery', async () => {
-  const res = await fetch(url('/api/users/discover?q=peer'), {
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO users (id, phone_e164, display_name, username, role, account_status, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .run('u_stranger', '+26870000009', 'Stranger Person', 'stranger', 'user', 'active', 'pk9', 1, now, now);
+  const cRes = await fetch(url('/api/contacts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const cBody: any = await cRes.json();
+  const contactIds = new Set((cBody.contacts || []).map((c: any) => c.contact_user_id));
+  const res = await fetch(url('/api/users/discover?q=stranger'), {
     headers: { Authorization: `Bearer ${token}` },
   });
   assert.equal(res.status, 200);
   const body: any = await res.json();
   assert.ok(Array.isArray(body.users));
+  assert.ok(body.users.length > 0);
+  for (const u of body.users) {
+    assert.ok(!contactIds.has(u.id), 'discovered user should not already be a contact');
+  }
+});
+
+
+test('route harness language selection', async () => {
+  const patchRes = await fetch(url('/api/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ language: 'es' }),
+  });
+  assert.equal(patchRes.status, 200);
+  const res = await fetch(url('/api/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(body.settings.language, 'es');
+});
+
+test('route harness low-data mode', async () => {
+  const patchRes = await fetch(url('/api/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ low_data_mode: true }),
+  });
+  assert.equal(patchRes.status, 200);
+  const res = await fetch(url('/api/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(body.settings.low_data_mode, true);
+});
+
+test('route harness device logout', async () => {
+  const sid = 'dev_logout_sess';
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  db.prepare('INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(sid, 'u_test', sid + '_hash', 'Dev', 'web', '127.0.0.1', future, new Date().toISOString());
+  const { signAccessToken } = await import('../../server/authCrypto');
+  const devToken = signAccessToken({ sub: 'u_test', sid, role: 'user' }, 900);
+  const logoutRes = await fetch(url('/api/auth/logout'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${devToken}` },
+  });
+  assert.equal(logoutRes.status, 200);
+  const afterRes = await fetch(url('/api/presence'), {
+    headers: { Authorization: `Bearer ${devToken}` },
+  });
+  assert.equal(afterRes.status, 401);
+});
+
+test('route harness revoked token handling', async () => {
+  const sid = 'revoked_sess';
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  db.prepare('INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at, revoked_at) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(sid, 'u_test', sid + '_hash', 'Dev', 'web', '127.0.0.1', future, new Date().toISOString(), new Date().toISOString());
+  const { signAccessToken } = await import('../../server/authCrypto');
+  const revToken = signAccessToken({ sub: 'u_test', sid, role: 'user' }, 900);
+  const res = await fetch(url('/api/presence'), {
+    headers: { Authorization: `Bearer ${revToken}` },
+  });
+  assert.equal(res.status, 401);
+});
+
+test('route harness conversation muting', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const muteRes = await fetch(url(`/api/conversations/${convId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ muted: true }),
+  });
+  assert.equal(muteRes.status, 200);
+  const row: any = db.prepare('SELECT muted FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(convId, 'u_test');
+  assert.equal(row.muted, 1);
+});
+
+test('route harness conversation unmuting', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  await fetch(url(`/api/conversations/${convId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ muted: true }),
+  });
+  const unmuteRes = await fetch(url(`/api/conversations/${convId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ muted: false }),
+  });
+  assert.equal(unmuteRes.status, 200);
+  const row: any = db.prepare('SELECT muted FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(convId, 'u_test');
+  assert.equal(row.muted, 0);
 });
 
 test('route harness logout all revokes sessions', async () => {
