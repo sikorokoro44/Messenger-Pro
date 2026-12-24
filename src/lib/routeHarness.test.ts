@@ -666,6 +666,35 @@ mock.module('../../server/db', {
           edited_at TEXT,
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS post_reactions (
+          post_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          reaction TEXT NOT NULL DEFAULT 'like',
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (post_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS post_comments (
+          id TEXT PRIMARY KEY,
+          post_id TEXT NOT NULL,
+          author_id TEXT NOT NULL,
+          parent_id TEXT,
+          body TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          edited_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS post_bookmarks (
+          user_id TEXT NOT NULL,
+          post_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, post_id)
+        );
+        CREATE TABLE IF NOT EXISTS user_follows (
+          follower_id TEXT NOT NULL,
+          following_id TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'approved',
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (follower_id, following_id)
+        );
         CREATE TABLE IF NOT EXISTS e2ee_devices (
           user_id TEXT NOT NULL,
           device_id TEXT NOT NULL,
@@ -7281,4 +7310,277 @@ test('route harness security notifications', async () => {
   const body: any = await res.json();
   assert.equal(res.status, 200);
   assert.ok(Array.isArray(body.notifications));
+});
+
+test('route harness social activity feed lists posts', async () => {
+  const createRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Hello feed' }),
+  });
+  const createBody: any = await createRes.json();
+  assert.equal(createRes.status, 201);
+  const feedRes = await fetch(url('/api/social/posts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const feedBody: any = await feedRes.json();
+  assert.equal(feedRes.status, 200);
+  assert.ok(Array.isArray(feedBody.posts));
+  assert.ok(feedBody.posts.some((p: any) => p.id === createBody.id));
+});
+
+test('route harness feed text image and video posts', async () => {
+  const textRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Text only' }),
+  });
+  const textBody: any = await textRes.json();
+  assert.equal(textRes.status, 201);
+  assert.equal(textBody.kind, 'text');
+  const imageRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Image post', kind: 'image', media_url: 'https://example.com/a.jpg' }),
+  });
+  const imageBody: any = await imageRes.json();
+  assert.equal(imageRes.status, 201);
+  assert.equal(imageBody.kind, 'image');
+  const videoRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Video post', kind: 'video', media_url: 'https://example.com/a.mp4' }),
+  });
+  const videoBody: any = await videoRes.json();
+  assert.equal(videoRes.status, 201);
+  assert.equal(videoBody.kind, 'video');
+  const missingImageRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'No photo', kind: 'image' }),
+  });
+  assert.equal(missingImageRes.status, 400);
+});
+
+test('route harness post edit and delete', async () => {
+  const createRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Original post' }),
+  });
+  const postId = (await createRes.json()).id;
+  const editRes = await fetch(url(`/api/social/posts/${postId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Edited post' }),
+  });
+  assert.equal(editRes.status, 200);
+  const row: any = db.prepare('SELECT body, edited_at FROM social_posts WHERE id = ?').get(postId);
+  assert.equal(row.body, 'Edited post');
+  assert.ok(row.edited_at);
+  const deleteRes = await fetch(url(`/api/social/posts/${postId}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(deleteRes.status, 200);
+  const gone = db.prepare('SELECT 1 FROM social_posts WHERE id = ?').get(postId);
+  assert.equal(gone, undefined);
+});
+
+test('route harness post reactions toggle', async () => {
+  const createRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'React to me' }),
+  });
+  const postId = (await createRes.json()).id;
+  const likeRes = await fetch(url(`/api/social/posts/${postId}/like`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(likeRes.status, 200);
+  const likedRow = db.prepare('SELECT 1 FROM post_reactions WHERE post_id = ? AND user_id = ?').get(postId, userId);
+  assert.ok(likedRow);
+  const unlikeRes = await fetch(url(`/api/social/posts/${postId}/like`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(unlikeRes.status, 200);
+  const unlikedRow = db.prepare('SELECT 1 FROM post_reactions WHERE post_id = ? AND user_id = ?').get(postId, userId);
+  assert.equal(unlikedRow, undefined);
+});
+
+test('route harness post comments replies edit and delete', async () => {
+  const createRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Comment target' }),
+  });
+  const postId = (await createRes.json()).id;
+  const commentRes = await fetch(url(`/api/social/posts/${postId}/comment`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'First comment' }),
+  });
+  const commentBody: any = await commentRes.json();
+  assert.equal(commentRes.status, 201);
+  const commentId = commentBody.id;
+  const replyRes = await fetch(url(`/api/social/posts/${postId}/comment`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Reply comment', parent_id: commentId }),
+  });
+  const replyBody: any = await replyRes.json();
+  assert.equal(replyRes.status, 201);
+  assert.equal(replyBody.parent_id, commentId);
+  const editRes = await fetch(url(`/api/social/comments/${commentId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Edited comment' }),
+  });
+  assert.equal(editRes.status, 200);
+  const editedRow: any = db.prepare('SELECT body, edited_at FROM post_comments WHERE id = ?').get(commentId);
+  assert.equal(editedRow.body, 'Edited comment');
+  assert.ok(editedRow.edited_at);
+  const deleteRes = await fetch(url(`/api/social/comments/${commentId}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(deleteRes.status, 200);
+  const gone = db.prepare('SELECT 1 FROM post_comments WHERE id = ?').get(commentId);
+  assert.equal(gone, undefined);
+});
+
+test('route harness post sharing to a chat', async () => {
+  const createRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Share me' }),
+  });
+  const postId = (await createRes.json()).id;
+  const convRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await convRes.json()).conversationId;
+  const shareRes = await fetch(url(`/api/social/posts/${postId}/share`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversation_id: convId }),
+  });
+  const shareBody: any = await shareRes.json();
+  assert.equal(shareRes.status, 201);
+  assert.equal(shareBody.conversation_id, convId);
+  const msg = db.prepare('SELECT body FROM messages WHERE id = ?').get(shareBody.id) as { body: string };
+  assert.ok(String(msg.body).includes('Share me'));
+});
+
+test('route harness post bookmarking', async () => {
+  const createRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Bookmark me' }),
+  });
+  const postId = (await createRes.json()).id;
+  const bookmarkRes = await fetch(url(`/api/social/posts/${postId}/bookmark`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const bookmarkBody: any = await bookmarkRes.json();
+  assert.equal(bookmarkRes.status, 200);
+  assert.equal(bookmarkBody.bookmarked, true);
+  const listRes = await fetch(url('/api/social/bookmarks'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  assert.equal(listRes.status, 200);
+  assert.ok(listBody.posts.some((p: any) => p.id === postId));
+  const unbookmarkRes = await fetch(url(`/api/social/posts/${postId}/bookmark`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const unbookmarkBody: any = await unbookmarkRes.json();
+  assert.equal(unbookmarkBody.bookmarked, false);
+});
+
+test('route harness post reporting', async () => {
+  const createRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Report me' }),
+  });
+  const postId = (await createRes.json()).id;
+  const reportRes = await fetch(url(`/api/social/posts/${postId}/report`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: 'spam' }),
+  });
+  const reportBody: any = await reportRes.json();
+  assert.equal(reportRes.status, 201);
+  assert.ok(reportBody.id);
+  const row: any = db.prepare('SELECT post_id, reporter_id FROM post_reports WHERE id = ?').get(reportBody.id);
+  assert.equal(row.post_id, postId);
+  assert.equal(row.reporter_id, userId);
+});
+
+test('route harness post privacy and custom audiences', async () => {
+  const publicRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Public post', privacy: 'public' }),
+  });
+  const publicBody: any = await publicRes.json();
+  assert.equal(publicRes.status, 201);
+  assert.equal(publicBody.privacy, 'public');
+  const contactsRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Contacts post', privacy: 'contacts' }),
+  });
+  const contactsBody: any = await contactsRes.json();
+  assert.equal(contactsRes.status, 201);
+  assert.equal(contactsBody.privacy, 'contacts');
+  const customRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Custom post', privacy: 'custom', audience_list: ['u_peer'] }),
+  });
+  const customBody: any = await customRes.json();
+  assert.equal(customRes.status, 201);
+  assert.equal(customBody.privacy, 'custom');
+  assert.deepEqual(customBody.audience_list, ['u_peer']);
+  const missingAudienceRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Bad custom', privacy: 'custom' }),
+  });
+  assert.equal(missingAudienceRes.status, 400);
+});
+
+test('route harness feed search', async () => {
+  const createRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'unique search phrase xyz' }),
+  });
+  const postId = (await createRes.json()).id;
+  const searchRes = await fetch(url('/api/social/posts?search=unique%20search%20phrase%20xyz'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const searchBody: any = await searchRes.json();
+  assert.equal(searchRes.status, 200);
+  assert.ok(searchBody.posts.some((p: any) => p.id === postId));
+});
+
+test('route harness feed pagination', async () => {
+  const pageRes = await fetch(url('/api/social/posts?page=0&pageSize=1'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const pageBody: any = await pageRes.json();
+  assert.equal(pageRes.status, 200);
+  assert.equal(pageBody.page, 0);
+  assert.equal(pageBody.page_size, 1);
+  assert.ok(Array.isArray(pageBody.posts));
+  assert.equal(pageBody.posts.length, 1);
 });
