@@ -9016,3 +9016,37 @@ test('route harness conversation group messaging and announcements', async () =>
   assert.equal(removeRes.status, 200);
   // leave group (owner cannot leave; skip)
 });
+
+test('route harness group call capacity', async () => {
+  const convId = 'c_cap_call';
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO conversations (id, type, title, created_at) VALUES (?,?,?,?)').run(convId, 'group', 'Cap Room', now);
+  db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, last_read_at, joined_at) VALUES (?,?,?,?,?)').run(convId, userId, 'admin', now, now);
+  db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, last_read_at, joined_at) VALUES (?,?,?,?,?)').run(convId, 'u_peer', 'member', now, now);
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', capacity: 5, lobby: { lobbyEnabled: false } }),
+  });
+  const createBody: any = await createRes.json();
+  assert.equal(createRes.status, 201);
+  assert.equal(createBody.capacity, 5);
+});
+
+test('route harness group invite expiry', async () => {
+  const createRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Invite Expiry Group', memberIds: [] }),
+  });
+  const groupId = (await createRes.json()).conversationId;
+  const inviteRes = await fetch(url(`/api/groups/${groupId}/invites`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target: 'link', hours: 1 }),
+  });
+  const inviteBody: any = await inviteRes.json();
+  assert.equal(inviteRes.status, 201);
+  assert.ok(inviteBody.invite.expires_at);
+  assert.ok(new Date(inviteBody.invite.expires_at).getTime() > Date.now());
+});
