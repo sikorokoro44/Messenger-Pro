@@ -7263,3 +7263,22 @@ test('route harness disappearing messages', async () => {
   const row: any = db.prepare('SELECT disappearing_ttl FROM conversations WHERE id = ?').get(convId);
   assert.equal(row.disappearing_ttl, 3600);
 });
+
+test('route harness security event history', async () => {
+  const res = await fetch(url('/api/security/events?limit=5'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.events));
+  assert.ok(body.events.some((e: any) => typeof e.text === 'string'));
+});
+
+test('route harness security notifications', async () => {
+  const res = await fetch(url('/api/security/notifications'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.notifications));
+});
