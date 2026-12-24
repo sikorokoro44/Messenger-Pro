@@ -49,7 +49,8 @@ mock.module('../../server/db', {
           suspension_reason TEXT,
           created_at TEXT NOT NULL,
           last_login_at TEXT NOT NULL,
-          last_seen_at TEXT
+          last_seen_at TEXT,
+          presence_alerts_json TEXT NOT NULL DEFAULT '{}'
         );
         CREATE TABLE IF NOT EXISTS auth_audit_logs (
           id TEXT PRIMARY KEY,
@@ -3063,6 +3064,44 @@ test('route harness profile customization', async () => {
   assert.equal(res.status, 200);
   const body: any = await res.json();
   assert.equal(body.user.display_name, 'Custom Name');
+});
+
+test('route harness presence activity reporting', async () => {
+  const rec = await fetch(url('/api/presence/notice/u_peer?recording=1'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(rec.status, 200);
+  const recBody: any = await rec.json();
+  assert.equal(recBody.activity, 'Recording a voice note');
+
+  const send = await fetch(url('/api/presence/notice/u_peer?uploading=1'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(send.status, 200);
+  const sendBody: any = await send.json();
+  assert.equal(sendBody.activity, 'Sending a file');
+});
+
+test('route harness presence alerts return-online and status change', async () => {
+  db.prepare('UPDATE users SET presence_status = ?, last_seen_at = ?, presence_alerts_json = ? WHERE id = ?')
+    .run('available', '2026-01-01T00:00:00.000Z', '{}', userId);
+  const put = await fetch(url('/api/presence/alerts'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ return_online: true, status_change: true }),
+  });
+  assert.equal(put.status, 200);
+  const putBody: any = await put.json();
+  assert.equal(putBody.alerts.return_online, true);
+  assert.equal(putBody.alerts.status_change, true);
+
+  const notice = await fetch(url('/api/presence/notice/u_test?old_status=busy'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(notice.status, 200);
+  const body: any = await notice.json();
+  assert.equal(body.notice, 'Is back online');
+  assert.equal(body.status_notice, 'Status is now available');
 });
 
 test('route harness logout all revokes sessions', async () => {

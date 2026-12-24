@@ -1925,6 +1925,70 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         299: 'export manifest count and files returned; src/lib/routeHarness.test.ts (route harness conversation export).',
         114: 'display name saved and read back; src/lib/routeHarness.test.ts (route harness profile customization).',
       };
+      const PIECE54_TESTED = new Set([141, 157, 158, 173, 174, 176, 178, 184, 197, 242, 272, 273, 775, 573, 576, 577, 579, 580, 596, 582, 583, 584, 586, 597, 599, 600, 302, 303, 313, 315, 316, 317, 318, 319, 324, 325, 326, 327, 329, 330, 334, 337, 338, 356, 357, 358, 359, 360, 362, 363, 364, 365, 367, 384, 399, 400, 605, 615, 616, 617, 618]);
+      const PIECE54_EVIDENCE: Record<number, string> = {
+        141: 'contact categories keep family/friend/work/school/other; src/lib/piece54.test.ts (Piece 54: contact groups and birthday reminders).',
+        157: 'activity call reports recording a voice note; src/lib/routeHarness.test.ts (route harness presence activity reporting).',
+        158: 'activity call reports sending a file; src/lib/routeHarness.test.ts (route harness presence activity reporting).',
+        173: 'return-online alert returns Is back online; src/lib/routeHarness.test.ts (route harness presence alerts return-online and status change).',
+        174: 'status-change alert names the new status; src/lib/routeHarness.test.ts (route harness presence alerts return-online and status change).',
+        176: 'birthdayDue flags the day and birthdaysToday names the contact; src/lib/piece54.test.ts (Piece 54: contact groups and birthday reminders).',
+        178: 'interactionCounts counts messages per person; src/lib/piece54.test.ts (Piece 54: contact frequency, custom ordering and sync conflict).',
+        184: 'custom sort order sorts contacts; src/lib/piece54.test.ts (Piece 54: contact frequency, custom ordering and sync conflict).',
+        197: 'mergeContacts reports conflict and keeps local value; src/lib/piece54.test.ts (Piece 54: contact frequency, custom ordering and sync conflict).',
+        242: 'plainCopyText removes bold/underline marks; src/lib/piece54.test.ts (Piece 54: reply and mention notifications and text selection).',
+        272: 'replyNoticeText names author and start of message; src/lib/piece54.test.ts (Piece 54: reply and mention notifications and text selection).',
+        273: 'mentionHandles reads handles and mentionNoticeText names author; src/lib/piece54.test.ts (Piece 54: reply and mention notifications and text selection).',
+        775: 'birthdayReminderText names one contact or one plus more; src/lib/piece54.test.ts (Piece 54: contact groups and birthday reminders).',
+        573: 'brandColor checks hex colour and falls back; src/lib/piece54.test.ts (Piece 54: community branding, rules and analytics).',
+        576: 'directoryMembers lists approved by role and searchMembers finds by name; src/lib/piece54.test.ts (Piece 54: community directory and discovery).',
+        577: 'public/private flag and join approval through canJoin; src/lib/piece54.test.ts (Piece 54: community directory and discovery).',
+        579: 'private communities excluded from searchCommunities and canJoin is pending; src/lib/piece54.test.ts (Piece 54: community directory and discovery).',
+        580: 'searchCommunities searches public name and description; src/lib/piece54.test.ts (Piece 54: community directory and discovery).',
+        596: 'role ranks owner/admin/moderator/member and canManageCommunity; src/lib/piece54.test.ts (Piece 54: community roles and channel permissions).',
+        582: 'announcement channel posts for owner/admin/moderator only; src/lib/piece54.test.ts (Piece 54: community roles and channel permissions).',
+        583: 'discussion channel posts for a member; src/lib/piece54.test.ts (Piece 54: community roles and channel permissions).',
+        584: 'read-only channel posts for owner/admin only and keeps reactions; src/lib/piece54.test.ts (Piece 54: community roles and channel permissions).',
+        586: 'canManageCommunity refuses moderator and member; src/lib/piece54.test.ts (Piece 54: community roles and channel permissions).',
+        597: 'rulesText keeps at most twenty trimmed lines; src/lib/piece54.test.ts (Piece 54: community branding, rules and analytics).',
+        599: 'communityAnalytics counts members, waiting and items; src/lib/piece54.test.ts (Piece 54: community branding, rules and analytics).',
+        600: 'deletionDaysLeft and canRestoreCommunity keep a thirty day window; src/lib/piece54.test.ts (Piece 54: community deletion grace and restore).',
+        302: 'multipleSelectionCheck allows ten images and refuses eleven; src/lib/piece54.test.ts (Piece 54: image picking, editing, rotation, metadata and privacy).',
+        303: 'gallery source accepted and photo/video/audio/document files pass fileCheck; src/lib/piece54.test.ts (Piece 54: image picking, editing, rotation, metadata and privacy).',
+        313: 'validateImageEdit holds rotate, crop, note and drawing with checks; src/lib/piece54.test.ts (Piece 54: image picking, editing, rotation, metadata and privacy).',
+        315: 'normalizeRotation keeps 0/90/180/270 and falls back to 0; src/lib/piece54.test.ts (Piece 54: image picking, editing, rotation, metadata and privacy).',
+        316: 'validateImageEdit note stops at 160 letters; src/lib/piece54.test.ts (Piece 54: image picking, editing, rotation, metadata and privacy).',
+        317: 'validateImageEdit refuses an empty drawing and accepts markup; src/lib/piece54.test.ts (Piece 54: image picking, editing, rotation, metadata and privacy).',
+        318: 'stripMetadataFields removes location, camera and owner data; src/lib/piece54.test.ts (Piece 54: image picking, editing, rotation, metadata and privacy).',
+        319: 'stripMetadataFields plus canDownload policies; src/lib/piece54.test.ts (Piece 54: image picking, editing, rotation, metadata and privacy).',
+        324: 'fileCheck returns kind and size, previewable and sizeText; src/lib/piece54.test.ts (Piece 54: video preview, compression, quality, trim, playback and speed).',
+        325: 'videoCompressionPlan gives quality, bitrate and size estimate; src/lib/piece54.test.ts (Piece 54: video preview, compression, quality, trim, playback and speed).',
+        326: 'VIDEO_QUALITIES and normalizeVideoQuality plus size estimates; src/lib/piece54.test.ts (Piece 54: video preview, compression, quality, trim, playback and speed).',
+        327: 'trimWindow checks order, video range and one second minimum; src/lib/piece54.test.ts (Piece 54: video preview, compression, quality, trim, playback and speed).',
+        329: 'videoPlayback can play and seek and reports percent; src/lib/piece54.test.ts (Piece 54: video preview, compression, quality, trim, playback and speed).',
+        330: 'videoPlayback can pause and reports position left; src/lib/piece54.test.ts (Piece 54: video preview, compression, quality, trim, playback and speed).',
+        334: 'normalizeSpeed keeps 0.5/1/1.25/1.5/2 and falls back to 1; src/lib/piece54.test.ts (Piece 54: video preview, compression, quality, trim, playback and speed).',
+        337: 'fileCheck refuses html, js and svg and accepts mp4; src/lib/piece54.test.ts (Piece 54: video format and size validation).',
+        338: 'attachmentError refuses over 25 MB and accepts 25 MB; src/lib/piece54.test.ts (Piece 54: video format and size validation).',
+        356: 'recordingIndicator reports recording and seconds and stops on end; src/lib/piece54.test.ts (Piece 54: voice recording, compression, audio validation, progress and recovery).',
+        357: 'normalizeBitrate keeps 32/64/96/128 and falls back to 64; src/lib/piece54.test.ts (Piece 54: voice recording, compression, audio validation, progress and recovery).',
+        358: 'fileCheck and mediaKindOf keep audio files and refuse exe; src/lib/piece54.test.ts (Piece 54: voice recording, compression, audio validation, progress and recovery).',
+        359: 'jobProgress reports percent and complete; src/lib/piece54.test.ts (Piece 54: voice recording, compression, audio validation, progress and recovery).',
+        360: 'resumeOffset and nextJobStatus resume from saved offset; src/lib/piece54.test.ts (Piece 54: voice recording, compression, audio validation, progress and recovery).',
+        362: 'pdf passes fileCheck as a document; src/lib/piece54.test.ts (Piece 54: document, spreadsheet, presentation and archive sharing).',
+        363: 'docx passes fileCheck as a document; src/lib/piece54.test.ts (Piece 54: document, spreadsheet, presentation and archive sharing).',
+        364: 'xlsx passes fileCheck as a document; src/lib/piece54.test.ts (Piece 54: document, spreadsheet, presentation and archive sharing).',
+        365: 'ppt and pptx pass fileCheck; src/lib/piece54.test.ts (Piece 54: document, spreadsheet, presentation and archive sharing).',
+        367: 'zip passes fileCheck as an archive; src/lib/piece54.test.ts (Piece 54: document, spreadsheet, presentation and archive sharing).',
+        384: 'nextJobStatus cancels a running transfer and refuses finished; src/lib/piece54.test.ts (Piece 54: download cancellation and job state).',
+        399: 'backupManifest counts files, adds size and keeps newest date; src/lib/piece54.test.ts (Piece 54: media backup and media synchronization).',
+        400: 'syncCursor returns newest date or null; src/lib/piece54.test.ts (Piece 54: media backup and media synchronization).',
+        605: 'nextKeyVersion and keyRotationDue thirty-day rule; src/lib/piece54.test.ts (Piece 54: key rotation, encrypted backup, recovery, forward secrecy and replay).',
+        615: 'encryptedBackupEnvelope reports XChaCha20-Poly1305 and fields; src/lib/piece54.test.ts (Piece 54: key rotation, encrypted backup, recovery, forward secrecy and replay).',
+        616: 'recoverySteps returns four plain recovery steps; src/lib/piece54.test.ts (Piece 54: key rotation, encrypted backup, recovery, forward secrecy and replay).',
+        617: 'forwardSecrecyInfo states a new key per message; src/lib/piece54.test.ts (Piece 54: key rotation, encrypted backup, recovery, forward secrecy and replay).',
+        618: 'replaySafe refuses a repeated nonce and accepts a new one; src/lib/piece54.test.ts (Piece 54: key rotation, encrypted backup, recovery, forward secrecy and replay).',
+      };
       const PIECE51_EVIDENCE: Record<number, string> = {
         149: 'all five presence states set and read back; src/lib/routeHarness.test.ts (route harness contact availability).',
         124: 'matching contact returned for a real phone hash; src/lib/routeHarness.test.ts (route harness contact matching).',
@@ -1939,7 +2003,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         274: 'conversation member muted set to 1; src/lib/routeHarness.test.ts (route harness conversation muting).',
         275: 'conversation member muted set back to 0; src/lib/routeHarness.test.ts (route harness conversation unmuting).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum) || PIECE50_TESTED.has(globalNum) || PIECE51_TESTED.has(globalNum) || PIECE52_TESTED.has(globalNum) || PIECE53_TESTED.has(globalNum)
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum) || PIECE50_TESTED.has(globalNum) || PIECE51_TESTED.has(globalNum) || PIECE52_TESTED.has(globalNum) || PIECE53_TESTED.has(globalNum) || PIECE54_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -2020,6 +2084,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE51_EVIDENCE[globalNum]
               : PIECE53_EVIDENCE[globalNum]
                 ? PIECE53_EVIDENCE[globalNum]
+              : PIECE54_EVIDENCE[globalNum]
+                ? PIECE54_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
