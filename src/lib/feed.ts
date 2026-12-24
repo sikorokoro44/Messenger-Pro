@@ -232,8 +232,8 @@ export function filterPostsByHashtag<T = FeedPostLike>(posts: readonly T[] | nul
   if (!needle) return [...(posts || [])];
   return (posts || []).filter((post) => {
     const record = (post && typeof post === 'object' ? post : {}) as FeedPostLike & { hashtags_json?: unknown };
-    const tags = toStringList(record.hashtags_json);
-    const list = tags.length > 0 ? tags : extractPostHashtags(record.body);
+    const tags = toStringList(record.hashtags_json).map((tag) => String(tag).replace(/^#/, '').trim().toLowerCase());
+    const list = tags.length > 0 ? tags : extractPostHashtags(record.body).map((tag) => String(tag).replace(/^#/, '').trim().toLowerCase());
     return list.includes(needle);
   });
 }

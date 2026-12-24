@@ -7584,3 +7584,147 @@ test('route harness feed pagination', async () => {
   assert.ok(Array.isArray(pageBody.posts));
   assert.equal(pageBody.posts.length, 1);
 });
+
+test('route harness trending popular and recent posts', async () => {
+  const postRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Trending candidate', privacy: 'public' }),
+  });
+  const postId = (await postRes.json()).id;
+  db.prepare('INSERT INTO post_reactions (post_id, user_id, reaction, created_at) VALUES (?,?,?,?)')
+    .run(postId, userId, 'like', new Date().toISOString());
+  const trendingRes = await fetch(url('/api/social/trending?limit=5'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const trendingBody: any = await trendingRes.json();
+  assert.equal(trendingRes.status, 200);
+  assert.ok(Array.isArray(trendingBody.posts));
+  const popularRes = await fetch(url('/api/social/posts?sort=top&pageSize=5'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const popularBody: any = await popularRes.json();
+  assert.equal(popularRes.status, 200);
+  assert.ok(Array.isArray(popularBody.posts));
+  const recentRes = await fetch(url('/api/social/posts?sort=recent&pageSize=5'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const recentBody: any = await recentRes.json();
+  assert.equal(recentRes.status, 200);
+  assert.ok(Array.isArray(recentBody.posts));
+});
+
+test('route harness post mentions', async () => {
+  db.prepare("UPDATE users SET username = 'peer' WHERE id = 'u_peer'").run();
+  const postRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Hello @peer' }),
+  });
+  const postBody: any = await postRes.json();
+  assert.equal(postRes.status, 201);
+  assert.ok(Array.isArray(postBody.mentions));
+  assert.ok(postBody.mentions.includes('peer'));
+});
+
+test('route harness follow and unfollow', async () => {
+  const followRes = await fetch(url('/api/social/follow/u_peer'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const followBody: any = await followRes.json();
+  assert.equal(followRes.status, 200);
+  assert.equal(followBody.following, true);
+  const followingRes = await fetch(url(`/api/social/users/${userId}/following`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const followingBody: any = await followingRes.json();
+  assert.equal(followingRes.status, 200);
+  assert.ok(followingBody.following.some((row: any) => row.following_id === 'u_peer'));
+  const followersRes = await fetch(url('/api/social/users/u_peer/followers'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const followersBody: any = await followersRes.json();
+  assert.equal(followersRes.status, 200);
+  assert.ok(followersBody.followers.some((row: any) => row.follower_id === userId));
+  const unfollowRes = await fetch(url('/api/social/follow/u_peer'), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const unfollowBody: any = await unfollowRes.json();
+  assert.equal(unfollowRes.status, 200);
+  assert.equal(unfollowBody.following, false);
+});
+
+test('route harness follow requests approve and reject', async () => {
+  db.prepare("INSERT OR REPLACE INTO user_settings (user_id, privacy_json, notifications_json) VALUES ('u_peer', '{\"follow_approval\":true}', '{\"sound\":true}')").run();
+  db.prepare('DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?').run(userId, 'u_peer');
+  const requestRes = await fetch(url('/api/social/follow/u_peer'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const requestBody: any = await requestRes.json();
+  assert.equal(requestRes.status, 200);
+  assert.equal(requestBody.status, 'pending');
+  const peerNow = new Date().toISOString();
+  const peerFuture = new Date(Date.now() + 3600_000).toISOString();
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('s_peer', 'u_peer', 'hash_peer', 'PeerDevice', 'web', '127.0.0.1', peerFuture, peerNow);
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: 's_peer', role: 'user' }, 900);
+  const listRes = await fetch(url('/api/social/follow-requests'), {
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const listBody: any = await listRes.json();
+  assert.equal(listRes.status, 200);
+  assert.ok(listBody.requests.some((r: any) => r.follower_id === userId));
+  const approveRes = await fetch(url(`/api/social/follow-requests/${userId}/approve`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(approveRes.status, 200);
+  const approvedRow = db.prepare("SELECT status FROM user_follows WHERE follower_id = ? AND following_id = ?").get(userId, 'u_peer') as { status: string };
+  assert.equal(approvedRow.status, 'approved');
+  db.prepare('DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?').run(userId, 'u_peer');
+  const requestRes2 = await fetch(url('/api/social/follow/u_peer'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal((await requestRes2.json()).status, 'pending');
+  const rejectRes = await fetch(url(`/api/social/follow-requests/${userId}/reject`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(rejectRes.status, 200);
+  const rejectedRow = db.prepare('SELECT 1 FROM user_follows WHERE follower_id = ? AND following_id = ?').get(userId, 'u_peer');
+  assert.equal(rejectedRow, undefined);
+  db.prepare("INSERT OR REPLACE INTO user_settings (user_id, privacy_json, notifications_json) VALUES ('u_peer', '{}', '{\"sound\":true}')").run();
+});
+
+test('route harness hashtags and trending hashtags', async () => {
+  const postRes = await fetch(url('/api/social/posts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Hashtag test #alpha #beta' }),
+  });
+  const postBody: any = await postRes.json();
+  assert.equal(postRes.status, 201);
+  const feedRes = await fetch(url('/api/social/posts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const feedBody: any = await feedRes.json();
+  const created = feedBody.posts.find((p: any) => p.id === postBody.id);
+  assert.ok(Array.isArray(created.hashtags));
+  assert.ok(created.hashtags.includes('#alpha'));
+  const hashtagRes = await fetch(url('/api/social/posts?hashtag=alpha'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const hashtagBody: any = await hashtagRes.json();
+  assert.equal(hashtagRes.status, 200);
+  assert.ok(hashtagBody.posts.some((p: any) => p.id === postBody.id));
+  const trendingRes = await fetch(url('/api/social/hashtags/trending?limit=5'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const trendingBody: any = await trendingRes.json();
+  assert.equal(trendingRes.status, 200);
+  assert.ok(Array.isArray(trendingBody.hashtags));
+});
