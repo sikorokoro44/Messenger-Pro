@@ -343,3 +343,11 @@ test('new batch contact groups', () => {
   const groups = C.duplicateGroups([{ phone_e164: '+1' } as any, { phone_e164: '+1' } as any]);
   assert.equal(groups.length, 1);
 });
+
+test('new batch contact return-online notification', () => {
+  assert.equal(S.returnOnlineNotice({ return_online: true }, '2026-12-22T10:00:00Z', true, new Date('2026-12-22T12:00:00Z')), 'Is back online');
+});
+
+test('new batch contact status change alerts', () => {
+  assert.equal(S.statusChangeNotice({ status_change: true }, 'At work', 'Busy'), 'Status is now Busy');
+});

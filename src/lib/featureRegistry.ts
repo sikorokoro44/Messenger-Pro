@@ -2197,6 +2197,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         518, 519, 471, 512, 821, 833,
         40, 60, 62, 63, 64, 66, 68, 157, 158, 198, 199,
         32, 34, 35, 36, 39, 51, 67, 82, 83, 103, 104, 141, 148, 155, 159, 162, 163, 164, 165,
+        152, 161, 166, 168, 169, 170, 173, 174, 175, 193,
       ]);
       const state: FeatureRegistryEntry['state'] = AUDITED_TESTED.has(globalNum)
         ? 'TESTED'

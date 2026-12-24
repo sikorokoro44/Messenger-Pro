@@ -9199,3 +9199,14 @@ test('route harness user timezone', async () => {
   assert.equal(res.status, 200);
   assert.equal(body.timezone, 'Africa/Mbabane');
 });
+
+test('route harness favorite contact alerts', async () => {
+  const res = await fetch(url('/api/presence/alerts'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ favorites_only: true }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.alerts.favorites_only, true);
+});

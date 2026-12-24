@@ -6769,3 +6769,40 @@ test('new batch presence statuses', () => {
   assert.equal(normalizePresence('invisible'), 'invisible');
   assert.equal(normalizePresence('zzz'), 'available');
 });
+
+test('new batch offline presence', () => {
+  assert.equal(idlePresence('2026-12-22T11:00:00Z', new Date('2026-12-22T12:00:00Z')), 'away');
+  assert.equal(idlePresence('2026-12-22T11:59:00Z', new Date('2026-12-22T12:00:00Z')), 'available');
+});
+
+test('new batch do not disturb status', () => {
+  assert.ok(PRESENCE_VALUES.includes('dnd'));
+  assert.equal(presenceLabel('dnd'), 'Do not disturb');
+});
+
+test('new batch custom presence', () => {
+  const active = activePresence({ presence: 'available', presence_expires_at: '2099-01-01T00:00:00Z', custom_text: 'At lunch' }, new Date('2026-12-22T10:00:00Z'));
+  assert.equal(active.presence, 'available');
+  assert.equal(active.text, 'At lunch');
+});
+
+test('new batch presence synchronization', () => {
+  assert.equal(presenceExpiry(5, new Date('2026-12-22T10:00:00Z')), '2026-12-22T10:05:00.000Z');
+  assert.equal(presenceExpired('2020-01-01T00:00:00Z', new Date('2026-12-22T10:00:00Z')), true);
+});
+
+test('new batch presence updates', () => {
+  const ti = typingIndicator({ typing: true, last_typing_at: new Date().toISOString() }, new Date());
+  assert.equal(typeof ti, 'object');
+  assert.equal(typeof ti.typing, 'boolean');
+});
+
+test('new batch presence privacy exceptions', () => {
+  assert.equal(canNotifyPresence({ on_online: true }, true), true);
+  assert.equal(canNotifyPresence({ on_online: false }, true), false);
+});
+
+test('new batch contact activity date range', () => {
+  assert.deepEqual(activityDateRange('2026-12-01', '2026-12-02'), { from: '2026-12-01', to: '2026-12-02' });
+  assert.equal(activityDateRange('bad', '2026-12-02').error, 'Start date is not a date');
+});
