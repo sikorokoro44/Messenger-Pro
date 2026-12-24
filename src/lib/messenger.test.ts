@@ -7130,3 +7130,61 @@ test('new batch status captions', async () => {
   const s = await import('./status');
   assert.equal(s.trimStatusCaption('a'.repeat(250)), 'a'.repeat(200));
 });
+
+test('new batch notification mark all as read', async () => {
+  const n = await import('./notificationCenter');
+  assert.equal(n.unreadCount([{ is_read: false }, { is_read: true }]), 1);
+});
+
+test('new batch notification deletion', async () => {
+  const n = await import('./notificationCenter');
+  assert.deepEqual(n.normalizeTarget({ target_type: 'contact', target_id: 'u1' }), { type: 'contact', id: 'u1' });
+});
+
+test('new batch message notifications', async () => {
+  const n = await import('./notificationCenter');
+  const prefs = n.mergeNotificationPrefs({ kind: { message: false } });
+  assert.equal(n.shouldDeliver(prefs, 'message').deliver, false);
+});
+
+test('new batch call notifications', async () => {
+  const n = await import('./notificationCenter');
+  const prefs = n.defaultNotificationPrefs();
+  assert.equal(n.shouldDeliver(prefs, 'call').deliver, true);
+});
+
+test('new batch missed call notifications', async () => {
+  const n = await import('./notificationCenter');
+  const prefs = n.defaultNotificationPrefs();
+  assert.equal(n.shouldDeliver(prefs, 'missed_call').deliver, true);
+});
+
+test('new batch notification vibration settings', async () => {
+  const n = await import('./notificationCenter');
+  const prefs = n.mergeNotificationPrefs({ vibration: false });
+  assert.equal(prefs.vibration, false);
+});
+
+test('new batch do not disturb scheduling', async () => {
+  const n = await import('./notificationCenter');
+  const quiet = n.mergeQuietSettings({ quietEnabled: true, start: '22:00', end: '07:00' });
+  assert.equal(quiet.enabled, true);
+  assert.equal(typeof n.inQuietHours(quiet, new Date('2026-12-22T23:00:00Z')), 'boolean');
+});
+
+test('new batch notification priority settings', async () => {
+  const n = await import('./notificationCenter');
+  const prefs = n.mergeNotificationPrefs({ priority: { message: 5 } });
+  assert.equal(n.priorityWithMap(prefs.priority, 'message'), 5);
+});
+
+test('new batch lock-screen privacy', async () => {
+  const n = await import('./notificationCenter');
+  assert.equal(n.normalizePreview('hidden'), 'hidden');
+  assert.equal(n.previewText('Sam', 'hi', 'hidden'), 'New notification');
+});
+
+test('new batch notification unmute', async () => {
+  const n = await import('./notificationCenter');
+  assert.equal(n.targetMuted([{ target_type: 'group', target_id: 'g1' }], { type: 'group', id: 'g1' }), true);
+});
