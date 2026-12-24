@@ -701,6 +701,14 @@ mock.module('../../server/db', {
           created_at TEXT NOT NULL,
           PRIMARY KEY (follower_id, following_id)
         );
+        CREATE TABLE IF NOT EXISTS media_cache (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'file',
+          size_bytes INTEGER NOT NULL DEFAULT 0,
+          path TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS e2ee_devices (
           user_id TEXT NOT NULL,
           device_id TEXT NOT NULL,
@@ -7892,4 +7900,328 @@ test('route harness themes and conversation wallpaper', async () => {
   const wallpaperBody: any = await wallpaperRes.json();
   assert.equal(wallpaperRes.status, 200);
   assert.equal(wallpaperBody.settings.chat_wallpaper, '#ff0000');
+});
+
+test('route harness conversation wallpaper', async () => {
+  const convRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convBody: any = await convRes.json();
+  const convId = convBody.conversationId;
+  const patchRes = await fetch(url(`/api/conversations/${convId}/wallpaper`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ wallpaper: '#ff0000' }),
+  });
+  const patchBody: any = await patchRes.json();
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchBody.wallpaper, '#ff0000');
+  assert.ok(typeof patchBody.effective === 'string');
+});
+
+test('route harness cache size display', async () => {
+  const addRes = await fetch(url('/api/storage/cache'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'photo', sizeBytes: 1024 }),
+  });
+  assert.equal(addRes.status, 201);
+  const usageRes = await fetch(url('/api/storage/usage'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const usageBody: any = await usageRes.json();
+  assert.equal(usageRes.status, 200);
+  assert.ok(usageBody.cache);
+  assert.ok(typeof usageBody.cache.total === 'number');
+  assert.ok(usageBody.cache.total >= 1024);
+});
+
+test('route harness ai chat task', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiResponse = { candidates: [{ content: { parts: [{ text: 'Hello from AI' }] } }] };
+  (globalThis as any).__aiStatus = 200;
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: (globalThis as any).__aiStatus ?? 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const res = await fetch(url('/api/ai/task'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'chat', input: 'Hi' }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.text, 'Hello from AI');
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete (globalThis as any).__aiStatus;
+    delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness ai draft rewrite grammar translate summarize', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiResponse = { candidates: [{ content: { parts: [{ text: 'AI output' }] } }] };
+  (globalThis as any).__aiStatus = 200;
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const cases = [
+      ['/api/ai/draft', { context: 'hello', goal: 'greet', tone: 'friendly' }],
+      ['/api/ai/rewrite', { text: 'hello', tone: 'clear' }],
+      ['/api/ai/grammar', { text: 'he go' }],
+      ['/api/ai/translate', { text: 'hello', targetLanguage: 'Spanish' }],
+      ['/api/ai/summarize', { text: 'a\nb' }],
+    ];
+    for (const [path, body] of cases) {
+      const res = await fetch(url(path as string), {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const json: any = await res.json();
+      assert.equal(res.status, 200, path as string);
+      assert.equal(json.text, 'AI output', path as string);
+    }
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness ai smart replies', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiResponse = { candidates: [{ content: { parts: [{ text: JSON.stringify(['Reply 1', 'Reply 2', 'Reply 3']) }] } }] };
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const res = await fetch(url('/api/ai/smart-replies'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: ['hi', 'hello'] }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.deepEqual(body.replies, ['Reply 1', 'Reply 2', 'Reply 3']);
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness ai search', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiResponse = { candidates: [{ content: { parts: [{ text: 'Search result' }] }, groundingMetadata: { groundingChunks: [{ web: { uri: 'https://example.com' } }] } }] };
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const res = await fetch(url('/api/ai/search'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'weather' }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.text, 'Search result');
+    assert.ok(Array.isArray(body.sources));
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness ai vision', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiResponse = { candidates: [{ content: { parts: [{ text: 'An image' }] } }] };
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const res = await fetch(url('/api/ai/vision'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'describe', imageBase64: 'aGVsbG8=' }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.description, 'An image');
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness ai extract tasks', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiResponse = { candidates: [{ content: { parts: [{ text: JSON.stringify([{ title: 'Follow up', dueHint: 'tomorrow' }]) }] } }] };
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const res = await fetch(url('/api/ai/extract-tasks'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: ['Please follow up tomorrow'] }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.tasks[0].title, 'Follow up');
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness ai moderate', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiResponse = { candidates: [{ content: { parts: [{ text: JSON.stringify({ flagged: false, category: 'none', confidence: 0.2, rationale: 'ok' }) }] } }] };
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const res = await fetch(url('/api/ai/moderate'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'hello' }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.flagged, false);
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness ai image', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiResponse = { candidates: [{ content: { parts: [{ inlineData: { data: 'AAAA', mimeType: 'image/png' } }] } }] };
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const res = await fetch(url('/api/ai/image'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'a cat' }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.ok(String(body.imageDataUrl).startsWith('data:image/png;base64,'));
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness ai settings', async () => {
+  const getRes = await fetch(url('/api/ai/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  assert.equal(getRes.status, 200);
+  assert.ok(getBody.settings);
+  const postRes = await fetch(url('/api/ai/settings'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tone: 'friendly', language: 'fr', smartReplies: true, consent: true }),
+  });
+  const postBody: any = await postRes.json();
+  assert.equal(postRes.status, 200);
+  assert.equal(postBody.settings.tone, 'friendly');
+  assert.equal(postBody.settings.language, 'fr');
+});
+
+test('route harness ai provider error path', async () => {
+  delete process.env.GEMINI_API_KEY;
+  const res = await fetch(url('/api/ai/task'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'chat', input: 'Hi' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 503);
+  assert.ok(String(body.error).length > 0);
+});
+
+test('route harness ai task failure path', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiStatus = 500;
+  (globalThis as any).__aiResponse = { error: 'boom' };
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const res = await fetch(url('/api/ai/task'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'chat', input: 'Hi' }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 500);
+    assert.ok(String(body.error).length > 0);
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete (globalThis as any).__aiStatus;
+    delete process.env.GEMINI_API_KEY;
+  }
 });
