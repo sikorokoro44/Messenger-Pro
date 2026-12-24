@@ -525,6 +525,13 @@ mock.module('../../server/db', {
           status TEXT NOT NULL DEFAULT 'open',
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS group_announcements (
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL,
+          author_id TEXT NOT NULL,
+          text TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS platform_announcements (
           id TEXT PRIMARY KEY,
           author_id TEXT NOT NULL,
@@ -8723,4 +8730,289 @@ test('route harness group call create join leave', async () => {
   const detailBody: any = await detailRes.json();
   assert.equal(detailRes.status, 200);
   assert.ok(Array.isArray(detailBody.participants));
+});
+
+test('route harness multiple administrators', async () => {
+  const createRes = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Admin Club' }),
+  });
+  const createBody: any = await createRes.json();
+  assert.equal(createRes.status, 201);
+  const commId = createBody.communityId;
+  const joinRes = await fetch(url(`/api/communities/${commId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }, // already owner; ensure peer joins separately not needed
+  });
+  // promote peer by making them a member first via direct DB insert
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO community_members (community_id, user_id, role, status, joined_at) VALUES (?,?,?,?,?)').run(commId, 'u_peer', 'member', 'approved', now);
+  const roleRes = await fetch(url(`/api/communities/${commId}/members/u_peer/role`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'admin' }),
+  });
+  assert.equal(roleRes.status, 200);
+  const membersRes = await fetch(url(`/api/communities/${commId}/members`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const membersBody: any = await membersRes.json();
+  assert.equal(membersRes.status, 200);
+  assert.ok(membersBody.members.some((m: any) => m.user_id === userId && (m.role === 'owner' || m.role === 'admin')));
+  assert.ok(membersBody.members.some((m: any) => m.user_id === 'u_peer' && m.role === 'admin'));
+});
+
+test('route harness contact privacy audit', async () => {
+  db.prepare('INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, is_blocked, created_at) VALUES (?,?,?,?)').run(userId, 'u_peer', 0, new Date().toISOString());
+  const res = await fetch(url('/api/contacts/privacy-audit'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.contacts));
+  assert.ok(body.contacts.some((c: any) => c.contact_user_id === 'u_peer'));
+});
+
+test('route harness contacts and groups', async () => {
+  // add a contact
+  const addRes = await fetch(url('/api/contacts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactUserId: 'u_peer' }),
+  });
+  assert.equal(addRes.status, 200);
+  // contact list
+  const listRes = await fetch(url('/api/contacts'), { headers: { Authorization: `Bearer ${token}` } });
+  const listBody: any = await listRes.json();
+  assert.equal(listRes.status, 200);
+  assert.ok(listBody.contacts.some((c: any) => c.contact_user_id === 'u_peer'));
+  // contact search
+  const searchRes = await fetch(url('/api/contacts/search?q=Peer'), { headers: { Authorization: `Bearer ${token}` } });
+  const searchBody: any = await searchRes.json();
+  assert.equal(searchRes.status, 200);
+  assert.ok(Array.isArray(searchBody.contacts));
+  // sync contacts
+  const syncRes = await fetch(url('/api/contacts/sync'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contacts: [{ contact_user_id: 'u_peer', local_alias: 'PeerAlias' }] }),
+  });
+  const syncBody: any = await syncRes.json();
+  assert.equal(syncRes.status, 200);
+  assert.ok(syncBody.processed >= 0);
+  // invite a contact
+  const inviteRes = await fetch(url('/api/contacts/invite'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: '+26870000001', base_url: 'https://example.com' }),
+  });
+  const inviteBody: any = await inviteRes.json();
+  assert.equal(inviteRes.status, 200);
+  assert.ok(inviteBody.invite_link);
+  // create a group (community)
+  const groupRes = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Test Group', description: 'A group', is_public: true }),
+  });
+  const groupBody: any = await groupRes.json();
+  assert.equal(groupRes.status, 201);
+  const groupId = groupBody.communityId;
+  // group description update and photo
+  const patchRes = await fetch(url(`/api/communities/${groupId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ description: 'Updated desc', banner_url: 'https://example.com/photo.jpg' }),
+  });
+  assert.equal(patchRes.status, 200);
+  // add member (peer joins)
+  const peerSession = 's_peer_group';
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)').run(peerSession, 'u_peer', 'peerhash2', 'PeerDevice', 'web', '127.0.0.1', future, now);
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: peerSession, role: 'user' }, 900);
+  const joinRes = await fetch(url(`/api/communities/${groupId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(joinRes.status, 200);
+  // group member list
+  const membersRes = await fetch(url(`/api/communities/${groupId}/members`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const membersBody: any = await membersRes.json();
+  assert.equal(membersRes.status, 200);
+  assert.ok(Array.isArray(membersBody.members));
+  assert.ok(membersBody.members.some((m: any) => m.user_id === 'u_peer'));
+  // group admin rights (promote peer)
+  const roleRes = await fetch(url(`/api/communities/${groupId}/members/u_peer/role`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'admin' }),
+  });
+  assert.equal(roleRes.status, 200);
+  // group invite link
+  const commInviteRes = await fetch(url(`/api/communities/${groupId}/invites`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ base_url: 'https://example.com' }),
+  });
+  const commInviteBody: any = await commInviteRes.json();
+  assert.equal(commInviteRes.status, 200);
+  assert.ok(commInviteBody.link);
+  // join via code
+  const joinCodeRes = await fetch(url(`/api/communities/join-code/${commInviteBody.code}`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.ok(joinCodeRes.status === 200 || joinCodeRes.status === 400);
+  // mute a group
+  const muteRes = await fetch(url('/api/notifications/mutes'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ targetType: 'community', targetId: groupId }),
+  });
+  assert.equal(muteRes.status, 201);
+  // remove member
+  const removeRes = await fetch(url(`/api/communities/${groupId}/members/u_peer`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(removeRes.status, 200);
+  // leave group (peer already removed; owner cannot leave; test peer leave on a new group)
+  const group2Res = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Leave Group' }),
+  });
+  const group2Id = (await group2Res.json()).communityId;
+  db.prepare('INSERT OR IGNORE INTO community_members (community_id, user_id, role, status, joined_at) VALUES (?,?,?,?,?)').run(group2Id, 'u_peer', 'member', 'approved', now);
+  const channels = db.prepare('SELECT id FROM conversations WHERE community_id = ?').all(group2Id) as Array<{ id: string }>;
+  for (const ch of channels) {
+    db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, folder, last_read_at, joined_at) VALUES (?,?,?,?,?,?)').run(ch.id, 'u_peer', 'member', 'Communities', now, now);
+  }
+  const leaveRes = await fetch(url(`/api/communities/${group2Id}/leave`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(leaveRes.status, 200);
+  // delete a contact
+  const deleteRes = await fetch(url('/api/contacts/u_peer'), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(deleteRes.status, 200);
+});
+
+test('route harness community search and verify', async () => {
+  const createRes = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Searchable Club' }),
+  });
+  const groupId = (await createRes.json()).communityId;
+  const searchRes = await fetch(url('/api/communities/search?q=Searchable'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const searchBody: any = await searchRes.json();
+  assert.equal(searchRes.status, 200);
+  assert.ok(Array.isArray(searchBody.communities));
+  assert.ok(searchBody.communities.some((c: any) => c.id === groupId));
+  db.prepare('INSERT OR IGNORE INTO community_members (community_id, user_id, role, status, joined_at) VALUES (?,?,?,?,?)').run(groupId, 'u_peer', 'member', 'approved', new Date().toISOString());
+  const verifyRes = await fetch(url(`/api/communities/${groupId}/members/u_peer/verify`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(verifyRes.status, 200);
+});
+
+test('route harness conversation group messaging and announcements', async () => {
+  const createRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Chat Group', description: 'desc', memberIds: ['u_peer'] }),
+  });
+  const createBody: any = await createRes.json();
+  assert.equal(createRes.status, 200);
+  const groupId = createBody.conversationId;
+  // group member list
+  const membersRes = await fetch(url(`/api/conversations/${groupId}/members`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const membersBody: any = await membersRes.json();
+  assert.equal(membersRes.status, 200);
+  assert.ok(Array.isArray(membersBody.members));
+  // add members
+  const addRes = await fetch(url(`/api/conversations/${groupId}/members`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ memberIds: ['u_peer'] }),
+  });
+  assert.equal(addRes.status, 200);
+  // group text messaging
+  const msgRes = await fetch(url(`/api/conversations/${groupId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'hello group' }),
+  });
+  const msgBody: any = await msgRes.json();
+  assert.equal(msgRes.status, 201);
+  assert.ok(msgBody.message.id);
+  // group announcements
+  const annRes = await fetch(url(`/api/groups/${groupId}/announcements`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'announcement' }),
+  });
+  assert.equal(annRes.status, 201);
+  const annListRes = await fetch(url(`/api/groups/${groupId}/announcements`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const annListBody: any = await annListRes.json();
+  assert.equal(annListRes.status, 200);
+  assert.ok(Array.isArray(annListBody.announcements));
+  // group admin rights
+  const roleRes = await fetch(url(`/api/groups/${groupId}/members/u_peer/role`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'admin' }),
+  });
+  assert.equal(roleRes.status, 200);
+  // mute a group (conversation)
+  const muteRes = await fetch(url(`/api/conversations/${groupId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ muted: true }),
+  });
+  assert.equal(muteRes.status, 200);
+  // group invite link
+  const inviteRes = await fetch(url(`/api/groups/${groupId}/invites`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target: 'link', base_url: 'https://example.com' }),
+  });
+  const inviteBody: any = await inviteRes.json();
+  assert.equal(inviteRes.status, 201);
+  assert.ok(inviteBody.invite && (inviteBody.invite.code || inviteBody.invite.link));
+  // join via code (if code)
+  if (inviteBody.invite && inviteBody.invite.code) {
+    const peerSession = 's_peer_grp2';
+    const future = new Date(Date.now() + 3600_000).toISOString();
+    const now = new Date().toISOString();
+    db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)').run(peerSession, 'u_peer', 'peerhash3', 'PeerDevice', 'web', '127.0.0.1', future, now);
+    const peerToken = signAccessToken({ sub: 'u_peer', sid: peerSession, role: 'user' }, 900);
+    const joinRes = await fetch(url(`/api/groups/join/${inviteBody.invite.code}`), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${peerToken}` },
+    });
+    assert.ok(joinRes.status === 200 || joinRes.status === 400);
+  }
+  // remove member
+  const removeRes = await fetch(url(`/api/groups/${groupId}/members/u_peer/remove`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(removeRes.status, 200);
+  // leave group (owner cannot leave; skip)
 });

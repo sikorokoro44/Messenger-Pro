@@ -3102,6 +3102,27 @@ app.get('/api/contacts', requireAuth, (req: AuthedRequest, res) => {
   });
 });
 
+app.get('/api/contacts/search', requireAuth, (req: AuthedRequest, res) => {
+  const q = String(req.query.q ?? '').trim().toLowerCase();
+  const rows = db
+    .prepare(`SELECT u.id as contact_user_id, u.display_name, u.username FROM contacts c JOIN users u ON u.id = c.contact_user_id WHERE c.owner_id = ? AND (LOWER(u.display_name) LIKE ? OR LOWER(COALESCE(u.username,'')) LIKE ?)`)
+    .all(req.auth!.userId, `%${q}%`, `%${q}%`) as Array<Record<string, unknown>>;
+  res.json({ contacts: rows });
+});
+
+app.get('/api/contacts/privacy-audit', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare('SELECT contact_user_id, is_blocked FROM contacts WHERE owner_id = ?')
+    .all(req.auth!.userId) as Array<{ contact_user_id: string; is_blocked: number }>;
+  res.json({
+    contacts: rows.map((r) => ({
+      contact_user_id: r.contact_user_id,
+      is_blocked: Boolean(r.is_blocked),
+      discoverable: canViewerDiscoverTargetByPhone(r.contact_user_id, req.auth!.userId),
+    })),
+  });
+});
+
 function canViewerDiscoverTargetByPhone(targetUserId: string, viewerUserId: string): boolean {
   const targetSettings = getSettingsForUser(targetUserId);
   const scope = targetSettings.privacy.discoverable_by_phone || 'nobody';
@@ -5018,6 +5039,41 @@ app.post('/api/communities/:id/join', requireAuth, (req: AuthedRequest, res) => 
   res.json({ ok: true, pending: false });
 });
 
+app.post('/api/communities/:id/leave', requireAuth, (req: AuthedRequest, res) => {
+  const community = communityById(req.params.id);
+  if (!community) {
+    res.status(404).json({ error: 'Community not found' });
+    return;
+  }
+  if (String(community.owner_id ?? '') === req.auth!.userId) {
+    res.status(400).json({ error: 'Owner cannot leave the community' });
+    return;
+  }
+  db.prepare('DELETE FROM community_members WHERE community_id = ? AND user_id = ?').run(req.params.id, req.auth!.userId);
+  const channels = db.prepare('SELECT id FROM conversations WHERE community_id = ?').all(req.params.id) as Array<{ id: string }>;
+  for (const ch of channels) {
+    db.prepare('DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?').run(ch.id, req.auth!.userId);
+  }
+  res.json({ ok: true });
+});
+
+app.delete('/api/communities/:id/members/:userId', requireAuth, (req: AuthedRequest, res) => {
+  if (!canManageCommunity(communityRoleOf(req.params.id, req.auth!.userId))) {
+    res.status(403).json({ error: 'Only an owner or admin can remove members' });
+    return;
+  }
+  if (req.params.userId === communityById(req.params.id)?.owner_id) {
+    res.status(400).json({ error: 'Owner cannot be removed' });
+    return;
+  }
+  db.prepare('DELETE FROM community_members WHERE community_id = ? AND user_id = ?').run(req.params.id, req.params.userId);
+  const channels = db.prepare('SELECT id FROM conversations WHERE community_id = ?').all(req.params.id) as Array<{ id: string }>;
+  for (const ch of channels) {
+    db.prepare('DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?').run(ch.id, req.params.userId);
+  }
+  res.json({ ok: true });
+});
+
 app.post('/api/communities/:id/channels', requireAuth, (req: AuthedRequest, res) => {
   const membership = db
     .prepare('SELECT role FROM community_members WHERE community_id = ? AND user_id = ?')
@@ -5093,13 +5149,14 @@ app.patch('/api/communities/:id', requireAuth, (req: AuthedRequest, res) => {
     return;
   }
   const body = (req.body ?? {}) as Record<string, unknown>;
-  db.prepare('UPDATE communities SET name = ?, description = ?, is_public = ?, join_approval = ?, brand_color = ?, rules = ? WHERE id = ?').run(
+  db.prepare('UPDATE communities SET name = ?, description = ?, is_public = ?, join_approval = ?, brand_color = ?, rules = ?, banner_url = ? WHERE id = ?').run(
     body.name !== undefined ? communityName(body.name) || String(row.name) : String(row.name),
     body.description !== undefined ? communityDescription(body.description) : String(row.description ?? ''),
     body.is_public !== undefined ? (body.is_public === false || body.is_public === 0 ? 0 : 1) : Number(row.is_public ?? 1),
     body.join_approval !== undefined ? (body.join_approval ? 1 : 0) : Number(row.join_approval ?? 0),
     body.brand_color !== undefined ? brandColor(body.brand_color) : brandColor(row.brand_color),
     body.rules !== undefined ? rulesText(body.rules) : String(row.rules ?? ''),
+    body.banner_url !== undefined ? String(body.banner_url) : String(row.banner_url ?? ''),
     req.params.id
   );
   res.json({ ok: true, community: communityById(req.params.id) });
