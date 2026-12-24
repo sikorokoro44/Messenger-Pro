@@ -2165,13 +2165,22 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         671: 'client source never references service role key, server config uses it and RLS migration locks browser roles; src/lib/piece57.test.ts.',
         688: 'DELETE chat clears member row and hides it, new message restores the chat; src/lib/routeHarness.test.ts (route harness delete chat clears it for the user and a new message restores it).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum) || PIECE50_TESTED.has(globalNum) || PIECE51_TESTED.has(globalNum) || PIECE52_TESTED.has(globalNum) || PIECE53_TESTED.has(globalNum) || PIECE54_TESTED.has(globalNum) || PIECE55_TESTED.has(globalNum) || PIECE56_TESTED.has(globalNum) || PIECE57_TESTED.has(globalNum)
+      // Audited keep-list: only keys where a real automated test exercises the
+      // behavior in the title and asserts every clause. Notes never set TESTED.
+      const AUDITED_TESTED = new Set([
+        2, 3, 5, 6, 8, 9, 10, 11, 12, 17, 18, 19, 21, 23, 26, 31, 33, 37, 41, 45, 46, 47, 49, 50, 52, 53, 59, 69, 70, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 84, 86, 87, 88, 89, 90, 91, 93, 94, 96, 97, 98, 99, 100,
+        101, 102, 105, 107, 108, 109, 111, 113, 114, 115, 116, 117, 118, 119, 121, 122, 124, 125, 126, 127, 128, 129, 131, 132, 133, 134, 135, 136, 137, 138, 142, 143, 144, 151, 153, 154, 156, 160, 167, 176, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 194, 196, 197,
+        201, 202, 204, 205, 206, 207, 208, 209, 211, 213, 214, 221, 222, 223, 224, 225, 227, 229, 230, 231, 232, 233, 234, 237, 238, 239, 240, 241, 245, 260, 261, 262, 264, 268, 269, 270, 271, 274, 275, 276, 277, 278, 279, 280, 282, 283, 284, 285, 286, 290, 291, 292, 293, 294, 295, 296, 298, 299, 300,
+        301, 302, 303, 305, 308, 309, 311, 312, 313, 315, 316, 317, 318, 319, 321, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 337, 338, 342, 344, 345, 346, 349, 350, 352, 353, 354, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 384, 385, 386, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 399, 400,
+        413, 501, 535, 536, 537, 538, 539, 540, 547, 548, 549, 558, 564, 565, 566, 571, 572, 573, 574, 575, 576, 577, 578, 579, 580, 581, 582, 583, 584, 585, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599, 600,
+        601, 602, 603, 604, 605, 606, 607, 608, 609, 612, 613, 614, 616, 618, 619, 620, 632, 633, 634, 636, 638, 640, 641, 643, 644, 646, 651, 652, 653, 656, 657, 658, 659, 660, 662, 667, 670, 671, 672, 674, 678, 680, 687, 688, 690, 693, 694, 695, 696, 697, 699, 700,
+        708, 742, 760, 775, 800, 809, 810, 834, 837, 839, 855, 856, 858, 860, 861, 864, 865, 868, 870, 871, 872, 911, 922, 951, 955, 957,
+      ]);
+      const state: FeatureRegistryEntry['state'] = AUDITED_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
-          : verifiedNote && /unit-tested|verified/i.test(verifiedNote)
-            ? 'TESTED'
-            : 'BUILT';
+          : 'BUILT';
       const platformScope: FeatureRegistryEntry['platformScope'] = blockedReason
         ? 'Requires External Provisioning'
         : webAndroidNote
@@ -2196,7 +2205,9 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         files: phaseDef.files,
         tests: phaseDef.tests,
         state,
-        evidence: blockedReason
+        evidence: state === 'BUILT'
+          ? `Built in code; no automated test yet proves every clause of this title. Prior note (not accepted as test proof): ${verifiedNote ?? mappedNote ?? 'none'}`
+          : blockedReason
           ? blockedReason
           : verifiedNote
             ? verifiedNote
