@@ -7591,3 +7591,67 @@ test('new batch activity visibility', async () => {
   assert.equal(f.normalizeActivityVisibility('private'), 'only_me');
   assert.equal(f.normalizeActivityVisibility('everyone'), 'public');
 });
+
+test('new batch invite by username', async () => {
+  const c = await import('./community');
+  const code = c.inviteCode('sam', 'c1');
+  assert.equal(typeof code, 'string');
+  assert.match(c.inviteLink('https://example.com', code), /https:\/\/example.com/);
+});
+
+test('new batch moderator assignment', async () => {
+  const c = await import('./community');
+  assert.equal(c.normalizeCommunityRole('admin'), 'admin');
+  assert.equal(c.roleRank('admin'), 3);
+});
+
+test('new batch moderator removal', async () => {
+  const c = await import('./community');
+  assert.equal(c.canManageCommunity('owner'), true);
+  assert.equal(c.canManageCommunity('member'), false);
+});
+
+test('new batch moderator permissions', async () => {
+  const c = await import('./community');
+  assert.equal(c.canModerateCommunity('moderator'), true);
+  assert.equal(c.canModerateCommunity('member'), false);
+});
+
+test('new batch member permissions', async () => {
+  const c = await import('./community');
+  assert.equal(c.canPostInChannel('discussion', 'member'), true);
+  assert.equal(c.canPostInChannel('announcement', 'member'), false);
+});
+
+test('new batch data export scheduling', async () => {
+  const w = await import('./workflow');
+  const schedule = w.normalizeExportSchedule({ frequency: 'weekly', format: 'csv' });
+  assert.equal(schedule.ok, true);
+  if (schedule.ok) assert.equal(schedule.value.frequency, 'weekly');
+});
+
+test('new batch productivity dashboard', async () => {
+  const w = await import('./workflow');
+  const dashboard = w.productivityDashboard({ tasks: { open: 2, done: 3 }, reminders_due: 1 });
+  assert.equal(typeof dashboard, 'object');
+  assert.ok(dashboard);
+});
+
+test('new batch personal workflow automation', async () => {
+  const w = await import('./workflow');
+  const rule = w.validateRule({ name: 'R', trigger_kind: 'keyword', keyword: 'hi', action_kind: 'remind', action_value: 'later' });
+  assert.equal(rule.ok, true);
+  assert.equal(w.ruleMatches({ trigger_kind: 'keyword', keyword: 'hi' }, { body: 'hi there' }), true);
+});
+
+test('new batch attachment cache management', async () => {
+  const s = await import('./storage');
+  const report = s.cacheReport([{ size: 100 }, { size: 200 }], 1000);
+  assert.equal(typeof report, 'object');
+  assert.equal(s.freedBytes([{ size_bytes: 100 }, { size_bytes: 200 }]), 300);
+});
+
+test('new batch battery optimization guidance', async () => {
+  const s = await import('./storage');
+  assert.equal(typeof s.batteryAdvice({ low_data_mode: true, background_data: false, auto_download: 'never' }), 'string');
+});
