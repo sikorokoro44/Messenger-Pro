@@ -7239,57 +7239,73 @@ test('key 807 mark all as read leaves zero unread notifications', async () => {
   assert.equal(n.unreadCount([]), 0);
 });
 
-test('new batch notification deletion', async () => {
+test('key 808 notification deletion normalizes target and rejects empty id', async () => {
   const n = await import('./notificationCenter');
   assert.deepEqual(n.normalizeTarget({ target_type: 'contact', target_id: 'u1' }), { type: 'contact', id: 'u1' });
+  assert.deepEqual(n.normalizeTarget({ target_type: 'unknown', target_id: 'g1' }), { type: 'group', id: 'g1' });
+  assert.equal(n.normalizeTarget({ target_type: 'group' }).id, '');
 });
 
-test('new batch message notifications', async () => {
+test('key 811 message notifications deliver by default and stop when muted', async () => {
   const n = await import('./notificationCenter');
+  assert.equal(n.shouldDeliver(n.defaultNotificationPrefs(), 'message').deliver, true);
   const prefs = n.mergeNotificationPrefs({ kind: { message: false } });
   assert.equal(n.shouldDeliver(prefs, 'message').deliver, false);
+  assert.equal(n.shouldDeliver(prefs, 'message').reason, 'muted');
+  assert.equal(n.shouldDeliver(prefs, 'message', { force: true }).deliver, true);
 });
 
-test('new batch call notifications', async () => {
+test('key 813 call notifications deliver by default and stop when muted', async () => {
   const n = await import('./notificationCenter');
-  const prefs = n.defaultNotificationPrefs();
-  assert.equal(n.shouldDeliver(prefs, 'call').deliver, true);
+  assert.equal(n.shouldDeliver(n.defaultNotificationPrefs(), 'call').deliver, true);
+  const prefs = n.mergeNotificationPrefs({ kind: { call: false } });
+  assert.equal(n.shouldDeliver(prefs, 'call').deliver, false);
 });
 
-test('new batch missed call notifications', async () => {
+test('key 814 missed call notifications deliver by default and stop when muted', async () => {
   const n = await import('./notificationCenter');
-  const prefs = n.defaultNotificationPrefs();
-  assert.equal(n.shouldDeliver(prefs, 'missed_call').deliver, true);
+  assert.equal(n.shouldDeliver(n.defaultNotificationPrefs(), 'missed_call').deliver, true);
+  const prefs = n.mergeNotificationPrefs({ kind: { missed_call: false } });
+  assert.equal(n.shouldDeliver(prefs, 'missed_call').deliver, false);
 });
 
-test('new batch notification vibration settings', async () => {
+test('key 830 notification vibration settings merge and default', async () => {
   const n = await import('./notificationCenter');
-  const prefs = n.mergeNotificationPrefs({ vibration: false });
-  assert.equal(prefs.vibration, false);
+  assert.equal(n.mergeNotificationPrefs({ vibration: false }).vibration, false);
+  assert.equal(n.mergeNotificationPrefs({ vibration: true }).vibration, true);
+  assert.equal(n.mergeNotificationPrefs({}).vibration, true);
 });
 
-test('new batch do not disturb scheduling', async () => {
+test('key 835 do not disturb scheduling covers overnight quiet hours and daytime', async () => {
   const n = await import('./notificationCenter');
   const quiet = n.mergeQuietSettings({ quietEnabled: true, start: '22:00', end: '07:00' });
   assert.equal(quiet.enabled, true);
-  assert.equal(typeof n.inQuietHours(quiet, new Date('2026-12-22T23:00:00Z')), 'boolean');
+  assert.equal(n.inQuietHours(quiet, new Date('2026-12-22T23:00:00Z')), true);
+  assert.equal(n.inQuietHours(quiet, new Date('2026-12-22T12:00:00Z')), false);
+  assert.equal(n.inQuietHours({ quietEnabled: false }, new Date('2026-12-22T23:00:00Z')), false);
 });
 
-test('new batch notification priority settings', async () => {
+test('key 836 notification priority settings override and fall back by kind', async () => {
   const n = await import('./notificationCenter');
   const prefs = n.mergeNotificationPrefs({ priority: { message: 5 } });
   assert.equal(n.priorityWithMap(prefs.priority, 'message'), 5);
+  assert.equal(n.priorityWithMap(prefs.priority, 'call'), 3);
+  assert.equal(n.priorityWithMap({ message: 99 }, 'message'), 5);
 });
 
-test('new batch lock-screen privacy', async () => {
+test('key 838 lock-screen privacy hides text and supports sender-only previews', async () => {
   const n = await import('./notificationCenter');
   assert.equal(n.normalizePreview('hidden'), 'hidden');
   assert.equal(n.previewText('Sam', 'hi', 'hidden'), 'New notification');
+  assert.equal(n.previewText('Sam', 'hi', 'sender'), 'Sam');
+  assert.equal(n.previewText('Sam', 'hi', 'full'), 'Sam hi');
 });
 
-test('new batch notification unmute', async () => {
+test('key 840 notification unmute reports muted target and allows other targets', async () => {
   const n = await import('./notificationCenter');
   assert.equal(n.targetMuted([{ target_type: 'group', target_id: 'g1' }], { type: 'group', id: 'g1' }), true);
+  assert.equal(n.targetMuted([{ target_type: 'group', target_id: 'g1' }], { type: 'group', id: 'g2' }), false);
+  assert.equal(n.targetMuted([], { type: 'group', id: 'g1' }), false);
 });
 
 test('key 841 global search normalizes scope and query', async () => {
@@ -7361,10 +7377,12 @@ test('key 853 search by conversation parses conversation and ignores empty id', 
   assert.equal((s.parseSearchFilters({ conversationId: '' }) as any).conversationId, null);
 });
 
-test('new batch clear search history', async () => {
+test('key 857 clear search history deduplicates recent searches and rejects bad json', async () => {
   const s = await import('./search');
-  assert.deepEqual(s.normalizeRecentSearches(['a', 'b']), ['a', 'b']);
+  assert.deepEqual(s.normalizeRecentSearches(['a', 'b', 'a']), ['a', 'b']);
   assert.deepEqual(s.addRecentSearch(['a'], 'b'), ['b', 'a']);
+  assert.deepEqual(s.addRecentSearch(['a', 'b'], 'b'), ['b', 'a']);
+  assert.deepEqual(s.normalizeRecentSearches('not json'), []);
 });
 
 test('key 859 search result ranking puts exact title above body match', async () => {
@@ -8107,4 +8125,43 @@ test('key 411 calling availability checks online and busy state', async () => {
   assert.equal(c.isUserAvailableForCall('online', { id: 'c1' }), false);
   assert.equal(c.canPlaceCall({ online: true }), true);
   assert.equal(c.canPlaceCall({ online: true, busy: true }), false);
+});
+
+test('key 412 ringing state starts when the remote phone rings and stops on busy', async () => {
+  const c = await import('./call');
+  assert.equal(c.transitionCallState('outgoing', 'ringing'), 'ringing');
+  assert.equal(c.transitionCallState('ringing', 'busy'), 'busy');
+  assert.equal(c.isCallActive('ringing'), true);
+});
+
+test('key 414 connected state starts on answer and rejects other states', async () => {
+  const c = await import('./call');
+  assert.equal(c.transitionCallState('ringing', 'answer'), 'connected');
+  assert.equal(c.isCallConnected('connected'), true);
+  assert.equal(c.isCallConnected('ringing'), false);
+  assert.equal(c.transitionCallState('ringing', 'reject'), 'rejected');
+});
+
+test('key 415 disconnected state ends an active call and stops activity', async () => {
+  const c = await import('./call');
+  assert.equal(c.transitionCallState('connected', 'hangup'), 'ended');
+  assert.equal(c.isTerminalCallState('ended'), true);
+  assert.equal(c.isCallActive('ended'), false);
+});
+
+test('key 416 busy state marks a call busy and not active', async () => {
+  const c = await import('./call');
+  assert.equal(c.transitionCallState('outgoing', 'busy'), 'busy');
+  assert.equal(c.transitionCallState('ringing', 'busy'), 'busy');
+  assert.equal(c.isCallActive('busy'), false);
+});
+
+test('key 417 call timeout marks ringing call missed after limit', async () => {
+  const c = await import('./call');
+  const started = '2026-12-22T12:00:00.000Z';
+  assert.equal(c.isCallTimedOut(started, Date.parse('2026-12-22T12:00:46.000Z')), true);
+  assert.equal(c.isCallTimedOut(started, Date.parse('2026-12-22T12:00:05.000Z')), false);
+  assert.equal(c.transitionCallState('ringing', 'timeout'), 'missed');
+  assert.deepEqual(c.callTimeoutResult(), { status: 'missed', reason: 'timeout' });
+  assert.equal(c.isCallTimedOut('bad', Date.now()), false);
 });
