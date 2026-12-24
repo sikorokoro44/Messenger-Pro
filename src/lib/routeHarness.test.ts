@@ -32,18 +32,60 @@ mock.module('../../server/db', {
           payload_json TEXT NOT NULL,
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS communities (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          banner_url TEXT,
+          is_public INTEGER NOT NULL DEFAULT 1,
+          join_approval INTEGER NOT NULL DEFAULT 0,
+          brand_color TEXT NOT NULL DEFAULT '#2563eb',
+          rules TEXT NOT NULL DEFAULT '',
+          owner_id TEXT NOT NULL,
+          deleted_at TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS community_members (
+          community_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'member',
+          status TEXT NOT NULL DEFAULT 'approved',
+          verified INTEGER NOT NULL DEFAULT 0,
+          joined_at TEXT NOT NULL,
+          PRIMARY KEY (community_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS community_channel_subs (
+          channel_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          notify_level TEXT NOT NULL DEFAULT 'all',
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (channel_id, user_id)
+        );
         CREATE TABLE IF NOT EXISTS community_requests (
           id TEXT PRIMARY KEY,
           community_id TEXT NOT NULL,
           user_id TEXT NOT NULL,
           status TEXT NOT NULL DEFAULT 'pending',
           note TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
           decided_at TEXT,
+          UNIQUE (community_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS community_items (
+          id TEXT PRIMARY KEY,
+          community_id TEXT NOT NULL,
+          channel_id TEXT,
+          author_id TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'post',
+          title TEXT NOT NULL DEFAULT '',
+          body TEXT NOT NULL DEFAULT '',
+          metadata_json TEXT NOT NULL DEFAULT '{}',
           created_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS users (
           id TEXT PRIMARY KEY,
           phone_e164 TEXT NOT NULL UNIQUE,
+          phone TEXT,
           country_code TEXT NOT NULL DEFAULT '+1',
           username TEXT UNIQUE,
           display_name TEXT NOT NULL DEFAULT '',
@@ -155,6 +197,8 @@ mock.module('../../server/db', {
           community_id TEXT,
           disappearing_ttl INTEGER NOT NULL DEFAULT 0,
           forwarding_locked INTEGER NOT NULL DEFAULT 0,
+          channel_kind TEXT NOT NULL DEFAULT 'discussion',
+          channel_position INTEGER NOT NULL DEFAULT 0,
           created_by TEXT NOT NULL,
           created_at TEXT NOT NULL
         );
@@ -476,6 +520,45 @@ mock.module('../../server/db', {
           actor_id TEXT NOT NULL,
           action TEXT NOT NULL,
           detail TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS group_notify_settings (
+          conversation_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          level TEXT NOT NULL DEFAULT 'all',
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (conversation_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS group_profiles (
+          conversation_id TEXT PRIMARY KEY,
+          photo TEXT NOT NULL DEFAULT '',
+          cover TEXT NOT NULL DEFAULT '',
+          rules TEXT NOT NULL DEFAULT '',
+          member_limit INTEGER NOT NULL DEFAULT 1024,
+          join_approval INTEGER NOT NULL DEFAULT 0,
+          invite_link_enabled INTEGER NOT NULL DEFAULT 1,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS group_invites (
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL,
+          code TEXT NOT NULL UNIQUE,
+          created_by TEXT NOT NULL,
+          target TEXT NOT NULL DEFAULT 'link',
+          target_value TEXT NOT NULL DEFAULT '',
+          max_uses INTEGER NOT NULL DEFAULT 0,
+          used_count INTEGER NOT NULL DEFAULT 0,
+          revoked INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS group_transfers (
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL,
+          from_id TEXT NOT NULL,
+          to_id TEXT NOT NULL,
+          code TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
           created_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS message_reactions (
@@ -6664,4 +6747,282 @@ test('route harness status stickers store sticker placement', async () => {
   const body: any = await res.json();
   assert.equal(res.status, 201);
   assert.ok(typeof body.id === 'string');
+});
+
+const createGroup = async (title = 'Test Group') => {
+  const res = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, description: 'desc', memberIds: ['u_peer'] }),
+  });
+  return (await res.json()).conversationId;
+};
+
+test('route harness group name updates the group title', async () => {
+  const gid = await createGroup();
+  const res = await fetch(url(`/api/groups/${gid}/profile`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Renamed Group' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.profile.title, 'Renamed Group');
+});
+
+test('route harness group description updates the group description', async () => {
+  const gid = await createGroup();
+  const res = await fetch(url(`/api/groups/${gid}/profile`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ description: 'New description' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.profile.description, 'New description');
+});
+
+test('route harness group photograph updates the group photo', async () => {
+  const gid = await createGroup();
+  const photo = 'https://example.com/photo.png';
+  const res = await fetch(url(`/api/groups/${gid}/profile`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ photo }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.profile.photo, photo);
+});
+
+test('route harness group cover image updates the group cover', async () => {
+  const gid = await createGroup();
+  const cover = 'https://example.com/cover.png';
+  const res = await fetch(url(`/api/groups/${gid}/profile`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cover }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.profile.cover, cover);
+});
+
+test('route harness group profile returns profile and member count', async () => {
+  const gid = await createGroup();
+  const res = await fetch(url(`/api/groups/${gid}/profile`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(body.profile);
+  assert.ok(Number(body.members) >= 2);
+});
+
+test('route harness group settings updates limits, approval and invites', async () => {
+  const gid = await createGroup();
+  const res = await fetch(url(`/api/groups/${gid}/settings`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ memberLimit: 50, joinApproval: true, inviteLinkEnabled: false }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.settings.memberLimit, 50);
+  assert.equal(body.settings.joinApproval, true);
+  assert.equal(body.settings.inviteLinkEnabled, false);
+});
+
+test('route harness group invitation link creates a link invite', async () => {
+  const gid = await createGroup();
+  const res = await fetch(url(`/api/groups/${gid}/invites`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ link: true }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.invite.code);
+  assert.equal(body.invite.target, 'link');
+});
+
+test('route harness join group adds the current user', async () => {
+  const gid = await createGroup('Join Group');
+  const res = await fetch(url(`/api/groups/${gid}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.joined, true);
+});
+
+test('route harness leave group removes a non-owner member', async () => {
+  const gid = await createGroup('Leave Group');
+  db.prepare("UPDATE conversation_members SET role = 'member' WHERE conversation_id = ? AND user_id = ?").run(gid, userId);
+  const res = await fetch(url(`/api/groups/${gid}/leave`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.left, true);
+});
+
+test('route harness group member list returns members and total', async () => {
+  const gid = await createGroup('Member List Group');
+  const res = await fetch(url(`/api/groups/${gid}/members`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.members));
+  assert.ok(Number(body.total) >= 2);
+});
+
+test('route harness group member search filters members', async () => {
+  const gid = await createGroup('Search Members Group');
+  const res = await fetch(url(`/api/groups/${gid}/members?q=peer`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.members));
+  assert.ok(body.members.some((m: any) => String(m.user_id || m.id) === 'u_peer'));
+});
+
+test('route harness group administrator adds and removes an admin', async () => {
+  const gid = await createGroup('Admin Group');
+  const addRes = await fetch(url(`/api/groups/${gid}/admins`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId: 'u_peer' }),
+  });
+  const addBody: any = await addRes.json();
+  assert.equal(addRes.status, 201);
+  assert.equal(addBody.role, 'admin');
+  const removeRes = await fetch(url(`/api/groups/${gid}/admins/u_peer`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const removeBody: any = await removeRes.json();
+  assert.equal(removeRes.status, 200);
+  assert.equal(removeBody.role, 'member');
+});
+
+test('route harness group ownership transfer and verification changes owner', async () => {
+  const gid = await createGroup('Transfer Group');
+  const transferRes = await fetch(url(`/api/groups/${gid}/transfer`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId: 'u_peer' }),
+  });
+  const transferBody: any = await transferRes.json();
+  assert.equal(transferRes.status, 201);
+  assert.ok(transferBody.transfer.code);
+  const verifyRes = await fetch(url(`/api/groups/${gid}/transfer/${transferBody.transfer.id}/verify`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: transferBody.transfer.code }),
+  });
+  const verifyBody: any = await verifyRes.json();
+  assert.equal(verifyRes.status, 200);
+  assert.equal(verifyBody.owner, 'u_peer');
+});
+
+test('route harness group activity log records profile changes', async () => {
+  const gid = await createGroup('Activity Group');
+  await fetch(url(`/api/groups/${gid}/profile`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Activity Renamed' }),
+  });
+  const res = await fetch(url(`/api/groups/${gid}/activity`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.activity));
+  assert.ok(body.activity.some((a: any) => a.action === 'profile_updated'));
+});
+
+test('route harness group search returns message results', async () => {
+  const gid = await createGroup('Search Group');
+  db.prepare("INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at) VALUES (?,?,?,?,?,?)").run('m_search', gid, userId, 'find this group message', 'text', new Date().toISOString());
+  const res = await fetch(url(`/api/groups/${gid}/search?q=find`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.results));
+  assert.ok(body.results.length >= 1);
+});
+
+test('route harness group notification settings stores a level', async () => {
+  const gid = await createGroup('Notify Group');
+  const patchRes = await fetch(url(`/api/groups/${gid}/notifications`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ level: 'mentions' }),
+  });
+  const patchBody: any = await patchRes.json();
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchBody.level, 'mentions');
+  const getRes = await fetch(url(`/api/groups/${gid}/notifications`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  assert.equal(getBody.level, 'mentions');
+});
+
+test('route harness channel moderation updates channel kind and position', async () => {
+  const communityRes = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Moderation Community' }),
+  });
+  const communityBody: any = await communityRes.json();
+  const communityId = communityBody.communityId;
+  const channelIdRes = await fetch(url(`/api/communities/${communityId}/channels`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Moderated Channel' }),
+  });
+  const channelId = (await channelIdRes.json()).channelId;
+  const res = await fetch(url(`/api/communities/${communityId}/channels/${channelId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Moderated Channel', kind: 'announcement', position: 2 }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.channel.channel_kind, 'announcement');
+  assert.equal(body.channel.channel_position, 2);
+});
+
+test('route harness community moderation management verifies a member and decides a request', async () => {
+  const communityRes = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Managed Community' }),
+  });
+  const communityId = (await communityRes.json()).communityId;
+  db.prepare("INSERT INTO community_members (community_id, user_id, role, status, verified, joined_at) VALUES (?,?,?,?,?,?)").run(communityId, 'u_peer', 'member', 'approved', 0, new Date().toISOString());
+  const verifyRes = await fetch(url(`/api/communities/${communityId}/members/u_peer/verify`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const verifyBody: any = await verifyRes.json();
+  assert.equal(verifyRes.status, 200);
+  assert.equal(verifyBody.verified, true);
+  const reqId = 'creq_test';
+  db.prepare("INSERT INTO community_requests (id, community_id, user_id, status, note, created_at) VALUES (?,?,?,?,?,?)").run(reqId, communityId, 'u_peer', 'pending', 'please join', new Date().toISOString());
+  const decideRes = await fetch(url(`/api/communities/${communityId}/requests/u_peer/decide`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ decision: 'approve' }),
+  });
+  const decideBody: any = await decideRes.json();
+  assert.equal(decideRes.status, 200);
+  assert.equal(decideBody.status, 'approved');
 });
