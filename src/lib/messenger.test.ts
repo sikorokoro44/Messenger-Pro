@@ -7529,3 +7529,65 @@ test('new batch high contrast', async () => {
   const a = await import('./appearance');
   assert.equal(a.contrastText('#000000'), '#ffffff');
 });
+
+test('new batch social notifications', async () => {
+  const f = await import('./feed');
+  const note = f.socialNotification('follow', 'Sam', 'followed you');
+  assert.equal(note.title, 'Sam');
+  assert.match(note.body, /followed you/);
+});
+
+test('new batch birthday notifications', async () => {
+  const s = await import('./social');
+  const names = s.birthdaysToday([{ display_name: 'Sam', birthday: '2000-12-24' }], new Date('2026-12-24T12:00:00Z'));
+  assert.deepEqual(names, ['Sam']);
+  assert.equal(s.birthdayReminderText(['Sam']), 'Sam has a birthday today');
+});
+
+test('new batch social profile links', async () => {
+  const f = await import('./feed');
+  assert.equal(f.socialProfileLink('@sam'), '/u/sam');
+});
+
+test('new batch social sharing settings', async () => {
+  const f = await import('./feed');
+  const merged = f.mergeSocialSharingSettings({ activityVisibility: 'public' });
+  assert.equal(merged.activityVisibility, 'public');
+  assert.equal(merged.sharePostsToFeed, true);
+});
+
+test('new batch user recommendations', async () => {
+  const f = await import('./feed');
+  const users = f.recommendUsers([{ id: 'u1' }, { id: 'u2' }], { following: ['u2'], filters: { hideFollowed: true } });
+  assert.deepEqual(users.map((u: any) => u.id), ['u1']);
+});
+
+test('new batch suggested communities', async () => {
+  const f = await import('./feed');
+  const items = f.suggestCommunities([{ id: 'c1' }, { id: 'c2' }], ['c1'], 5);
+  assert.deepEqual(items.map((x: any) => x.id), ['c2']);
+});
+
+test('new batch suggested groups', async () => {
+  const f = await import('./feed');
+  assert.equal(f.suggestGroups, f.suggestCommunities);
+});
+
+test('new batch suggested contacts', async () => {
+  const f = await import('./feed');
+  const items = f.suggestContacts([{ id: 'a' }, { id: 'b' }], ['a'], 5);
+  assert.deepEqual(items.map((x: any) => x.id), ['b']);
+});
+
+test('new batch social discovery filters', async () => {
+  const f = await import('./feed');
+  const filters = f.mergeDiscoveryFilters({ hideContacts: true, publicOnly: 1 });
+  assert.equal(filters.hideContacts, true);
+  assert.equal(filters.publicOnly, true);
+});
+
+test('new batch activity visibility', async () => {
+  const f = await import('./feed');
+  assert.equal(f.normalizeActivityVisibility('private'), 'only_me');
+  assert.equal(f.normalizeActivityVisibility('everyone'), 'public');
+});
