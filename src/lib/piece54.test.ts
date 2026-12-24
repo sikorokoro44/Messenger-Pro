@@ -326,3 +326,11 @@ test('Piece 54: presence activity indicator and alert texts', () => {
   assert.equal(S.statusChangeNotice({ status_change: true }, 'At work', 'Busy'), 'Status is now Busy');
   assert.equal(S.statusChangeNotice({ status_change: true }, 'Busy', 'Busy'), null);
 });
+
+test('route-style recording indicator shows recording a voice note', () => {
+  assert.equal(S.activityIndicator({ recording: true }), 'Recording a voice note');
+});
+
+test('route-style sending indicator shows sending a file', () => {
+  assert.equal(S.activityIndicator({ uploading: true }), 'Sending a file');
+});

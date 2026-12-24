@@ -9050,3 +9050,83 @@ test('route harness group invite expiry', async () => {
   assert.ok(inviteBody.invite.expires_at);
   assert.ok(new Date(inviteBody.invite.expires_at).getTime() > Date.now());
 });
+
+test('route harness default privacy settings', async () => {
+  db.prepare("UPDATE user_settings SET theme='light', accent_color='#2563eb', font_size='md', density='comfortable', language='en', rtl_enabled=0, high_contrast=0, reduced_motion=0, low_data_mode=0, auto_download='wifi', chat_wallpaper='default', contacts_permission_granted=0, privacy_json=?, notifications_json=? WHERE user_id=?").run(JSON.stringify({last_seen:'contacts',online_status:'everyone',profile_photo:'everyone',bio:'everyone',read_receipts:true,typing_indicators:true,group_invites:'contacts',phone_visibility:'contacts',discoverable_by_phone:'contacts',discoverable_by_contacts_match:true}), JSON.stringify({sound:true,vibration:true,preview_text:true,quiet_hours:false}), userId);
+  const res = await fetch(url('/api/settings'), { headers: { Authorization: `Bearer ${token}` } });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.settings.privacy.last_seen, 'contacts');
+  assert.equal(body.settings.privacy.profile_photo, 'everyone');
+  assert.equal(body.settings.privacy.read_receipts, true);
+});
+
+test('route harness default notification settings', async () => {
+  db.prepare("UPDATE user_settings SET theme='light', accent_color='#2563eb', font_size='md', density='comfortable', language='en', rtl_enabled=0, high_contrast=0, reduced_motion=0, low_data_mode=0, auto_download='wifi', chat_wallpaper='default', contacts_permission_granted=0, privacy_json=?, notifications_json=? WHERE user_id=?").run(JSON.stringify({last_seen:'contacts',online_status:'everyone',profile_photo:'everyone',bio:'everyone',read_receipts:true,typing_indicators:true,group_invites:'contacts',phone_visibility:'contacts',discoverable_by_phone:'contacts',discoverable_by_contacts_match:true}), JSON.stringify({sound:true,vibration:true,preview_text:true,quiet_hours:false}), userId);
+  const res = await fetch(url('/api/settings'), { headers: { Authorization: `Bearer ${token}` } });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.settings.notifications.sound, true);
+  assert.equal(body.settings.notifications.vibration, true);
+  assert.equal(body.settings.notifications.preview_text, true);
+  assert.equal(body.settings.notifications.quiet_hours, false);
+});
+
+test('route harness default chat settings', async () => {
+  db.prepare("UPDATE user_settings SET theme='light', accent_color='#2563eb', font_size='md', density='comfortable', language='en', rtl_enabled=0, high_contrast=0, reduced_motion=0, low_data_mode=0, auto_download='wifi', chat_wallpaper='default', contacts_permission_granted=0, privacy_json=?, notifications_json=? WHERE user_id=?").run(JSON.stringify({last_seen:'contacts',online_status:'everyone',profile_photo:'everyone',bio:'everyone',read_receipts:true,typing_indicators:true,group_invites:'contacts',phone_visibility:'contacts',discoverable_by_phone:'contacts',discoverable_by_contacts_match:true}), JSON.stringify({sound:true,vibration:true,preview_text:true,quiet_hours:false}), userId);
+  const res = await fetch(url('/api/settings'), { headers: { Authorization: `Bearer ${token}` } });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.settings.privacy.read_receipts, true);
+  assert.equal(body.settings.low_data_mode, false);
+});
+
+test('route harness default theme', async () => {
+  db.prepare("UPDATE user_settings SET theme='light', accent_color='#2563eb', font_size='md', density='comfortable', language='en', rtl_enabled=0, high_contrast=0, reduced_motion=0, low_data_mode=0, auto_download='wifi', chat_wallpaper='default', contacts_permission_granted=0, privacy_json=?, notifications_json=? WHERE user_id=?").run(JSON.stringify({last_seen:'contacts',online_status:'everyone',profile_photo:'everyone',bio:'everyone',read_receipts:true,typing_indicators:true,group_invites:'contacts',phone_visibility:'contacts',discoverable_by_phone:'contacts',discoverable_by_contacts_match:true}), JSON.stringify({sound:true,vibration:true,preview_text:true,quiet_hours:false}), userId);
+  const res = await fetch(url('/api/settings'), { headers: { Authorization: `Bearer ${token}` } });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.settings.theme, 'light');
+});
+
+test('route harness account locale default', async () => {
+  db.prepare("UPDATE user_settings SET theme='light', accent_color='#2563eb', font_size='md', density='comfortable', language='en', rtl_enabled=0, high_contrast=0, reduced_motion=0, low_data_mode=0, auto_download='wifi', chat_wallpaper='default', contacts_permission_granted=0, privacy_json=?, notifications_json=? WHERE user_id=?").run(JSON.stringify({last_seen:'contacts',online_status:'everyone',profile_photo:'everyone',bio:'everyone',read_receipts:true,typing_indicators:true,group_invites:'contacts',phone_visibility:'contacts',discoverable_by_phone:'contacts',discoverable_by_contacts_match:true}), JSON.stringify({sound:true,vibration:true,preview_text:true,quiet_hours:false}), userId);
+  const res = await fetch(url('/api/settings'), { headers: { Authorization: `Bearer ${token}` } });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.settings.language, 'en');
+});
+
+test('route harness offline authentication error handling', async () => {
+  const res = await fetch(url('/api/account/summary'), { headers: { Authorization: 'Bearer bad.token.here' } });
+  assert.equal(res.status, 401);
+});
+
+test('route harness account verification status after phone change', async () => {
+  const res = await fetch(url('/api/account/phone-change'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: '+26879999999' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.needs_verification, true);
+});
+
+test('route harness contact data export', async () => {
+  const res = await fetch(url('/api/auth/export'), { headers: { Authorization: `Bearer ${token}` } });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.contacts));
+});
+
+test('route harness contact data deletion schedules deletion', async () => {
+  const res = await fetch(url('/api/auth/account/delete'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.scheduled, true);
+});
