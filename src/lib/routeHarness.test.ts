@@ -2974,6 +2974,97 @@ test('route harness conversation unmuting', async () => {
   assert.equal(row.muted, 0);
 });
 
+test('route harness suggested contacts', async () => {
+  const res = await fetch(url('/api/contacts/suggested'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.suggestions));
+  assert.ok(body.suggestions.length > 0, 'at least one suggestion expected');
+  assert.equal(typeof body.suggestions[0].name, 'string');
+  assert.equal(typeof body.suggestions[0].name, 'string');
+});
+
+test('route harness newer message loading', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mA = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'first' }),
+  });
+  const idA = (await mA.json()).message.id;
+  const mB = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'second' }),
+  });
+  const idB = (await mB.json()).message.id;
+  const res = await fetch(url(`/api/chats/${convId}/messages/after/${idA}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.messages));
+  assert.ok(body.messages.some((m: any) => m.id === idB), 'newer message B must be returned');
+  assert.ok(body.messages.every((m: any) => m.id !== idA), 'the cursor message must not be returned');
+});
+
+test('route harness birthday notifications', async () => {
+  const res = await fetch(url('/api/birthdays/today'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.names));
+  assert.ok(body.names.every((n: any) => typeof n === 'string'));
+});
+
+test('route harness contact invitation', async () => {
+  const res = await fetch(url('/api/contacts/invite'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: '+26870000001', base_url: 'http://example.com' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.phone, '+26870000001');
+  assert.equal(typeof body.invite_link, 'string');
+});
+
+test('route harness conversation export', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}/media/export`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(typeof body.manifest, 'object');
+  assert.equal(typeof body.manifest.count, 'number');
+  assert.ok(Array.isArray(body.files));
+});
+
+test('route harness profile customization', async () => {
+  const res = await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: 'Custom Name' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.user.display_name, 'Custom Name');
+});
+
 test('route harness logout all revokes sessions', async () => {
   // re-create a fresh session so prior revocations do not block this test
   const now = new Date().toISOString();

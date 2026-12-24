@@ -1914,6 +1914,17 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
       };
       const PIECE51_TESTED = new Set([149, 124, 125, 119, 128, 146, 79, 78]);
       const PIECE52_TESTED = new Set([274, 275]);
+      const PIECE53_TESTED = new Set([911, 922, 145, 210, 774, 126, 299, 114]);
+      const PIECE53_EVIDENCE: Record<number, string> = {
+        911: 'language select follows device language; src/components/authflow_lang.test.tsx (language selection follows the device language with no saved user language).',
+        922: 'low-data off on wifi and suggested on mobile data plus smaller sizes; src/lib/dataSaver.test.ts (low-data mode is off on wifi and suggested on mobile data).',
+        145: 'suggested contacts returns a contact name; src/lib/routeHarness.test.ts (route harness suggested contacts).',
+        210: 'newer message id returned; src/lib/routeHarness.test.ts (route harness newer message loading).',
+        774: 'birthday names are strings; src/lib/routeHarness.test.ts (route harness birthday notifications).',
+        126: 'invite phone and link returned; src/lib/routeHarness.test.ts (route harness contact invitation).',
+        299: 'export manifest count and files returned; src/lib/routeHarness.test.ts (route harness conversation export).',
+        114: 'display name saved and read back; src/lib/routeHarness.test.ts (route harness profile customization).',
+      };
       const PIECE51_EVIDENCE: Record<number, string> = {
         149: 'all five presence states set and read back; src/lib/routeHarness.test.ts (route harness contact availability).',
         124: 'matching contact returned for a real phone hash; src/lib/routeHarness.test.ts (route harness contact matching).',
@@ -1928,7 +1939,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         274: 'conversation member muted set to 1; src/lib/routeHarness.test.ts (route harness conversation muting).',
         275: 'conversation member muted set back to 0; src/lib/routeHarness.test.ts (route harness conversation unmuting).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum) || PIECE50_TESTED.has(globalNum) || PIECE51_TESTED.has(globalNum) || PIECE52_TESTED.has(globalNum)
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum) || PIECE50_TESTED.has(globalNum) || PIECE51_TESTED.has(globalNum) || PIECE52_TESTED.has(globalNum) || PIECE53_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -2007,6 +2018,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE50_EVIDENCE[globalNum]
               : PIECE51_EVIDENCE[globalNum]
                 ? PIECE51_EVIDENCE[globalNum]
+              : PIECE53_EVIDENCE[globalNum]
+                ? PIECE53_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
