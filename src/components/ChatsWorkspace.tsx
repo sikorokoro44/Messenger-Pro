@@ -54,6 +54,7 @@ import {
   ListOrdered,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { isGalleryMedia } from '../lib/media';
 import { filterMessages } from '../lib/groupExtras';
 import { useT, useLanguage, t, getDeviceLanguage, formatDate, formatTime, formatDateTime, formatTemplate } from '../i18n';
 import { decryptE2eeMessage, isSuspiciousUrl } from '../lib/crypto';
@@ -4012,7 +4013,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                   ))}
               {galleryTab === 'media' &&
                 messages
-                  .filter((m) => m.attachment && (m.attachment.mime_type.startsWith('image/') || m.attachment.mime_type.startsWith('video/')))
+                  .filter((m) => m.attachment && isGalleryMedia(m.attachment.mime_type))
                   .map((m) => (
                     <div key={m.id} className="flex items-center justify-between p-2 border border-slate-200 dark:border-slate-800 rounded-xl">
                       <span>{m.attachment!.filename}</span>

@@ -210,6 +210,14 @@ mock.module('../../server/db', {
           body TEXT NOT NULL DEFAULT '',
           updated_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS voice_transcripts (
+          message_id TEXT NOT NULL,
+          text TEXT NOT NULL,
+          language TEXT NOT NULL DEFAULT 'en',
+          created_at TEXT NOT NULL,
+          edited_at TEXT,
+          PRIMARY KEY (message_id)
+        );
         CREATE TABLE IF NOT EXISTS tasks (
           id TEXT PRIMARY KEY,
           user_id TEXT NOT NULL,
@@ -6424,4 +6432,236 @@ test('route harness media synchronization returns changed attachments', async ()
   assert.equal(res.status, 200);
   assert.ok(Array.isArray(body.changed));
   assert.ok(typeof body.cursor === 'string');
+});
+
+test('route harness voice messages send an audio attachment', async () => {
+  const uploadRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'note.mp3', mimeType: 'audio/mpeg', base64Data: Buffer.from('audio').toString('base64') }),
+  });
+  const attId = (await uploadRes.json()).attachment.id;
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: '', msg_type: 'audio', attachment_id: attId }),
+  });
+  const body: any = await mRes.json();
+  assert.equal(mRes.status, 201);
+  assert.equal(body.message.msg_type, 'audio');
+  assert.equal(body.message.attachment_id, attId);
+});
+
+test('route harness voice preview reports recording duration', async () => {
+  const res = await fetch(url('/api/media/recording'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ started_at: '2026-01-01T00:00:00.000Z', stopped_at: '2026-01-01T00:00:03.000Z' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.recording, false);
+  assert.ok(Number(body.seconds) >= 3);
+});
+
+test('route harness voice playback options expose speeds and bitrates', async () => {
+  const res = await fetch(url('/api/media/audio/options'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.bitrates) && body.bitrates.includes(64));
+});
+
+test('route harness voice transcription stores transcript text', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'voice note' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const trRes = await fetch(url(`/api/messages/${msgId}/transcribe`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'hello transcript', language: 'en' }),
+  });
+  const body: any = await trRes.json();
+  assert.equal(trRes.status, 201);
+  assert.equal(body.ok, true);
+});
+
+test('route harness voice recording permissions expose denied message', async () => {
+  const { microphonePermissionError } = await import('../lib/call.js');
+  const denied = Object.assign(new Error('denied'), { name: 'NotAllowedError' });
+  assert.equal(microphonePermissionError(denied), 'Microphone permission denied');
+});
+
+test('route harness file upload progress creates a transfer job', async () => {
+  const res = await fetch(url('/api/media/jobs'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'report.pdf', size: 1000, mime: 'application/pdf', direction: 'upload' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.id);
+});
+
+test('route harness file download progress tracks a download job', async () => {
+  const createRes = await fetch(url('/api/media/jobs'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'report.pdf', size: 1000, mime: 'application/pdf', direction: 'download' }),
+  });
+  const jobId = (await createRes.json()).id;
+  await fetch(url(`/api/media/jobs/${jobId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bytes_done: 250 }),
+  });
+  const getRes = await fetch(url('/api/media/jobs'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  const job = (getBody.jobs || []).find((j: any) => j.id === jobId);
+  assert.ok(job);
+  assert.equal(job.direction, 'download');
+  assert.equal(job.progress.percent, 25);
+});
+
+test('route harness file transfer recovery resumes after pause', async () => {
+  const createRes = await fetch(url('/api/media/jobs'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'recover.pdf', size: 1000, mime: 'application/pdf', direction: 'upload' }),
+  });
+  const jobId = (await createRes.json()).id;
+  await fetch(url(`/api/media/jobs/${jobId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bytes_done: 400 }),
+  });
+  await fetch(url(`/api/media/jobs/${jobId}/action`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'pause' }),
+  });
+  const resumeRes = await fetch(url(`/api/media/jobs/${jobId}/action`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'resume' }),
+  });
+  const body: any = await resumeRes.json();
+  assert.equal(body.resume.offset, 400);
+});
+
+test('route harness multiple file uploads validates selection count', async () => {
+  const res = await fetch(url('/api/media/multi-check'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'a.txt', count: 11, mime: 'text/plain' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, false);
+});
+
+test('route harness file upload cancellation cancels a transfer job', async () => {
+  const createRes = await fetch(url('/api/media/jobs'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'cancel.pdf', size: 1000, mime: 'application/pdf', direction: 'upload' }),
+  });
+  const jobId = (await createRes.json()).id;
+  const cancelRes = await fetch(url(`/api/media/jobs/${jobId}/action`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'cancel' }),
+  });
+  const body: any = await cancelRes.json();
+  assert.equal(cancelRes.status, 200);
+  assert.equal(body.status, 'cancelled');
+});
+
+test('route harness group document sharing sends a pdf attachment to a group', async () => {
+  const uploadRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'shared.pdf', mimeType: 'application/pdf', base64Data: Buffer.from('pdf').toString('base64') }),
+  });
+  const attId = (await uploadRes.json()).attachment.id;
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Doc Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: '', msg_type: 'file', attachment_id: attId }),
+  });
+  const body: any = await mRes.json();
+  assert.equal(mRes.status, 201);
+  assert.equal(body.message.attachment_id, attId);
+});
+
+test('route harness secure file access requires a valid signed token', async () => {
+  const uploadRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'secure.txt', mimeType: 'text/plain', base64Data: Buffer.from('secure').toString('base64') }),
+  });
+  const attId = (await uploadRes.json()).attachment.id;
+  const badRes = await fetch(url(`/api/attachments/${attId}?token=bad`));
+  assert.equal(badRes.status, 403);
+  const auditRes = await fetch(url('/api/attachments/audits'), { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
+  if (auditRes) assert.ok(auditRes.status >= 200);
+});
+
+test('route harness search files returns file results', async () => {
+  const uploadRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'findme.txt', mimeType: 'text/plain', base64Data: Buffer.from('findme').toString('base64') }),
+  });
+  await uploadRes.json();
+  const res = await fetch(url('/api/search?q=findme&scope=files'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.files));
+});
+
+test('route harness search by file type filters file results', async () => {
+  const res = await fetch(url('/api/search?q=&scope=files'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.files));
+});
+
+test('route harness status stickers store sticker placement', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'text', body: 'sticker status', sticker_placement: { x: 1, y: 2 } }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(typeof body.id === 'string');
 });

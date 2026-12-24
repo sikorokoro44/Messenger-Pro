@@ -126,6 +126,11 @@ export function canDownload(policy: unknown, isChatMember: boolean): boolean {
   return isChatMember;
 }
 
+export function isGalleryMedia(mime: unknown): boolean {
+  const type = String(mime ?? '').toLowerCase();
+  return type.startsWith('image/') || type.startsWith('video/');
+}
+
 export const MULTI_IMAGE_LIMIT = 10;
 
 // Video
