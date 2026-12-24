@@ -1912,9 +1912,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         128: 'invite link returned; src/lib/routeHarness.test.ts (route harness invite link).',
         146: 'mutual contacts returns count and people; src/lib/routeHarness.test.ts (route harness mutual contacts).',
       };
-      const PIECE51_TESTED = new Set([
-        911, 922, 79, 78, 274, 275, 149, 124, 125, 119, 128, 146,
-      ]);
+      const PIECE51_TESTED = new Set([149, 124, 125, 119, 128, 146, 79, 78]);
       const PIECE51_EVIDENCE: Record<number, string> = {
         149: 'all five presence states set and read back; src/lib/routeHarness.test.ts (route harness contact availability).',
         124: 'matching contact returned for a real phone hash; src/lib/routeHarness.test.ts (route harness contact matching).',
