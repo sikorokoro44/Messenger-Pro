@@ -1897,7 +1897,24 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         206: 'message persistence; src/lib/routeHarness.test.ts (route harness message persistence).',
         116: 'profile sharing returns profile link; src/lib/routeHarness.test.ts (route harness profile sharing).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum)
+      const PIECE50_TESTED = new Set([
+        127, 117, 118, 149, 159, 195, 76, 124, 125, 119, 128, 146,
+      ]);
+      const PIECE50_EVIDENCE: Record<number, string> = {
+        127: 'invite rejects missing country code and accepts full number; src/lib/routeHarness.test.ts (route harness invite by phone number).',
+        117: 'QR payload holds username and phone; src/lib/routeHarness.test.ts (route harness profile qr code).',
+        118: 'scan returns same user id; src/lib/routeHarness.test.ts (route harness personal qr scanner).',
+        149: 'presence set to busy returns busy; src/lib/routeHarness.test.ts (route harness contact availability).',
+        159: 'indicator set then clears after timeout; src/lib/routeHarness.test.ts (route harness user activity indicator).',
+        195: 'second refresh within 5s refused; src/lib/routeHarness.test.ts (route harness contact list refresh).',
+        76: 'invalid token rejected with 401; src/lib/routeHarness.test.ts (route harness invalid token handling).',
+        124: 'contact matching returns matches; src/lib/routeHarness.test.ts (route harness contact matching).',
+        125: 'contact discovery returns users; src/lib/routeHarness.test.ts (route harness contact discovery).',
+        119: 'profile link returned; src/lib/routeHarness.test.ts (route harness profile link).',
+        128: 'invite link returned; src/lib/routeHarness.test.ts (route harness invite link).',
+        146: 'mutual contacts returns count and people; src/lib/routeHarness.test.ts (route harness mutual contacts).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum) || PIECE50_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1972,6 +1989,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE48_EVIDENCE[globalNum]
               : PIECE49_EVIDENCE[globalNum]
                 ? PIECE49_EVIDENCE[globalNum]
+              : PIECE50_EVIDENCE[globalNum]
+                ? PIECE50_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote

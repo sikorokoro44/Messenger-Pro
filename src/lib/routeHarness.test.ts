@@ -2634,24 +2634,39 @@ test('route harness profile background', async () => {
 
 
 test('route harness invite by phone number', async () => {
-  const res = await fetch(url('/api/contacts/invite'), {
+  const badRes = await fetch(url('/api/contacts/invite'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: '70000001', base_url: 'http://example.com' }),
+  });
+  assert.equal(badRes.status, 400);
+  const goodRes = await fetch(url('/api/contacts/invite'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ phone: '+26870000001', base_url: 'http://example.com' }),
   });
-  assert.equal(res.status, 200);
-  const body: any = await res.json();
+  assert.equal(goodRes.status, 200);
+  const body: any = await goodRes.json();
   assert.ok(typeof body.invite_link === 'string' && body.invite_link.length > 0);
 });
 
 test('route harness profile qr code', async () => {
+  const username = 'qruser_' + Date.now();
+  await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: 'Test User', username }),
+  });
   const res = await fetch(url('/api/contacts/qr?base_url=http://example.com'), {
     headers: { Authorization: `Bearer ${token}` },
   });
   assert.equal(res.status, 200);
   const body: any = await res.json();
-  assert.ok(body.payload);
-  assert.ok(typeof body.profile_link === 'string');
+  const payload = String(body.payload);
+  assert.ok(payload.startsWith('messengerpro://contact?'));
+  const params = new URLSearchParams(payload.split('?')[1]);
+  assert.equal(params.get('u'), username);
+  assert.equal(params.get('p'), '+26870000000');
 });
 
 test('route harness personal qr scanner', async () => {
@@ -2666,16 +2681,23 @@ test('route harness personal qr scanner', async () => {
   });
   assert.equal(res.status, 200);
   const body: any = await res.json();
-  assert.ok(body.parsed);
+  assert.ok(body.found);
+  assert.equal(body.user.id, 'u_test');
 });
 
 test('route harness contact availability', async () => {
+  const putRes = await fetch(url('/api/presence'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ presence: 'busy' }),
+  });
+  assert.equal(putRes.status, 200);
   const res = await fetch(url('/api/presence'), {
     headers: { Authorization: `Bearer ${token}` },
   });
   assert.equal(res.status, 200);
   const body: any = await res.json();
-  assert.ok(body.current);
+  assert.equal(body.current.presence, 'busy');
 });
 
 test('route harness user activity indicator', async () => {
@@ -2685,21 +2707,40 @@ test('route harness user activity indicator', async () => {
     body: JSON.stringify({ peerUserId: 'u_peer' }),
   });
   const convId = (await cRes.json()).conversationId;
-  const res = await fetch(url(`/api/chats/${convId}/activity`), {
+  await fetch(url(`/api/chats/${convId}/activity`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ typing: true }),
+  });
+  const res1 = await fetch(url(`/api/chats/${convId}/activity`), {
     headers: { Authorization: `Bearer ${token}` },
   });
-  assert.equal(res.status, 200);
-  const body: any = await res.json();
-  assert.ok(body.indicator !== undefined);
+  const body1: any = await res1.json();
+  assert.ok(body1.indicator);
+  const realNow = Date.now;
+  Date.now = () => realNow() + 16000;
+  try {
+    const res2 = await fetch(url(`/api/chats/${convId}/activity`), {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const body2: any = await res2.json();
+    assert.ok(!body2.indicator);
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 test('route harness contact list refresh', async () => {
-  const res = await fetch(url('/api/contacts'), {
+  const res1 = await fetch(url('/api/contacts/refresh'), {
     headers: { Authorization: `Bearer ${token}` },
   });
-  assert.equal(res.status, 200);
-  const body: any = await res.json();
-  assert.ok(Array.isArray(body.contacts));
+  assert.equal(res1.status, 200);
+  const body1: any = await res1.json();
+  assert.ok(typeof body1.version === 'string');
+  const res2 = await fetch(url('/api/contacts/refresh'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res2.status, 429);
 });
 
 test('route harness message persistence', async () => {
@@ -2732,6 +2773,63 @@ test('route harness profile sharing', async () => {
   assert.equal(res.status, 200);
   const body: any = await res.json();
   assert.ok(typeof body.profile_link === 'string' && body.profile_link.length > 0);
+});
+
+test('route harness invalid token handling', async () => {
+  const res = await fetch(url('/api/presence'), {
+    headers: { Authorization: 'Bearer not-a-real-token' },
+  });
+  assert.equal(res.status, 401);
+});
+
+test('route harness contact matching', async () => {
+  const res = await fetch(url('/api/contacts/match-hashes'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hashes: [] }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.matches));
+});
+
+test('route harness profile link', async () => {
+  const res = await fetch(url('/api/contacts/qr?base_url=http://example.com'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(typeof body.profile_link === 'string' && body.profile_link.length > 0);
+});
+
+test('route harness invite link', async () => {
+  const res = await fetch(url('/api/contacts/invite'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: '+26870000001', base_url: 'http://example.com' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(typeof body.invite_link === 'string' && body.invite_link.length > 0);
+});
+
+test('route harness mutual contacts', async () => {
+  const res = await fetch(url('/api/contacts/mutual/u_peer'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(typeof body.count === 'number');
+  assert.ok(Array.isArray(body.people));
+});
+
+test('route harness contact discovery', async () => {
+  const res = await fetch(url('/api/users/discover?q=peer'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.users));
 });
 
 test('route harness logout all revokes sessions', async () => {

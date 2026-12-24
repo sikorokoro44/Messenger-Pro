@@ -5380,14 +5380,17 @@ app.get('/api/contacts/version', requireAuth, (req: AuthedRequest, res) => {
   res.json({ version: contactListVersion(rows), count: rows.length });
 });
 
+const contactRefreshAt = new Map<string, number>();
+
 app.get('/api/contacts/refresh', requireAuth, (req: AuthedRequest, res) => {
   const userId = req.auth!.userId;
-  const settings = db.prepare('SELECT updated_at FROM user_settings WHERE user_id = ?').get(userId) as { updated_at?: string } | undefined;
-  if (!refreshAllowed(settings?.updated_at)) {
+  const last = contactRefreshAt.get(userId);
+  if (last && !refreshAllowed(new Date(last).toISOString())) {
     res.status(429).json({ error: 'Wait a few seconds before you refresh again' });
     return;
   }
   const rows = db.prepare('SELECT * FROM contacts WHERE owner_id = ? ORDER BY is_pinned DESC, sort_order ASC, created_at ASC').all(userId);
+  contactRefreshAt.set(userId, Date.now());
   res.json({ contacts: rows, version: contactListVersion(rows as Array<Record<string, unknown>>) });
 });
 
