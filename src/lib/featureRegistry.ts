@@ -1989,6 +1989,78 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         617: 'forwardSecrecyInfo states a new key per message; src/lib/piece54.test.ts (Piece 54: key rotation, encrypted backup, recovery, forward secrecy and replay).',
         618: 'replaySafe refuses a repeated nonce and accepts a new one; src/lib/piece54.test.ts (Piece 54: key rotation, encrypted backup, recovery, forward secrecy and replay).',
       };
+      const PIECE55_TESTED = new Set([73, 75, 77, 80, 81, 88, 90, 93, 98, 99, 100, 107, 109, 115, 121, 147, 148, 150, 213, 214, 227, 229, 230, 231, 232, 233, 234, 238, 239, 240, 244, 245, 260, 261, 271, 300, 323, 350, 386, 413, 535, 565, 581, 588, 590, 591, 592, 593, 595, 598, 603, 604, 606, 607, 632, 657, 658, 659, 660, 668, 674, 678, 690, 695, 696, 699, 742, 800, 951]);
+      const PIECE55_EVIDENCE: Record<number, string> = {
+        73: 'bad access token refused with 401; src/lib/routeHarness.test.ts (route harness auth guards and token failures).',
+        75: 'failed refresh refused with 401; src/lib/routeHarness.test.ts (route harness auth guards and token failures).',
+        77: 'expired access token refused with 401; src/lib/routeHarness.test.ts (route harness auth guards and token failures).',
+        80: 'logout all revokes the session row; src/lib/routeHarness.test.ts (route harness logout all revokes sessions).',
+        81: 'private route without token refused with 401; src/lib/routeHarness.test.ts (route harness auth guards and token failures).',
+        88: 'riskLevel low/medium/high from failed tries, new device, country change and sessions; src/lib/piece55.test.ts (Piece 55: account risk detection, consents and onboarding).',
+        90: 'audit log list returns the login event; src/lib/routeHarness.test.ts (route harness login audit log list returns logs).',
+        93: 'notification preferences saved and read back; src/lib/routeHarness.test.ts (route harness settings notifications contacts and privacy).',
+        98: 'consent record keeps terms, privacy and accepted time; src/lib/piece55.test.ts (Piece 55: account risk detection, consents and onboarding).',
+        99: 'terms and privacy both required with accepted time kept; src/lib/piece55.test.ts (Piece 55: account risk detection, consents and onboarding).',
+        100: 'onboarding steps and completed flag stored; src/lib/routeHarness.test.ts (route harness onboarded profile and contact preview) and src/lib/piece55.test.ts.',
+        107: 'profile route returns name, username, bio, status, presence, badge and join date; src/lib/routeHarness.test.ts (route harness onboarded profile and contact preview).',
+        109: 'username saved and shown on profile; src/lib/routeHarness.test.ts (route harness onboarded profile and contact preview).',
+        115: 'profile preview returns is_contact flag; src/lib/routeHarness.test.ts (route harness onboarded profile and contact preview).',
+        121: 'contacts permission saved and read back; src/lib/routeHarness.test.ts (route harness settings notifications contacts and privacy).',
+        147: 'profile preview opens shared profile data for a contact; src/lib/routeHarness.test.ts (route harness onboarded profile and contact preview).',
+        148: 'contact list carries phone_e164 and display name; src/lib/routeHarness.test.ts (route harness onboarded profile and contact preview).',
+        150: 'privacy fields last_seen, profile_photo and bio saved and read back; src/lib/routeHarness.test.ts (route harness settings notifications contacts and privacy).',
+        213: 'message list carries sender_name; src/lib/routeHarness.test.ts (route harness message identity and reactions).',
+        214: 'messages carry sender_id for mine and theirs; src/lib/routeHarness.test.ts (route harness message identity and reactions).',
+        227: 'forward copies the message to target conversations; src/lib/routeHarness.test.ts (route harness group message forwarding).',
+        229: 'reply stores reply_to_id; src/lib/routeHarness.test.ts (route harness group message reply stores reply_to_id).',
+        230: 'reply returns quoted reply_preview; src/lib/routeHarness.test.ts (route harness reply carries quoted preview).',
+        231: 'reaction stored per message; src/lib/routeHarness.test.ts (route harness message identity and reactions).',
+        232: 'emoji reaction posts and is returned as a chip; src/lib/routeHarness.test.ts (route harness message identity and reactions).',
+        233: 'same reaction removes it; src/lib/routeHarness.test.ts (route harness message identity and reactions).',
+        234: 'reaction chip shows emoji and count; src/lib/routeHarness.test.ts (route harness message identity and reactions).',
+        238: 'star toggles message_stars; src/lib/routeHarness.test.ts (route harness message star bookmark and starred list).',
+        239: 'starred list includes starred messages; src/lib/routeHarness.test.ts (route harness message star bookmark and starred list).',
+        240: 'starred list works apart from chat and unstar removes it; src/lib/routeHarness.test.ts (route harness message star bookmark and starred list).',
+        244: 'translatePrompt uses target language and translation label; src/lib/piece55.test.ts (Piece 55: message translation request and label).',
+        245: 'formatting parser splits bold, code, links and hashtags; src/lib/messenger.test.ts (Message formatting parser splits bold, italic, code, links, mentions, and hashtags).',
+        260: 'scheduled message stored and listed; src/lib/routeHarness.test.ts (route harness scheduled messages and cancellation).',
+        261: 'scheduled message cancelled and removed from list; src/lib/routeHarness.test.ts (route harness scheduled messages and cancellation).',
+        271: 'typing start event delivered over websocket; src/lib/routeHarness.test.ts (route harness typing indicator real time).',
+        300: 'integrity route returns count and digest over ordered ids; src/lib/routeHarness.test.ts (route harness conversation integrity digest).',
+        323: 'a second video in the same pick is refused; src/lib/piece55.test.ts (Piece 55: video picker keeps one video and voice forward limit).',
+        350: 'voice forward limit five and duplicate targets removed; src/lib/piece55.test.ts (Piece 55: video picker keeps one video and voice forward limit).',
+        386: 'signed download token is checked, bad or expired refused; src/lib/routeHarness.test.ts (route harness signed link no token refused / broken signature refused / expired refused / signed download link returns file).',
+        413: 'transitionAudioCall passes connecting to connected; src/lib/messenger.test.ts (Call states and audio: state machine, quality, mute, routes, constraints, waiting, hold, failures, privacy and blocked callers).',
+        535: 'group audio message stored with media url and duration; src/lib/routeHarness.test.ts (route harness group voice message and group audio message media url and duration).',
+        565: 'group conversation archived into the archived folder; src/lib/routeHarness.test.ts (route harness group archiving).',
+        581: 'community channel created and listed; src/lib/routeHarness.test.ts (route harness community channel creation).',
+        588: 'channel notify level saved as mentions and none; src/lib/routeHarness.test.ts (route harness community channel subscriptions items and join code).',
+        590: 'join code adds an approved member; src/lib/routeHarness.test.ts (route harness community channel subscriptions items and join code).',
+        591: 'event item stored as kind event; src/lib/routeHarness.test.ts (route harness community channel subscriptions items and join code).',
+        592: 'poll item stored as kind poll with metadata; src/lib/routeHarness.test.ts (route harness community channel subscriptions items and join code).',
+        593: 'file item stored as kind file; src/lib/routeHarness.test.ts (route harness community channel subscriptions items and join code).',
+        595: 'community activity feed returns newest items; src/lib/routeHarness.test.ts (route harness community activity feed).',
+        598: 'community report stored with reason and open status; src/lib/routeHarness.test.ts (route harness community channel subscriptions items and join code).',
+        603: 'public keys published and listed, short key refused; src/lib/routeHarness.test.ts (route harness e2ee key publish list and revocation).',
+        604: 'private key fields refused; src/lib/routeHarness.test.ts (route harness e2ee key publish list and revocation).',
+        606: 'device registers its key with device_id; src/lib/routeHarness.test.ts (route harness e2ee key publish list and revocation).',
+        607: 'device key revoked and remaining count returned; src/lib/routeHarness.test.ts (route harness e2ee key publish list and revocation).',
+        632: 'TOTP setup returns secret and otpauth url; src/lib/routeHarness.test.ts (route harness TOTP setup returns secret and otpauth url).',
+        657: 'user report stored as abuse_reports open; src/lib/routeHarness.test.ts (route harness abuse report user message group and community).',
+        658: 'message report stored as abuse_reports open; src/lib/routeHarness.test.ts (route harness abuse report user message group and community).',
+        659: 'group report stored as abuse_reports open; src/lib/routeHarness.test.ts (route harness abuse report user message group and community).',
+        660: 'community report stored as abuse_reports open; src/lib/routeHarness.test.ts (route harness abuse report user message group and community).',
+        668: 'five wrong tries lock for fifteen minutes; src/lib/piece55.test.ts (Piece 55: brute-force lockout and HTML output encoding).',
+        674: 'escapeHtml encodes angle brackets and quotes; src/lib/piece55.test.ts (Piece 55: brute-force lockout and HTML output encoding).',
+        678: 'health response carries HSTS header; src/lib/routeHarness.test.ts (route harness security headers include HSTS).',
+        690: 'privacy matrix change writes a privacy_changed audit event; src/lib/routeHarness.test.ts (route harness security backup privacy export incidents and audit).',
+        695: 'settings backup returns privacy matrix, retention, consents and settings; src/lib/routeHarness.test.ts (route harness security backup privacy export incidents and audit).',
+        696: 'privacy export returns account, counts and privacy matrix; src/lib/routeHarness.test.ts (route harness security backup privacy export incidents and audit).',
+        699: 'security incident needs ten letters and stays open; src/lib/routeHarness.test.ts (route harness security backup privacy export incidents and audit).',
+        742: 'post created with kind, privacy and audience stored on row; src/lib/routeHarness.test.ts (route harness social post creation).',
+        800: 'linked accounts listed, repeat link refused and unlink removes; src/lib/routeHarness.test.ts (route harness social account link controls).',
+        951: 'backup run stored with kind, encrypted mark, count, size and cursor; src/lib/routeHarness.test.ts (route harness cloud media backup run).',
+      };
       const PIECE51_EVIDENCE: Record<number, string> = {
         149: 'all five presence states set and read back; src/lib/routeHarness.test.ts (route harness contact availability).',
         124: 'matching contact returned for a real phone hash; src/lib/routeHarness.test.ts (route harness contact matching).',
@@ -2003,7 +2075,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         274: 'conversation member muted set to 1; src/lib/routeHarness.test.ts (route harness conversation muting).',
         275: 'conversation member muted set back to 0; src/lib/routeHarness.test.ts (route harness conversation unmuting).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum) || PIECE50_TESTED.has(globalNum) || PIECE51_TESTED.has(globalNum) || PIECE52_TESTED.has(globalNum) || PIECE53_TESTED.has(globalNum) || PIECE54_TESTED.has(globalNum)
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum) || PIECE50_TESTED.has(globalNum) || PIECE51_TESTED.has(globalNum) || PIECE52_TESTED.has(globalNum) || PIECE53_TESTED.has(globalNum) || PIECE54_TESTED.has(globalNum) || PIECE55_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -2086,6 +2158,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE53_EVIDENCE[globalNum]
               : PIECE54_EVIDENCE[globalNum]
                 ? PIECE54_EVIDENCE[globalNum]
+              : PIECE55_EVIDENCE[globalNum]
+                ? PIECE55_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote
