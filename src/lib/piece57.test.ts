@@ -214,7 +214,7 @@ test('Piece 57: delete confirmation, highlight, camera, full screen, image save,
   assert.match(chats, /setDeleteTarget\(\{ message: deleteChoiceMsg, scope: 'everyone' \}\)/);
   assert.match(chats, /onClick=\{\(\) => void confirmDeleteMessage\(\)\}/);
   // Search highlight and focus.
-  assert.match(chats, /highlightedMessageId === m\.id \? 'ring-2/);
+  assert.match(chats, /isHighlightedMessage\(m\.id, highlightedMessageId\) \? 'ring-2/);
   assert.match(chats, /const focusQuery = focusId \? `&focus=\$\{encodeURIComponent\(focusId\)\}`/);
   assert.match(chats, /setHighlightedMessageId\(/);
   // Camera capture and video recording source for the chat.

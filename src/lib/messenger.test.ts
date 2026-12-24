@@ -7084,59 +7084,77 @@ test('key 552 event scheduling rejects bad past and reversed times', async () =>
   assert.equal(g.eventError('2026-12-23T10:00:00.000Z', '2026-12-23T11:00:00.000Z', now), null);
 });
 
-test('new batch event invitations', async () => {
-  const g = await import('./groupExtras');
-  assert.equal(g.normalizeAttendance('going'), 'going');
-  assert.equal(g.ATTENDANCE_STATES.length, 3);
+test('key 553 event invitations map replies to invite states', async () => {
+  const s = await import('./scheduling');
+  assert.equal(s.eventInviteState('accepted'), 'going');
+  assert.equal(s.eventInviteState('maybe'), 'maybe');
+  assert.equal(s.eventInviteState('declined'), 'not_going');
+  assert.equal(s.eventInviteState(''), 'invited');
 });
 
-test('new batch event reminders', async () => {
+test('key 554 event reminders compute reminder time and due state', async () => {
   const g = await import('./groupExtras');
   assert.equal(g.eventReminderTime('2026-12-23T10:00:00.000Z', 30), '2026-12-23T09:30:00.000Z');
+  assert.equal(g.eventReminderTime('bad', 30), '');
+  assert.equal(g.eventReminderDue({ remind_at: '2026-12-23T09:30:00.000Z', reminded: false }, new Date('2026-12-23T09:31:00.000Z').getTime()), true);
 });
 
-test('new batch event attendance', async () => {
+test('key 555 event attendance counts going maybe and not going', async () => {
   const g = await import('./groupExtras');
-  const summary = g.eventSummary({ starts_at: '2026-12-23T10:00:00.000Z' }, [{ state: 'going' }, { state: 'maybe' }]);
+  const summary = g.eventSummary({ starts_at: '2026-12-23T10:00:00.000Z' }, [{ state: 'going' }, { state: 'maybe' }, { state: 'not_going' }]);
   assert.equal(summary.going, 1);
   assert.equal(summary.maybe, 1);
+  assert.equal(summary.not_going, 1);
+  assert.equal(g.normalizeAttendance('bad'), 'not_going');
 });
 
-test('new batch group calendar', async () => {
+test('key 556 group calendar lists events in range and excludes outside range', async () => {
   const g = await import('./groupExtras');
-  const entries = g.calendarEntries([{ starts_at: '2026-12-23T10:00:00.000Z', title: 'Meet' }], '2026-12-01', '2026-12-31');
-  assert.equal(entries.length, 1);
+  const entries = g.calendarEntries([
+    { starts_at: '2026-12-23T10:00:00.000Z', title: 'Meet' },
+    { starts_at: '2027-01-05T10:00:00.000Z', title: 'Later' },
+  ], '2026-12-01', '2026-12-31');
+  assert.deepEqual(entries.map((e: any) => e.title), ['Meet']);
+  assert.deepEqual(g.calendarEntries([], '2026-12-01', '2026-12-31'), []);
 });
 
-test('new batch status duration settings', async () => {
+test('key 709 status duration settings accept 6 12 and 24 hours', async () => {
   const s = await import('./status');
   assert.equal(s.normalizeStatusDuration(12), 12);
+  assert.equal(s.normalizeStatusDuration(999), 24);
   assert.equal(s.isValidStatusDuration(6), true);
+  assert.equal(s.isValidStatusDuration(5), false);
 });
 
-test('new batch status audience selection', async () => {
+test('key 711 status audience selection lets contacts see and blocks strangers', async () => {
   const s = await import('./status');
   assert.equal(s.isInAudience({ user_id: 'u1', audience: 'all_contacts' }, 'u2', ['u2']), true);
+  assert.equal(s.isInAudience({ user_id: 'u1', audience: 'all_contacts' }, 'u3', ['u2']), false);
 });
 
-test('new batch contacts status audience', async () => {
+test('key 712 contacts status audience allows contacts and rejects others', async () => {
   const s = await import('./status');
   assert.equal(s.canViewStatus({ user_id: 'u1', audience: 'contacts' }, 'u2', ['u2']), true);
+  assert.equal(s.canViewStatus({ user_id: 'u1', audience: 'contacts' }, 'u3', ['u2']), false);
 });
 
-test('new batch custom status audience', async () => {
+test('key 713 custom status audience allows listed viewers only', async () => {
   const s = await import('./status');
   assert.equal(s.statusVisibleTo({ user_id: 'u1', audience: 'custom', allowed: ['u2'] }, 'u2'), true);
+  assert.equal(s.statusVisibleTo({ user_id: 'u1', audience: 'custom', allowed: ['u2'] }, 'u3'), false);
 });
 
-test('new batch status privacy exceptions', async () => {
+test('key 714 status privacy exceptions hide status from excluded contacts', async () => {
   const s = await import('./status');
-  assert.equal(s.audienceAllows({ user_id: 'u1', audience: 'all_contacts' }, 'u2', ['u2']), true);
+  const status = { user_id: 'u1', audience: 'contacts_except' };
+  assert.equal(s.audienceAllows(status, 'u2', ['u2', 'u3'], ['u2']), false);
+  assert.equal(s.audienceAllows(status, 'u3', ['u2', 'u3'], ['u2']), true);
 });
 
-test('new batch status viewer list', async () => {
+test('key 715 status viewer list returns allowed viewers and empty list', async () => {
   const s = await import('./status');
-  assert.deepEqual(s.statusAudienceList({ audience: 'contacts', allowed: ['u2'] }), ['u2']);
+  assert.deepEqual(s.statusAudienceList({ audience: 'contacts', allowed: ['u2', 'u3'] }), ['u2', 'u3']);
+  assert.deepEqual(s.statusAudienceList({ audience: 'contacts' }), []);
 });
 
 test('new batch status view notifications', async () => {
@@ -7946,4 +7964,71 @@ test('key 288 read chat filter keeps unread chats and drops read chats', async (
   ];
   const result = c.filterChats(chats as any, 'unread');
   assert.deepEqual(result.map((x: any) => x.id), ['unread']);
+});
+
+test('key 226 message deletion confirmation asks for both delete scopes and rejects bad scope', async () => {
+  const m = await import('./messageEdit');
+  assert.equal(m.deleteNeedsConfirmation('me'), true);
+  assert.equal(m.deleteNeedsConfirmation('everyone'), true);
+  assert.equal(m.deleteNeedsConfirmation('bad'), false);
+  const forMe = m.deleteConfirmation('me');
+  assert.equal(forMe.title, 'Delete message for you?');
+  assert.equal(forMe.confirmLabel, 'Delete for me');
+  const forEveryone = m.deleteConfirmation('everyone');
+  assert.match(forEveryone.detail, /everyone in this chat/i);
+  assert.equal(forEveryone.confirmLabel, 'Delete for everyone');
+  assert.equal(m.deleteConfirmation('bad').needsConfirmation, false);
+});
+
+test('key 243 message sharing builds payload and rejects an empty message', async () => {
+  const sh = await import('./messageShare');
+  const payload = sh.buildMessageSharePayload({ sender_name: 'Sam', body: '  Hello  ' });
+  assert.equal(payload.canShare, true);
+  assert.equal(payload.title, 'Share message');
+  assert.equal(payload.text, 'Sam: Hello');
+  const empty = sh.buildMessageSharePayload({ body: '   ' });
+  assert.equal(empty.canShare, false);
+  assert.equal(empty.text, '');
+});
+
+test('key 289 archived chat filter keeps archived chats and drops active chats', async () => {
+  const c = await import('./chatTools');
+  const chats = [
+    { id: 'archived', is_archived: true },
+    { id: 'active', is_archived: false },
+  ];
+  const result = c.filterChats(chats as any, 'archived');
+  assert.deepEqual(result.map((x: any) => x.id), ['archived']);
+});
+
+test('key 297 search result highlighting marks only the opened message', async () => {
+  const c = await import('./chatTools');
+  assert.equal(c.isHighlightedMessage('m1', 'm1'), true);
+  assert.equal(c.isHighlightedMessage('m2', 'm1'), false);
+  assert.equal(c.isHighlightedMessage('m1', null), false);
+});
+
+test('key 343 recording waveform builds clamped bars and handles empty samples', async () => {
+  const v = await import('./voiceMessage');
+  assert.deepEqual(v.buildWaveform([0, 255], 2), [4, 40]);
+  assert.equal(v.buildWaveform([0, 255]).length, 20);
+  assert.deepEqual(v.buildWaveform([], 3), [4, 4, 4]);
+});
+
+test('key 356 background recording protection stops the indicator on stop', async () => {
+  const m = await import('./media');
+  const live = m.recordingIndicator('2026-12-22T10:00:00Z', null, new Date('2026-12-22T10:00:07Z'));
+  assert.equal(live.recording, true);
+  assert.equal(live.seconds, 7);
+  const stopped = m.recordingIndicator('2026-12-22T10:00:00Z', '2026-12-22T10:00:05Z', new Date('2026-12-22T10:00:20Z'));
+  assert.equal(stopped.recording, false);
+  assert.equal(stopped.seconds, 5);
+});
+
+test('key 357 audio compression normalizes bitrate and falls back to 64', async () => {
+  const m = await import('./media');
+  assert.equal(m.normalizeBitrate(128), 128);
+  assert.equal(m.normalizeBitrate(32), 32);
+  assert.equal(m.normalizeBitrate(50), 64);
+  assert.equal(m.normalizeBitrate('bad'), 64);
 });

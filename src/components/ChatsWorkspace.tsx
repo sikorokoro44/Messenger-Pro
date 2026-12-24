@@ -52,13 +52,17 @@ import {
   Code,
   List,
   ListOrdered,
+  Share2,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { isGalleryMedia } from '../lib/media';
 import { filterMessages } from '../lib/groupExtras';
+import { isHighlightedMessage } from '../lib/chatTools';
 import { useT, useLanguage, t, getDeviceLanguage, formatDate, formatTime, formatDateTime, formatTemplate } from '../i18n';
 import { decryptE2eeMessage, isSuspiciousUrl } from '../lib/crypto';
 import { parseMessageFormatting, extractUrls, isValidLinkUrl, trimDraft, capDrafts } from '../lib/messageFormat';
+import { deleteNeedsConfirmation } from '../lib/messageEdit';
+import { buildMessageSharePayload } from '../lib/messageShare';
 import {
   E2EE_ALGORITHM,
   bytesToBase64,
@@ -93,7 +97,7 @@ import { compressImageFile, formatSavedBytes } from '../lib/imageCompression';
 import { addSessionSavedBytes, imageQualityForDataSaver, readSessionSavedBytes } from '../lib/dataSaver';
 import { messageCacheKey, readCachedJson, writeCachedJson } from '../lib/offlineCache';
 import { isBrowserOnline, normalizeOfflineQueuedMessage, getClientId, sortOfflineQueue, markOfflineMessageAttempt, markOfflineMessageFailed, retryOfflineMessage, OFFLINE_QUEUE_LIMIT, enqueueOfflineMessage, removeOfflineMessage } from '../lib/offlineQueue';
-import { formatVoiceDuration, isSpeechRecognitionSupported, shouldShowTranscriptionButton, isVoiceMessage, shouldWarnVoiceSize, voiceSizeLabel } from '../lib/voiceMessage';
+import { buildWaveform, formatVoiceDuration, isSpeechRecognitionSupported, shouldShowTranscriptionButton, isVoiceMessage, shouldWarnVoiceSize, voiceSizeLabel } from '../lib/voiceMessage';
 import type { OfflineQueuedMessage } from '../lib/offlineQueue';
 import { ImageEditorModal } from './ImageEditorModal';
 import { WhatsAppImportView } from './WhatsAppImportView';
@@ -1451,10 +1455,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
         const draw = () => {
           if (!voiceAnalyserRef.current) return;
           voiceAnalyserRef.current.getByteFrequencyData(data);
-          const bars = Array.from({ length: 20 }, (_, i) => {
-            const v = data[Math.floor((i / 20) * data.length)] || 0;
-            return Math.max(4, Math.round((v / 255) * 40));
-          });
+          const bars = buildWaveform(data);
           setVoiceWaveform(bars);
           voiceAnimFrameRef.current = requestAnimationFrame(draw);
         };
@@ -2415,7 +2416,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                     <div
                       id={`msg-${m.id}`}
                       className={`bubble-row flex flex-col rounded-2xl ${isMine ? 'items-end' : 'items-start'} ${
-                        highlightedMessageId === m.id ? 'ring-2 ring-[var(--accent-color)] ring-offset-2 ring-offset-transparent bg-[color-mix(in_srgb,var(--accent-color)_8%,transparent)] px-1 py-1' : ''
+                        isHighlightedMessage(m.id, highlightedMessageId) ? 'ring-2 ring-[var(--accent-color)] ring-offset-2 ring-offset-transparent bg-[color-mix(in_srgb,var(--accent-color)_8%,transparent)] px-1 py-1' : ''
                       }`}
                     >
                       {selectMode && (
@@ -3024,6 +3025,30 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                                 className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
                               >
                                 <Copy className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={t("Share message")}
+                                onClick={async () => {
+                                  const payload = buildMessageSharePayload({ body: displayBody, sender_name: m.sender_name });
+                                  if (!payload.canShare) {
+                                    showActionNotice(t('Nothing to share.'));
+                                    return;
+                                  }
+                                  try {
+                                    if (typeof navigator !== 'undefined' && typeof (navigator as any).share === 'function') {
+                                      await (navigator as any).share({ title: payload.title, text: payload.text });
+                                    } else {
+                                      const ok = await copyToClipboard(payload.text);
+                                      showActionNotice(ok ? t('Message copied.') : t('Could not copy this message.'));
+                                    }
+                                  } catch {
+                                    // User cancelled the share sheet.
+                                  }
+                                }}
+                                className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-2)] text-ink-3"
+                              >
+                                <Share2 className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 type="button"
@@ -4163,7 +4188,7 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
       )}
 
       {/* Delete Message Confirmation Modal */}
-      {deleteTarget && (
+      {deleteTarget && deleteNeedsConfirmation(deleteTarget.scope) && (
         <div role="dialog" aria-modal="true" aria-label={t("Confirm delete")} className="sheet-overlay" onClick={() => setDeleteTarget(null)}>
           <div className="sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <h2 className="font-display text-lg font-bold">

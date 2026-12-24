@@ -191,3 +191,7 @@ export function counterSummary(rows: readonly ChatRow[] | null | undefined): { c
     archived: list.filter(isArchived).length,
   };
 }
+
+export function isHighlightedMessage(messageId: unknown, highlightedId: unknown): boolean {
+  return Boolean(highlightedId) && String(messageId ?? '') === String(highlightedId ?? '');
+}

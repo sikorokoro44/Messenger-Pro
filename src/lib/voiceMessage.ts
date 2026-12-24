@@ -127,3 +127,13 @@ export function voiceStateTransition(from: VoiceRecordingStatus, action: string)
       return from;
   }
 }
+
+export function buildWaveform(samples: ArrayLike<number> | null | undefined, bars = 20): number[] {
+  const count = Math.max(1, Math.floor(Number(bars) || 20));
+  const list = Array.from(samples ?? [], (value) => Number(value) || 0);
+  if (!list.length) return Array.from({ length: count }, () => 4);
+  return Array.from({ length: count }, (_, i) => {
+    const value = list[Math.floor((i / count) * list.length)] || 0;
+    return Math.max(4, Math.round((value / 255) * 40));
+  });
+}

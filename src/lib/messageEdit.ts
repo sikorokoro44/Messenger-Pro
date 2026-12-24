@@ -194,6 +194,33 @@ export function buildEditPayload(message: any, newBody: string): { body: string 
   return { body: String(newBody ?? '').trim() };
 }
 
+
+export function deleteNeedsConfirmation(scope: unknown): boolean {
+  const value = String(scope ?? '').trim().toLowerCase();
+  return value === 'me' || value === 'everyone';
+}
+
+export function deleteConfirmation(scope: unknown): { needsConfirmation: boolean; title: string; detail: string; confirmLabel: string } {
+  const value = String(scope ?? '').trim().toLowerCase();
+  if (value === 'me') {
+    return {
+      needsConfirmation: true,
+      title: 'Delete message for you?',
+      detail: 'This message is hidden only for you. Other people still see it.',
+      confirmLabel: 'Delete for me',
+    };
+  }
+  if (value === 'everyone') {
+    return {
+      needsConfirmation: true,
+      title: 'Delete message for everyone?',
+      detail: 'This message is replaced with a deleted notice for everyone in this chat.',
+      confirmLabel: 'Delete for everyone',
+    };
+  }
+  return { needsConfirmation: false, title: '', detail: '', confirmLabel: '' };
+}
+
 export default {
   EDIT_WINDOW_MS,
   EDIT_WINDOW_MINUTES,
@@ -208,4 +235,6 @@ export default {
   deleteForMeLocally,
   isHiddenForUser,
   canDeleteForEveryone,
+  deleteNeedsConfirmation,
+  deleteConfirmation,
 };
