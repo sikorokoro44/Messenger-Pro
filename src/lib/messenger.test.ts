@@ -6996,63 +6996,92 @@ test('key 490 call accessibility merges speaker boost and captions', async () =>
   assert.equal(defaults.captions, false);
 });
 
-test('new batch low-bandwidth calling', async () => {
+test('key 491 low-bandwidth calling switches to audio only on poor quality', async () => {
   const c = await import('./callExtras');
   assert.equal(c.shouldUseAudioOnly('poor', {}), true);
+  assert.equal(c.shouldUseAudioOnly('good', {}), false);
+  assert.equal(c.shouldUseAudioOnly('good', { low_bandwidth: true }), true);
+  assert.equal(c.webrtcPolicy('poor').video, false);
 });
 
-test('new batch call network diagnostics', async () => {
+test('key 492 call network diagnostics report poor relay and good direct', async () => {
   const c = await import('./callExtras');
-  const diag = c.buildDiagnostics({ rtt_ms: 400, loss_pct: 5 }, [{ urls: 'turn:example' }]);
-  assert.equal(diag.quality, 'poor');
-  assert.equal(diag.relay, true);
+  const poor = c.buildDiagnostics({ rtt_ms: 400, loss_pct: 5 }, [{ urls: 'turn:example' }]);
+  assert.equal(poor.quality, 'poor');
+  assert.equal(poor.relay, true);
+  assert.match(poor.advice, /weak/i);
+  const good = c.buildDiagnostics({ rtt_ms: 50, loss_pct: 0 }, [{ urls: 'stun:example' }]);
+  assert.equal(good.quality, 'good');
+  assert.equal(good.relay, false);
 });
 
-test('new batch group message pinning', async () => {
+test('key 541 group message pinning checks permission limit and order', async () => {
   const g = await import('./groupExtras');
   assert.equal(g.canPin(['pin_messages'], true), true);
+  assert.equal(g.canPin(['send_messages'], true), false);
+  assert.equal(g.canPin(['pin_messages'], false), false);
   assert.equal(g.pinLimitReached(['a', 'b', 'c', 'd', 'e'], 5), true);
+  assert.equal(g.pinLimitReached(['a'], 5), false);
   assert.deepEqual(g.orderPins([{ created_at: '2026-12-22T10:00:00Z' }, { created_at: '2026-12-22T09:00:00Z' }]).map((p: any) => p.created_at), ['2026-12-22T10:00:00Z', '2026-12-22T09:00:00Z']);
 });
 
-test('new batch announcement permissions', async () => {
+test('key 543 announcement permissions check permission and body limits', async () => {
   const g = await import('./groupExtras');
   assert.equal(g.canAnnounce(['send_announcements']), true);
+  assert.equal(g.canAnnounce(['send_messages']), false);
   assert.equal((g.announcementBody('') as any).error, 'Write the announcement first');
+  assert.equal((g.announcementBody({ text: 'x'.repeat(2001) }) as any).error, 'Keep the announcement under 2000 letters');
+  assert.deepEqual(g.announcementBody({ text: '  Hello  ' }), { text: 'Hello' });
 });
 
-test('new batch group mentions', async () => {
+test('key 544 group mentions collect everyone and here mentions', async () => {
   const g = await import('./groupExtras');
-  assert.deepEqual(g.parseMentions('hi @thabo').all, ['thabo']);
+  const mentions = g.parseMentions('hi @all and @everyone and @here');
+  assert.deepEqual(mentions.groups, ['all', 'everyone', 'here']);
+  assert.equal(g.mentionNotice('hi @all', 'Sipho'), 'Sipho mentioned @all');
+});
+
+test('key 545 member mentions find member names and ignore plain text', async () => {
+  const g = await import('./groupExtras');
+  const mentions = g.parseMentions('hi @thabo and @sipho');
+  assert.deepEqual(mentions.members, ['thabo', 'sipho']);
   assert.equal(g.mentionNotice('hi @thabo', 'Sipho'), 'Sipho mentioned @thabo');
-});
-
-test('new batch member mentions', async () => {
-  const g = await import('./groupExtras');
   assert.equal(g.mentionNotice('hello', 'Sipho'), null);
 });
 
-test('new batch role mentions', async () => {
+test('key 546 role mentions collect admin and moderator roles', async () => {
   const g = await import('./groupExtras');
-  assert.equal(g.normalizeNotifyLevel('mentions'), 'mentions');
-  assert.equal(g.shouldNotify('mentions', true), true);
+  const mentions = g.parseMentions('hi @admin and @moderator and @thabo');
+  assert.deepEqual(mentions.roles, ['admin', 'moderator']);
+  assert.deepEqual(mentions.members, ['thabo']);
+  assert.equal(g.mentionNotice('hi @admin', 'Sipho'), 'Sipho mentioned @admin');
 });
 
-test('new batch poll closing', async () => {
+test('key 550 poll closing closes at time and allows author or moderator', async () => {
   const g = await import('./groupExtras');
-  assert.equal(g.pollClosed('2026-12-22T10:00:00.000Z', new Date('2026-12-22T12:00:00.000Z').getTime()), true);
+  const now = new Date('2026-12-22T12:00:00.000Z').getTime();
+  assert.equal(g.pollClosed('2026-12-22T10:00:00.000Z', now), true);
+  assert.equal(g.pollClosed('2026-12-23T10:00:00.000Z', now), false);
   assert.equal(g.canClosePoll('author', 'author', false), true);
+  assert.equal(g.canClosePoll('author', 'other', false), false);
+  assert.equal(g.canClosePoll('author', 'other', true), true);
 });
 
-test('new batch group events', async () => {
+test('key 551 group events validate times and fire due reminders', async () => {
   const g = await import('./groupExtras');
-  assert.equal(g.eventError('2026-12-23T10:00:00.000Z', '2026-12-23T11:00:00.000Z', new Date('2026-12-22T12:00:00.000Z').getTime()), null);
+  const now = new Date('2026-12-22T12:00:00.000Z').getTime();
+  assert.equal(g.eventError('2026-12-23T10:00:00.000Z', '2026-12-23T11:00:00.000Z', now), null);
   assert.equal(g.eventReminderDue({ remind_at: '2026-12-23T09:40:00.000Z', reminded: false }, new Date('2026-12-23T09:45:00.000Z').getTime()), true);
+  assert.equal(g.eventReminderDue({ remind_at: '2026-12-23T09:40:00.000Z', reminded: true }, new Date('2026-12-23T09:45:00.000Z').getTime()), false);
 });
 
-test('new batch event scheduling', async () => {
+test('key 552 event scheduling rejects bad past and reversed times', async () => {
   const g = await import('./groupExtras');
-  assert.equal(g.eventError('bad', null, new Date('2026-12-22T12:00:00.000Z').getTime()), 'Choose a date and time');
+  const now = new Date('2026-12-22T12:00:00.000Z').getTime();
+  assert.equal(g.eventError('bad', null, now), 'Choose a date and time');
+  assert.equal(g.eventError('2026-12-22T11:00:00.000Z', null, now), 'Choose a time in the future');
+  assert.equal(g.eventError('2026-12-23T10:00:00.000Z', '2026-12-23T09:00:00.000Z', now), 'The end time must be after the start');
+  assert.equal(g.eventError('2026-12-23T10:00:00.000Z', '2026-12-23T11:00:00.000Z', now), null);
 });
 
 test('new batch event invitations', async () => {
@@ -7866,4 +7895,55 @@ test('key 212 message grouping buckets messages by day and labels empty dates ol
   assert.equal(c.dateBucket('2026-12-21T08:00:00Z', now), 'Yesterday');
   assert.equal(c.dateBucket('2019-01-01T08:00:00Z', now), 'January 1, 2019');
   assert.equal(c.dateBucket('', now), 'Older');
+});
+
+test('key 249 strikethrough text parses tilde text and ignores unclosed tilde', async () => {
+  const m = await import('./messageFormat');
+  const segments = m.parseMessageFormatting('~gone~');
+  assert.deepEqual(segments, [{ type: 'strike', value: 'gone' }]);
+  const plain = m.parseMessageFormatting('~gone');
+  assert.equal(plain.some((s: any) => s.type === 'strike'), false);
+});
+
+test('key 251 bulleted lists parse dash lines and keep plain lines as text', async () => {
+  const m = await import('./messageFormat');
+  const segments = m.parseMessageFormatting('- one\n- two');
+  const bullets = segments.filter((s: any) => s.type === 'bullet').map((s: any) => s.value);
+  assert.deepEqual(bullets, ['one', 'two']);
+  const plain = m.parseMessageFormatting('one');
+  assert.equal(plain.some((s: any) => s.type === 'bullet'), false);
+});
+
+test('key 252 numbered lists parse numbered lines and keep markers', async () => {
+  const m = await import('./messageFormat');
+  const segments = m.parseMessageFormatting('1. one\n2. two');
+  const numbers = segments.filter((s: any) => s.type === 'number').map((s: any) => ({ value: s.value, marker: s.marker }));
+  assert.deepEqual(numbers, [{ value: 'one', marker: '1' }, { value: 'two', marker: '2' }]);
+  const plain = m.parseMessageFormatting('one');
+  assert.equal(plain.some((s: any) => s.type === 'number'), false);
+});
+
+test('key 267 pending message queue stores and removes queued messages', async () => {
+  const q = await import('./offlineQueue');
+  const queue = q.enqueueOfflineMessage([], { id: 'm1', conversationId: 'c1', body: 'hi', createdAt: '2026-12-22T10:00:00Z' });
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].status, 'queued');
+  assert.equal(q.removeOfflineMessage(queue, 'm1').length, 0);
+  const limited = q.enqueueOfflineMessageWithLimit(
+    [{ id: 'a', conversationId: 'c1', body: 'a', createdAt: '2026-12-22T10:00:00Z' }],
+    { id: 'b', conversationId: 'c1', body: 'b', createdAt: '2026-12-22T10:01:00Z' },
+    1,
+  );
+  assert.deepEqual(limited.queue.map((x: any) => x.id), ['b']);
+  assert.deepEqual(limited.dropped.map((x: any) => x.id), ['a']);
+});
+
+test('key 288 read chat filter keeps unread chats and drops read chats', async () => {
+  const c = await import('./chatTools');
+  const chats = [
+    { id: 'unread', unread_count: 2 },
+    { id: 'read', unread_count: 0 },
+  ];
+  const result = c.filterChats(chats as any, 'unread');
+  assert.deepEqual(result.map((x: any) => x.id), ['unread']);
 });
