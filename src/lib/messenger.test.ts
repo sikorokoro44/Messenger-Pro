@@ -6731,3 +6731,41 @@ test('Piece 25: delete-for-everyone path', () => {
   const out: any = deleteForEveryone(msg);
   assert.equal(out.deleted_for_everyone, true);
 });
+
+test('new batch phone formatting', () => {
+  assert.equal(normalizePhoneE164('+1', '415 555 0101'), '+14155550101');
+  assert.ok(formatPhoneDisplay('+14155550101').length > 0);
+});
+
+test('new batch account roles', () => {
+  assert.deepEqual(ROLES, ['user', 'moderator', 'admin']);
+  assert.equal(normalizeRole('Admin'), 'admin');
+  assert.equal(normalizeRole('nonsense'), 'user');
+  assert.equal(roleRank('admin'), 3);
+  assert.equal(roleRank('user'), 1);
+});
+
+test('new batch profile photo cropping and compression', () => {
+  assert.deepEqual(calculateImageDimensions(3200, 2400, 1600), { width: 1600, height: 1200 });
+  assert.equal(shouldCompressImage('image/jpeg', 100000), true);
+  assert.equal(shouldCompressImage('image/gif', 100000), false);
+});
+
+test('new batch contact phone details', () => {
+  const phones = extractNormalizedPhonesFromText('Call +1 415 555 0101 or +44 7700 900103');
+  assert.ok(Array.isArray(phones));
+});
+
+test('new batch online status privacy', () => {
+  assert.equal(canShowLastSeen('everyone', false), true);
+  assert.equal(canShowLastSeen('contacts', false), false);
+  assert.equal(canShowLastSeen('nobody', false), false);
+});
+
+test('new batch presence statuses', () => {
+  assert.equal(normalizePresence('Online'), 'available');
+  assert.equal(normalizePresence('busy'), 'busy');
+  assert.equal(normalizePresence('away'), 'away');
+  assert.equal(normalizePresence('invisible'), 'invisible');
+  assert.equal(normalizePresence('zzz'), 'available');
+});

@@ -334,3 +334,12 @@ test('route-style recording indicator shows recording a voice note', () => {
 test('route-style sending indicator shows sending a file', () => {
   assert.equal(S.activityIndicator({ uploading: true }), 'Sending a file');
 });
+
+test('new batch user activity indicator', () => {
+  assert.equal(S.activityIndicator({ typing: true }), 'Typing');
+});
+
+test('new batch contact groups', () => {
+  const groups = C.duplicateGroups([{ phone_e164: '+1' } as any, { phone_e164: '+1' } as any]);
+  assert.equal(groups.length, 1);
+});

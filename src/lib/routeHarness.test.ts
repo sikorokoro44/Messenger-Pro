@@ -9130,3 +9130,72 @@ test('route harness contact data deletion schedules deletion', async () => {
   assert.equal(res.status, 200);
   assert.equal(body.scheduled, true);
 });
+
+test('route harness account suspension', async () => {
+  db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(userId);
+  try {
+  const res = await fetch(url('/api/admin/accounts/u_peer/suspend'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: 'Spam' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+  assert.equal(body.reason, 'Spam');
+  } finally {
+    db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(userId);
+  }
+});
+
+test('route harness account deletion confirmation', async () => {
+  const res = await fetch(url('/api/auth/account/delete'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.scheduled, true);
+});
+
+test('route harness deletion grace period', async () => {
+  const res = await fetch(url('/api/account/grace'), { headers: { Authorization: `Bearer ${token}` } });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.grace_days, 30);
+  assert.ok(typeof body.days_left === 'number');
+});
+
+test('route harness account restoration', async () => {
+  await fetch(url('/api/auth/account/delete'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  const res = await fetch(url('/api/account/restore'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.status, 'active');
+});
+
+test('route harness account status', async () => {
+  const res = await fetch(url('/api/account/summary'), { headers: { Authorization: `Bearer ${token}` } });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.summary.status, 'active');
+});
+
+test('route harness user timezone', async () => {
+  const res = await fetch(url('/api/account/timezone'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ timezone: 'Africa/Mbabane' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.timezone, 'Africa/Mbabane');
+});
