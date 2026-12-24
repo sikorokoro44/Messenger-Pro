@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { signAccessToken, signDownloadToken } from '../../server/authCrypto.js';
 import { formatBytes } from './storage.js';
+import { conversationDigest } from './social.js';
 
 const db = new Database(':memory:');
 let counter = 0;
@@ -424,6 +425,20 @@ mock.module('../../server/db', {
           sha256 TEXT PRIMARY KEY,
           reason TEXT NOT NULL,
           added_by TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS saved_messages (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          message_id TEXT NOT NULL,
+          folder_id TEXT,
+          note TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS saved_folders (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          name TEXT NOT NULL,
           created_at TEXT NOT NULL
         );
       `);
@@ -3306,6 +3321,205 @@ test('route harness report community', async () => {
   const row: any = db.prepare('SELECT target_type, target_id FROM abuse_reports WHERE id = ?').get(body.id);
   assert.equal(row.target_type, 'community');
   assert.equal(row.target_id, 'comm_54');
+});
+
+test('route harness search by keyword', async () => {
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO conversations (id, type, title, created_by, created_at) VALUES (?,?,?,?,?)')
+    .run('c_295', 'group', 'Keyword check', userId, now);
+  db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, last_read_at, joined_at) VALUES (?,?,?,?,?)')
+    .run('c_295', userId, 'owner', now, now);
+  const ins = db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at) VALUES (?,?,?,?,?,?)');
+  ins.run('m_295_hit', 'c_295', 'u_peer', 'kiwifruitkeyword in this one', 'text', now);
+  ins.run('m_295_miss', 'c_295', 'u_peer', 'bananas only here', 'text', now);
+  const res = await fetch(url('/api/search?q=kiwifruitkeyword'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  const ids = body.messages.map((m: any) => m.id);
+  assert.ok(ids.includes('m_295_hit'), 'message with the keyword must be found');
+  assert.equal(ids.includes('m_295_miss'), false, 'message without the keyword must not be found');
+});
+
+test('route harness conversation integrity digest', async () => {
+  const res = await fetch(url('/api/chats/c_295/integrity'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  const rows = db.prepare('SELECT id FROM messages WHERE conversation_id = ? ORDER BY created_at ASC').all('c_295') as Array<{ id: string }>;
+  assert.equal(body.count, rows.length);
+  assert.equal(body.digest, conversationDigest(rows.map((r) => r.id)));
+});
+
+test('route harness account data export', async () => {
+  const res = await fetch(url('/api/auth/export'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.account.id, userId);
+  assert.ok(body.settings && typeof body.settings === 'object', 'settings included');
+  assert.ok(Array.isArray(body.contacts) && body.contacts.length >= 1, 'contacts included');
+  assert.ok(Array.isArray(body.messages) && body.messages.length >= 1, 'messages included');
+  assert.ok(body.exportedAt, 'export has a timestamp');
+});
+
+test('route harness consent stored with time', async () => {
+  const put = await fetch(url('/api/account/consent'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ terms: true, privacy: true }),
+  });
+  assert.equal(put.status, 200);
+  const putBody: any = await put.json();
+  assert.equal(putBody.consent.terms, true);
+  assert.equal(putBody.consent.privacy, true);
+  assert.ok(putBody.consent.accepted_at, 'accepted_at is set');
+  const row: any = db.prepare('SELECT consent_json FROM users WHERE id = ?').get(userId);
+  const saved = JSON.parse(row.consent_json);
+  assert.equal(saved.terms, true);
+  assert.equal(saved.privacy, true);
+  assert.ok(saved.accepted_at, 'time stored in the database');
+});
+
+test('route harness consent needs both terms and privacy', async () => {
+  const one = await fetch(url('/api/account/consent'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ terms: true, privacy: false }),
+  });
+  assert.equal(one.status, 200);
+  const oneBody: any = await one.json();
+  assert.equal(oneBody.complete, false, 'terms alone is not complete');
+  const both = await fetch(url('/api/account/consent'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ terms: true, privacy: true }),
+  });
+  const bothBody: any = await both.json();
+  assert.equal(bothBody.complete, true, 'both accepted is complete');
+  assert.ok(bothBody.consent.accepted_at, 'acceptance time kept');
+});
+
+test('route harness onboarding five steps and completed flag', async () => {
+  db.prepare('UPDATE users SET onboarding_completed = 0 WHERE id = ?').run(userId);
+  const before = await fetch(url('/api/account/onboarding?step=contacts'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(before.status, 200);
+  const beforeBody: any = await before.json();
+  assert.deepEqual(beforeBody.steps, ['phone', 'profile', 'privacy', 'notifications', 'contacts']);
+  assert.equal(beforeBody.completed, false);
+  const save = await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: 'Custom Name', onboarding_completed: true }),
+  });
+  assert.equal(save.status, 200);
+  const after = await fetch(url('/api/account/onboarding?step=contacts'), { headers: { Authorization: `Bearer ${token}` } });
+  const afterBody: any = await after.json();
+  assert.equal(afterBody.completed, true);
+  const row: any = db.prepare('SELECT onboarding_completed FROM users WHERE id = ?').get(userId);
+  assert.equal(row.onboarding_completed, 1);
+});
+
+test('route harness contact sync adds and updates in one request', async () => {
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO users (id, phone_e164, display_name, username, role, account_status, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .run('u_sync', '+26879990004', 'Sync Pal', 'syncpal', 'user', 'active', 'pk_sync', 1, now, now);
+  db.prepare('INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, created_at) VALUES (?,?,?)').run(userId, 'u_peer', now);
+  const res = await fetch(url('/api/contacts/sync'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contacts: [
+      { contact_user_id: 'u_sync', local_alias: 'New Pal', category: 'friend' },
+      { contact_user_id: 'u_peer', is_favorite: 1, category: 'friend' },
+    ] }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  const added = body.results.find((r: any) => r.id === 'u_sync');
+  const updated = body.results.find((r: any) => r.id === 'u_peer');
+  assert.equal(added.action, 'added');
+  assert.equal(updated.action, 'updated');
+  const newRow: any = db.prepare('SELECT local_alias, category FROM contacts WHERE owner_id = ? AND contact_user_id = ?').get(userId, 'u_sync');
+  assert.equal(newRow.local_alias, 'New Pal');
+  assert.equal(newRow.category, 'friend');
+  const updRow: any = db.prepare('SELECT is_favorite FROM contacts WHERE owner_id = ? AND contact_user_id = ?').get(userId, 'u_peer');
+  assert.equal(updRow.is_favorite, 1);
+});
+
+test('route harness message bookmarking', async () => {
+  const save = await fetch(url('/api/saved'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messageId: 'm_238', note: 'Keep this' }),
+  });
+  assert.equal(save.status, 201);
+  const saved: any = await save.json();
+  assert.equal(saved.saved, true);
+  const list = await fetch(url('/api/saved'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(list.status, 200);
+  const body: any = await list.json();
+  const item = body.items.find((it: any) => it.message_id === 'm_238');
+  assert.ok(item, 'bookmarked message must be listed');
+  assert.equal(item.id, saved.id);
+});
+
+test('route harness plain text copy removes marks', async () => {
+  const now = new Date().toISOString();
+  db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at) VALUES (?,?,?,?,?,?)')
+    .run('m_242', 'c_294', 'u_peer', '**bold** and __under__ plain', 'text', now);
+  const res = await fetch(url('/api/messages/m_242/text'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.text, 'bold and under plain');
+  assert.equal(body.selectable, true);
+});
+
+test('route harness message forwarding copies to target chat', async () => {
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO conversations (id, type, title, created_by, created_at) VALUES (?,?,?,?,?)')
+    .run('c_fwd', 'group', 'Forward target', userId, now);
+  db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, last_read_at, joined_at) VALUES (?,?,?,?,?)')
+    .run('c_fwd', userId, 'owner', now, now);
+  const res = await fetch(url('/api/messages/forward'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messageIds: ['m_294_jan'], targetConversationIds: ['c_fwd'] }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  assert.equal(body.forwardedCount, 1);
+  const row: any = db.prepare('SELECT sender_id, body, forwarded_from_id FROM messages WHERE conversation_id = ? AND forwarded_from_id = ?').get('c_fwd', 'm_294_jan');
+  assert.ok(row, 'forwarded copy is in the target chat');
+  assert.equal(row.sender_id, userId);
+  assert.equal(row.body, 'dateword january');
+});
+
+test('route harness search inside one conversation and open it', async () => {
+  const now = new Date().toISOString();
+  db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at) VALUES (?,?,?,?,?,?)')
+    .run('m_292_a', 'c_294', 'u_peer', 'uniqueneedle inside this chat', 'text', now);
+  db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at) VALUES (?,?,?,?,?,?)')
+    .run('m_292_b', 'c_295', 'u_peer', 'uniqueneedle in another chat', 'text', now);
+  const res = await fetch(url('/api/conversations/c_294/messages/search?q=uniqueneedle'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  const ids = body.messages.map((m: any) => m.id);
+  assert.ok(ids.includes('m_292_a'), 'match in this chat is found');
+  assert.equal(ids.includes('m_292_b'), false, 'match in another chat is not returned');
+  const open = await fetch(url('/api/conversations/c_294/messages?focus=m_292_a&limit=40'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(open.status, 200);
+  const openBody: any = await open.json();
+  assert.ok(openBody.messages.some((m: any) => m.id === 'm_292_a'), 'matched message is opened in the chat window');
+});
+
+test('route harness username on account summary', async () => {
+  const patch = await fetch(url('/api/account/username'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'siphouser' }),
+  });
+  assert.equal(patch.status, 200);
+  const res = await fetch(url('/api/account/summary'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.summary.username, 'siphouser');
 });
 
 test('route harness logout all revokes sessions', async () => {
