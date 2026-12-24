@@ -8428,3 +8428,59 @@ test('key 438 call permission management explains denied and missing devices', a
   assert.equal(v.cameraPermissionErrorMessage({ name: 'NotAllowedError' }), 'Camera permission denied');
   assert.equal(c.micPermissionErrorMessage(new Error('device busy')), 'device busy');
 });
+
+test('key 439 call privacy controls hide caller identity when enabled', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.shouldHideCallerIdentity({ hideCallerIdentity: true }), true);
+  assert.equal(a.shouldHideCallerIdentity({}), false);
+  assert.equal(a.mergeCallAudioSettings({ hideCallerIdentity: 'true' }).hideCallerIdentity, true);
+});
+
+test('key 442 incoming video calls enter the incoming state and are active', async () => {
+  const v = await import('./callVideo');
+  assert.equal(v.transitionVideoCallState('idle', 'incoming'), 'incoming');
+  assert.equal(v.normalizeVideoCallState('ringing'), 'incoming');
+  assert.equal(v.isVideoCallActive('incoming'), true);
+  assert.equal(v.isTerminalVideoCallState('incoming'), false);
+});
+
+test('key 444 camera permission reports denied and missing camera states', async () => {
+  const v = await import('./callVideo');
+  assert.equal(v.cameraPermissionErrorMessage({ name: 'NotAllowedError' }), 'Camera permission denied');
+  assert.equal(v.cameraPermissionErrorMessage({ name: 'NotFoundError' }), 'No camera found');
+  assert.equal(v.cameraPermissionErrorMessage(new Error('camera busy')), 'camera busy');
+  assert.equal(v.fallbackToVoiceOnCameraDenied(), 'voice');
+});
+
+test('key 445 camera switching cycles front rear and off', async () => {
+  const v = await import('./callVideo');
+  assert.equal(v.nextCameraFacing('user'), 'environment');
+  assert.equal(v.nextCameraFacing('environment'), 'off');
+  assert.equal(v.nextCameraFacing('off'), 'user');
+  assert.equal(v.normalizeCameraFacing('unknown'), 'user');
+});
+
+test('key 446 front camera normalizes selfie aliases and rejects rear', async () => {
+  const v = await import('./callVideo');
+  assert.equal(v.isFrontCamera('front'), true);
+  assert.equal(v.normalizeCameraFacing('selfie'), 'user');
+  assert.equal(v.isFrontCamera('rear'), false);
+  assert.equal(v.defaultCameraFacing(), 'user');
+});
+
+test('key 447 rear camera normalizes back aliases and rejects front', async () => {
+  const v = await import('./callVideo');
+  assert.equal(v.isRearCamera('back'), true);
+  assert.equal(v.normalizeCameraFacing('environment'), 'environment');
+  assert.equal(v.isRearCamera('front'), false);
+  assert.equal(v.isCameraOffFacing('environment'), false);
+});
+
+test('key 448 camera mute turns the camera off and reports muted state', async () => {
+  const v = await import('./callVideo');
+  assert.equal(v.initialCameraMuteState().cameraMuted, false);
+  const muted = v.muteCameraState({ cameraMuted: false });
+  assert.equal(muted.cameraMuted, true);
+  assert.equal(v.isCameraMuted(muted), true);
+  assert.equal(v.isCameraMuted({ cameraMuted: false }), false);
+});

@@ -1047,13 +1047,14 @@ test('route harness passkey credential list returns credentials', async () => {
   assert.equal(body.credentials[0].device_label, 'My Passkey');
 });
 
-test('route harness single session delete returns ok', async () => {
-  // create a second session to delete
+test('key 18 session revocation revokes the owner session only', async () => {
   const now = new Date().toISOString();
   const future = new Date(Date.now() + 3600_000).toISOString();
-  db.prepare('DELETE FROM sessions WHERE id = ?').run('s_other');
+  db.prepare('DELETE FROM sessions WHERE id IN (?,?)').run('s_other', 's_peer_revoke');
   db.prepare('INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
-    .run('s_other', userId, 'hash2', 'Other', 'web', '127.0.0.1', future, now);
+    .run('s_other', userId, 'key18_own_hash', 'Other', 'web', '127.0.0.1', future, now);
+  db.prepare('INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('s_peer_revoke', 'u_peer', 'key18_peer_hash', 'Peer', 'web', '127.0.0.1', future, now);
   const res = await fetch(url('/api/auth/sessions/s_other'), {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` },
@@ -1061,6 +1062,14 @@ test('route harness single session delete returns ok', async () => {
   assert.equal(res.status, 200);
   const body: any = await res.json();
   assert.equal(body.ok, true);
+  const own: any = db.prepare('SELECT revoked_at FROM sessions WHERE id = ?').get('s_other');
+  assert.ok(own.revoked_at);
+  await fetch(url('/api/auth/sessions/s_peer_revoke'), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const peer: any = db.prepare('SELECT revoked_at FROM sessions WHERE id = ?').get('s_peer_revoke');
+  assert.equal(peer.revoked_at, null);
 });
 
 test('route harness account delete schedules deletion', async () => {
@@ -1086,7 +1095,7 @@ test('route harness conversation create returns id', async () => {
   assert.ok(typeof body.conversationId === 'string' && body.conversationId.length > 0);
 });
 
-test('route harness contact add returns ok', async () => {
+test('key 131 add contact links a real user and rejects adding yourself', async () => {
   const res = await fetch(url('/api/contacts'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -1096,6 +1105,14 @@ test('route harness contact add returns ok', async () => {
   const body: any = await res.json();
   assert.equal(body.ok, true);
   assert.equal(body.contactUserId, 'u_peer');
+  const bad = await fetch(url('/api/contacts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactUserId: userId }),
+  });
+  assert.equal(bad.status, 404);
+  const badBody: any = await bad.json();
+  assert.match(badBody.error, /No active Messenger Pro user/);
 });
 
 test('route harness message send returns message', async () => {
@@ -1143,15 +1160,28 @@ test('route harness message list returns messages', async () => {
 
 
 
-test('route harness contact block returns ok', async () => {
+test('key 133 block contact sets blocked state and rejects an unknown contact', async () => {
+  await fetch(url('/api/contacts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactUserId: 'u_peer' }),
+  });
   const res = await fetch(url('/api/contacts/u_peer'), {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ is_blocked: true }),
   });
   assert.equal(res.status, 200);
-  const body: any = await res.json();
-  assert.equal(body.ok, true);
+  const list = await fetch(url('/api/contacts'), { headers: { Authorization: `Bearer ${token}` } });
+  const listBody: any = await list.json();
+  const contact = listBody.contacts.find((c: any) => c.contact_user_id === 'u_peer');
+  assert.equal(contact.is_blocked, true);
+  const bad = await fetch(url('/api/contacts/u_missing'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_blocked: true }),
+  });
+  assert.equal(bad.status, 404);
 });
 
 
@@ -1172,8 +1202,12 @@ test('route harness contact list returns contacts', async () => {
   assert.ok(body.contacts.some((c: any) => c.contact_user_id === 'u_peer'));
 });
 
-test('route harness contact unblock returns ok', async () => {
-  // block then unblock
+test('key 134 unblock contact clears blocked state and rejects an unknown contact', async () => {
+  await fetch(url('/api/contacts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactUserId: 'u_peer' }),
+  });
   await fetch(url('/api/contacts/u_peer'), {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -1185,8 +1219,16 @@ test('route harness contact unblock returns ok', async () => {
     body: JSON.stringify({ is_blocked: false }),
   });
   assert.equal(res.status, 200);
-  const body: any = await res.json();
-  assert.equal(body.ok, true);
+  const list = await fetch(url('/api/contacts'), { headers: { Authorization: `Bearer ${token}` } });
+  const listBody: any = await list.json();
+  const contact = listBody.contacts.find((c: any) => c.contact_user_id === 'u_peer');
+  assert.equal(contact.is_blocked, false);
+  const bad = await fetch(url('/api/contacts/u_missing'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_blocked: false }),
+  });
+  assert.equal(bad.status, 404);
 });
 
 test('route harness settings privacy write and read back', async () => {
@@ -2447,23 +2489,36 @@ test('route harness community activity feed', async () => {
 });
 
 
-test('route harness favorite contact', async () => {
+test('key 135 favorite contact marks a contact favorite and rejects an unknown contact', async () => {
+  await fetch(url('/api/contacts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactUserId: 'u_peer' }),
+  });
   const res = await fetch(url('/api/contacts/u_peer'), {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ is_favorite: true }),
   });
   assert.equal(res.status, 200);
-  const listRes = await fetch(url('/api/contacts'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const listRes = await fetch(url('/api/contacts'), { headers: { Authorization: `Bearer ${token}` } });
   const listBody: any = await listRes.json();
-  const contact = (listBody.contacts || []).find((c: any) => c.contact_user_id === 'u_peer' || c.user_id === 'u_peer');
-  assert.ok(contact);
+  const contact = listBody.contacts.find((c: any) => c.contact_user_id === 'u_peer');
   assert.equal(contact.is_favorite, true);
+  const bad = await fetch(url('/api/contacts/u_missing'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_favorite: true }),
+  });
+  assert.equal(bad.status, 404);
 });
 
-test('route harness unfavorite contact', async () => {
+test('key 136 unfavorite contact clears favorite and rejects an unknown contact', async () => {
+  await fetch(url('/api/contacts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactUserId: 'u_peer' }),
+  });
   await fetch(url('/api/contacts/u_peer'), {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -2475,32 +2530,48 @@ test('route harness unfavorite contact', async () => {
     body: JSON.stringify({ is_favorite: false }),
   });
   assert.equal(res.status, 200);
-  const listRes = await fetch(url('/api/contacts'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const listRes = await fetch(url('/api/contacts'), { headers: { Authorization: `Bearer ${token}` } });
   const listBody: any = await listRes.json();
-  const contact = (listBody.contacts || []).find((c: any) => c.contact_user_id === 'u_peer' || c.user_id === 'u_peer');
-  assert.ok(contact);
+  const contact = listBody.contacts.find((c: any) => c.contact_user_id === 'u_peer');
   assert.equal(contact.is_favorite, false);
+  const bad = await fetch(url('/api/contacts/u_missing'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_favorite: false }),
+  });
+  assert.equal(bad.status, 404);
 });
 
-test('route harness pin contact', async () => {
+test('key 137 pin contact marks a contact pinned and rejects an unknown contact', async () => {
+  await fetch(url('/api/contacts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactUserId: 'u_peer' }),
+  });
   const res = await fetch(url('/api/contacts/u_peer'), {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ is_pinned: true }),
   });
   assert.equal(res.status, 200);
-  const listRes = await fetch(url('/api/contacts'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const listRes = await fetch(url('/api/contacts'), { headers: { Authorization: `Bearer ${token}` } });
   const listBody: any = await listRes.json();
-  const contact = (listBody.contacts || []).find((c: any) => c.contact_user_id === 'u_peer' || c.user_id === 'u_peer');
-  assert.ok(contact);
+  const contact = listBody.contacts.find((c: any) => c.contact_user_id === 'u_peer');
   assert.equal(contact.is_pinned, true);
+  const bad = await fetch(url('/api/contacts/u_missing'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_pinned: true }),
+  });
+  assert.equal(bad.status, 404);
 });
 
-test('route harness unpin contact', async () => {
+test('key 138 unpin contact clears pinned state and rejects an unknown contact', async () => {
+  await fetch(url('/api/contacts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactUserId: 'u_peer' }),
+  });
   await fetch(url('/api/contacts/u_peer'), {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -2512,13 +2583,16 @@ test('route harness unpin contact', async () => {
     body: JSON.stringify({ is_pinned: false }),
   });
   assert.equal(res.status, 200);
-  const listRes = await fetch(url('/api/contacts'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const listRes = await fetch(url('/api/contacts'), { headers: { Authorization: `Bearer ${token}` } });
   const listBody: any = await listRes.json();
-  const contact = (listBody.contacts || []).find((c: any) => c.contact_user_id === 'u_peer' || c.user_id === 'u_peer');
-  assert.ok(contact);
+  const contact = listBody.contacts.find((c: any) => c.contact_user_id === 'u_peer');
   assert.equal(contact.is_pinned, false);
+  const bad = await fetch(url('/api/contacts/u_missing'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_pinned: false }),
+  });
+  assert.equal(bad.status, 404);
 });
 
 test('route harness pinned messages list', async () => {
@@ -5883,17 +5957,18 @@ test('route harness contact availability reflects presence', async () => {
   assert.ok(typeof peer.presence_status === 'string');
 });
 
-test('route harness contact privacy controls via settings', async () => {
-  const tok = token;
+test('key 150 contact privacy controls save discovery setting and reject unauthenticated reads', async () => {
   const res = await fetch(url('/api/settings'), {
     method: 'PATCH',
-    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ privacy: { contact_discovery: 'contacts' } }),
   });
   assert.equal(res.status, 200);
-  const get = await fetch(url('/api/settings'), { headers: { Authorization: `Bearer ${tok}` } });
+  const get = await fetch(url('/api/settings'), { headers: { Authorization: `Bearer ${token}` } });
   const body: any = await get.json();
   assert.equal(body.settings?.privacy?.contact_discovery, 'contacts');
+  const denied = await fetch(url('/api/settings'));
+  assert.equal(denied.status, 401);
 });
 
 test('route harness syncing contacts', async () => {
@@ -6083,7 +6158,7 @@ test('route harness read indicator marks message read after peer opens chat', as
   assert.equal(msg.receipt_status, 'read');
 });
 
-test('route harness read receipts privacy setting round trips', async () => {
+test('key 646 read receipt privacy saves the setting and rejects unauthenticated writes', async () => {
   const putRes = await fetch(url('/api/privacy'), {
     method: 'PUT',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -6092,9 +6167,7 @@ test('route harness read receipts privacy setting round trips', async () => {
   assert.equal(putRes.status, 200);
   const putBody: any = await putRes.json();
   assert.equal(putBody.settings.read_receipts, false);
-  const getRes = await fetch(url('/api/privacy'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const getRes = await fetch(url('/api/privacy'), { headers: { Authorization: `Bearer ${token}` } });
   const getBody: any = await getRes.json();
   assert.equal(getBody.settings.read_receipts, false);
   await fetch(url('/api/privacy'), {
@@ -6102,6 +6175,12 @@ test('route harness read receipts privacy setting round trips', async () => {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ read_receipts: true }),
   });
+  const denied = await fetch(url('/api/privacy'), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ read_receipts: false }),
+  });
+  assert.equal(denied.status, 401);
 });
 
 test('route harness unread message counter reports unread messages', async () => {
@@ -8673,20 +8752,23 @@ test('route harness call abuse reporting', async () => {
   assert.equal(row.reason, 'spam');
 });
 
-test('route harness blocked caller protection', async () => {
+test('key 440 blocked caller protection blocks calls and allows unblocked calls', async () => {
   db.prepare('INSERT OR REPLACE INTO contacts (owner_id, contact_user_id, is_blocked, created_at) VALUES (?,?,?,?)').run(userId, 'u_peer', 1, new Date().toISOString());
-  try {
-    const res = await fetch(url('/api/calls'), {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ peerId: 'u_peer', callType: 'voice' }),
-    });
-    const body: any = await res.json();
-    assert.equal(res.status, 403);
-    assert.equal(body.reason, 'blocked');
-  } finally {
-    db.prepare('UPDATE contacts SET is_blocked = 0 WHERE owner_id = ? AND contact_user_id = ?').run(userId, 'u_peer');
-  }
+  const res = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'voice' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 403);
+  assert.equal(body.reason, 'blocked');
+  db.prepare('UPDATE contacts SET is_blocked = 0 WHERE owner_id = ? AND contact_user_id = ?').run(userId, 'u_peer');
+  const allowed = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'voice' }),
+  });
+  assert.equal(allowed.status, 201);
 });
 
 test('route harness database backup administration', async () => {
@@ -9320,4 +9402,47 @@ test('route harness contact offline notifications', async () => {
   const body: any = await res.json();
   assert.equal(res.status, 200);
   assert.equal(body.alerts.on_offline, true);
+});
+
+
+test('key 441 one-to-one video calls create a video call and reject a missing peer', async () => {
+  const res = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'video' }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  assert.equal(body.status, 'ringing');
+  assert.ok(body.callId);
+  const row: any = db.prepare('SELECT call_type, kind FROM calls WHERE id = ?').get(body.callId);
+  assert.equal(row.call_type, 'video');
+  const bad = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ callType: 'video' }),
+  });
+  assert.equal(bad.status, 400);
+  const badBody: any = await bad.json();
+  assert.equal(badBody.error, 'Peer user required');
+});
+
+test('key 443 outgoing video calls record the caller and reject unauthenticated calls', async () => {
+  const res = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'video' }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  const row: any = db.prepare('SELECT caller_id, peer_id, status FROM calls WHERE id = ?').get(body.callId);
+  assert.equal(row.caller_id, userId);
+  assert.equal(row.peer_id, 'u_peer');
+  assert.equal(row.status, 'ringing');
+  const denied = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'video' }),
+  });
+  assert.equal(denied.status, 401);
 });
