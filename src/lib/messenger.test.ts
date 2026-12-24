@@ -7189,55 +7189,73 @@ test('new batch notification unmute', async () => {
   assert.equal(n.targetMuted([{ target_type: 'group', target_id: 'g1' }], { type: 'group', id: 'g1' }), true);
 });
 
-test('new batch global search', async () => {
+test('key 841 global search normalizes scope and query', async () => {
   const s = await import('./search');
   assert.equal(s.normalizeScope('messages'), 'messages');
-  assert.equal(s.normalizeQuery('  hi  '), 'hi');
+  assert.equal(s.normalizeScope('bad'), 'all');
+  assert.equal(s.normalizeQuery('  hi   there '), 'hi there');
+  assert.equal(s.normalizeQuery('x'.repeat(200)).length, 100);
 });
 
-test('new batch search messages', async () => {
+test('key 842 search messages filters by date and sender', async () => {
   const s = await import('./search');
-  const filters = s.parseSearchFilters({ from: '2026-12-01' });
+  const filters = s.parseSearchFilters({ from: '2026-12-01', sender: 'u1' });
   assert.equal((filters as any).from, '2026-12-01T00:00:00.000Z');
+  assert.equal((filters as any).senderId, 'u1');
+  assert.equal(s.messageMatchesFilters({ created_at: '2026-12-10T00:00:00Z', sender_id: 'u1' }, filters as any), true);
+  assert.equal(s.messageMatchesFilters({ created_at: '2026-11-01T00:00:00Z', sender_id: 'u1' }, filters as any), false);
+  assert.equal(s.messageMatchesFilters({ created_at: '2026-12-10T00:00:00Z', sender_id: 'u2' }, filters as any), false);
 });
 
-test('new batch search communities', async () => {
+test('key 845 search communities accepts community aliases', async () => {
   const s = await import('./search');
   assert.equal(s.normalizeScope('communities'), 'communities');
+  assert.equal(s.normalizeScope('community'), 'communities');
+  assert.equal(s.normalizeScope('bad'), 'all');
 });
 
-test('new batch search links', async () => {
+test('key 848 search links normalizes link file type', async () => {
   const s = await import('./search');
   assert.equal(s.normalizeFileType('link'), 'link');
+  assert.equal(s.normalizeFileType('url'), 'link');
+  assert.equal(s.normalizeFileType('bad'), 'all');
+  assert.equal(s.fileKindOf({ body: 'https://example.com' }), 'link');
 });
 
-test('new batch search users', async () => {
+test('key 849 search users keeps users scope', async () => {
   const s = await import('./search');
   assert.equal(s.normalizeScope('users'), 'users');
+  assert.equal(s.normalizeScope('bad'), 'all');
 });
 
-test('new batch search statuses', async () => {
+test('key 850 search statuses accepts singular alias', async () => {
   const s = await import('./search');
   assert.equal(s.normalizeScope('statuses'), 'statuses');
+  assert.equal(s.normalizeScope('status'), 'statuses');
+  assert.equal(s.normalizeScope('bad'), 'all');
 });
 
-test('new batch search by date', async () => {
+test('key 851 search by date parses range and rejects bad range', async () => {
   const s = await import('./search');
   const filters = s.parseSearchFilters({ from: '2026-12-01', to: '2026-12-31' });
   assert.equal((filters as any).from, '2026-12-01T00:00:00.000Z');
   assert.equal((filters as any).to, '2026-12-31T23:59:59.999Z');
+  assert.deepEqual(s.parseSearchFilters({ from: 'bad' }), { error: 'Choose a valid date' });
+  assert.deepEqual(s.parseSearchFilters({ from: '2026-12-31', to: '2026-12-01' }), { error: 'The start date must be before the end date' });
 });
 
-test('new batch search by sender', async () => {
+test('key 852 search by sender parses sender and ignores empty sender', async () => {
   const s = await import('./search');
   const filters = s.parseSearchFilters({ sender: 'u1' });
   assert.equal((filters as any).senderId, 'u1');
+  assert.equal((s.parseSearchFilters({ sender: '  ' }) as any).senderId, null);
 });
 
-test('new batch search by conversation', async () => {
+test('key 853 search by conversation parses conversation and ignores empty id', async () => {
   const s = await import('./search');
   const filters = s.parseSearchFilters({ conversationId: 'c1' });
   assert.equal((filters as any).conversationId, 'c1');
+  assert.equal((s.parseSearchFilters({ conversationId: '' }) as any).conversationId, null);
 });
 
 test('new batch clear search history', async () => {
@@ -7246,10 +7264,12 @@ test('new batch clear search history', async () => {
   assert.deepEqual(s.addRecentSearch(['a'], 'b'), ['b', 'a']);
 });
 
-test('new batch search result ranking', async () => {
+test('key 859 search result ranking puts exact title above body match', async () => {
   const s = await import('./search');
-  const hits = s.rankHits('hi', [{ title: 'hi', score: 1 }, { title: 'hello', score: 2 }] as any);
-  assert.ok(Array.isArray(hits));
+  const ranked = s.rankHits('sam', [{ id: 'a', title: 'Sam', body: '', type: 'contact' }, { id: 'b', title: 'Other', body: 'sam', type: 'message' }]);
+  assert.equal(ranked[0].id, 'a');
+  assert.equal(ranked[1].id, 'b');
+  assert.deepEqual(s.rankHits('sam', []), []);
 });
 
 test('new batch saved message search', async () => {
