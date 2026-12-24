@@ -1883,9 +1883,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         209: 'older message loading; src/lib/routeHarness.test.ts (route harness older message loading).',
         113: 'profile background; src/lib/routeHarness.test.ts (route harness profile background).',
       };
-      const PIECE49_TESTED = new Set([
-        109, 105, 113, 127, 117, 118, 149, 159, 195, 206, 116,
-      ]);
+      const PIECE49_TESTED = new Set([105, 113, 206, 116]);
       const PIECE49_EVIDENCE: Record<number, string> = {
         109: 'username shows on profile screen and account summary; src/components/usernameDisplay.test.tsx (username shows on profile screen and account summary).',
         105: 'account card shows initials after photo removal; src/components/photoRemoval.test.tsx (account card shows initials after photo removal).',
