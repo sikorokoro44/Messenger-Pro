@@ -6900,3 +6900,79 @@ test('new batch month chat filter', () => {
   const chats = [{ id: '1', last_message_at: '2026-12-22T10:00:00Z' }, { id: '2', last_message_at: '2026-11-01T10:00:00Z' }];
   assert.equal(filterChatsByActivity(chats as any, 'month', { now }).length, 1);
 });
+
+test('new batch call links', async () => {
+  const c = await import('./callExtras');
+  const now = new Date('2026-12-22T12:00:00.000Z').getTime();
+  assert.equal(c.linkState({ expires_at: '2026-12-23T00:00:00.000Z', revoked: true }, now).usable, false);
+  assert.equal(c.inviteUrl('https://example.test/', 'abc'), 'https://example.test/join/abc');
+});
+
+test('new batch scheduled calls', async () => {
+  const c = await import('./callExtras');
+  const now = new Date('2026-12-22T12:00:00.000Z').getTime();
+  assert.equal(c.scheduleError('2026-12-23T11:00:00.000Z', now), null);
+});
+
+test('new batch call reminders', async () => {
+  const c = await import('./callExtras');
+  const when = '2026-12-23T11:00:00.000Z';
+  assert.equal(c.reminderTime(when, 10), '2026-12-23T10:50:00.000Z');
+});
+
+test('new batch call invitation links', async () => {
+  const c = await import('./callExtras');
+  assert.match(c.inviteCode('invite_ABCdef123456'), /^[a-z0-9]{10}$/);
+});
+
+test('new batch call history search', async () => {
+  const c = await import('./callExtras');
+  const filter = c.parseHistoryFilter({ q: 'Sam', direction: 'incoming', missed: true });
+  assert.equal(filter.missedOnly, true);
+  assert.equal(filter.direction, 'incoming');
+});
+
+test('new batch missed call reminders', async () => {
+  const c = await import('./callExtras');
+  const call = { status: 'missed', started_at: '2026-12-22T11:00:00.000Z' };
+  assert.equal(c.needsMissedReminder(call, new Date('2026-12-22T12:00:00.000Z').getTime()), true);
+  assert.equal(c.missedReminderText(call), 'You missed a call from Someone. Call back?');
+});
+
+test('new batch call notification preferences', async () => {
+  const c = await import('./callExtras');
+  const prefs = c.mergeCallPreferences({ notifications: false, vibration: false });
+  assert.equal(prefs.notifications, false);
+  assert.equal(prefs.vibration, false);
+});
+
+test('new batch call ringtone settings', async () => {
+  const c = await import('./callExtras');
+  const prefs = c.mergeCallPreferences({ ringtone: 'soft' });
+  assert.equal(prefs.ringtone, 'soft');
+});
+
+test('new batch call vibration settings', async () => {
+  const c = await import('./callExtras');
+  const prefs = c.mergeCallPreferences({ vibration: false });
+  assert.equal(prefs.vibration, false);
+});
+
+test('new batch call accessibility', async () => {
+  const c = await import('./callExtras');
+  const prefs = c.mergeCallPreferences({ speaker_boost: true, captions: true });
+  assert.equal(prefs.speakerBoost, true);
+  assert.equal(prefs.captions, true);
+});
+
+test('new batch low-bandwidth calling', async () => {
+  const c = await import('./callExtras');
+  assert.equal(c.shouldUseAudioOnly('poor', {}), true);
+});
+
+test('new batch call network diagnostics', async () => {
+  const c = await import('./callExtras');
+  const diag = c.buildDiagnostics({ rtt_ms: 400, loss_pct: 5 }, [{ urls: 'turn:example' }]);
+  assert.equal(diag.quality, 'poor');
+  assert.equal(diag.relay, true);
+});
