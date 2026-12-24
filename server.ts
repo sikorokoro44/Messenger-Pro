@@ -583,6 +583,8 @@ import {
   unreadCount,
   videoMessageBody,
 } from './src/lib/groupExtras';
+import { linksIn } from './src/lib/groupExtras';
+import { moderationRisk } from './src/lib/moderation';
 import {
   GROUP_ROLES,
   activityEntry,
@@ -2066,6 +2068,52 @@ app.post('/api/auth/login/passkey', (req, res) => {
     settings: getSettingsForUser(String(userRow.id)),
     phoneVerificationStatus: updatedUser.phone_verification_status || 'unverified',
   });
+});
+
+app.post('/api/auth/recovery/verify', (req, res) => {
+  const ip = req.ip || '127.0.0.1';
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const phone = phoneFromAuthBody(body);
+  if (!phone.valid || !phone.e164) {
+    res.status(400).json({ error: phone.error || 'Enter a valid phone number.' });
+    return;
+  }
+  const code = String(body.code ?? body.recoveryCode ?? body.recovery_code ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (!code) {
+    res.status(400).json({ error: 'Enter a recovery code.' });
+    return;
+  }
+  const userRow = db.prepare('SELECT * FROM users WHERE phone_e164 = ?').get(phone.e164) as Record<string, unknown> | undefined;
+  if (!userRow) {
+    res.status(404).json({ error: 'Account not found.' });
+    return;
+  }
+  const signIn = canAccountSignIn(userRow);
+  if (!signIn.ok) {
+    res.status(403).json({ error: signIn.error, code: 'account_not_signable' });
+    return;
+  }
+  let codes: string[] = [];
+  try {
+    codes = JSON.parse(String(userRow.recovery_codes_hash_json ?? '[]')) as string[];
+  } catch {
+    codes = [];
+  }
+  const hash = hashSha256(code);
+  const codeIndex = codes.indexOf(hash);
+  if (codeIndex < 0) {
+    logAuthEvent(String(userRow.id), phone.e164, 'recovery_code_failed', ip, 10);
+    res.status(401).json({ error: 'That recovery code is not valid.' });
+    return;
+  }
+  const remaining = codes.filter((_, index) => index !== codeIndex);
+  const now = new Date().toISOString();
+  db.prepare('UPDATE users SET recovery_codes_hash_json = ?, failed_login_attempts = 0, locked_until = NULL, last_login_at = ?, presence_status = ? WHERE id = ?')
+    .run(JSON.stringify(remaining), now, 'available', String(userRow.id));
+  const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(String(userRow.id)) as Record<string, unknown>;
+  const { accessToken, sessionId } = issueSessionAndTokens(res, updated, 'Recovery Code', 'Web', ip);
+  logAuthEvent(String(userRow.id), phone.e164, 'recovery_code_login', ip, 0, { sessionId });
+  res.status(200).json({ accessToken, sessionId, user: formatUserRow(updated), settings: getSettingsForUser(String(userRow.id)) });
 });
 
 app.post('/api/auth/recovery/options', (req, res) => {
@@ -4520,7 +4568,11 @@ app.post('/api/attachments/upload', requireAuth, async (req: AuthedRequest, res)
     mimeType?: string;
     base64Data?: string;
     viewOnce?: boolean;
+    expires_in?: number;
+    expiresIn?: number;
   };
+  const expiresRaw = Number((req.body as Record<string, unknown>).expires_in ?? (req.body as Record<string, unknown>).expiresIn);
+  const expiresAt = Number.isFinite(expiresRaw) && expiresRaw > 0 ? new Date(Date.now() + Math.min(expiresRaw, 365 * 86400) * 1000).toISOString() : null;
   if (!filename || !base64Data) {
     res.status(400).json({ error: 'Filename and base64Data required' });
     return;
@@ -4584,9 +4636,9 @@ app.post('/api/attachments/upload', requireAuth, async (req: AuthedRequest, res)
   }
 
   db.prepare(`
-    INSERT INTO attachments (id, uploader_id, filename, mime_type, size_bytes, storage_path, sha256, view_once, scan_status, scan_engine, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'clean', ?, ?)
-  `).run(attId, req.auth!.userId, safeName, String(mimeType), buffer.length, storagePath, sha256, viewOnce ? 1 : 0, scan.engine, new Date().toISOString());
+    INSERT INTO attachments (id, uploader_id, filename, mime_type, size_bytes, storage_path, sha256, view_once, expires_at, scan_status, scan_engine, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'clean', ?, ?)
+  `).run(attId, req.auth!.userId, safeName, String(mimeType), buffer.length, storagePath, sha256, viewOnce ? 1 : 0, expiresAt, scan.engine, new Date().toISOString());
 
   res.status(201).json({
     attachment: {
@@ -4597,6 +4649,7 @@ app.post('/api/attachments/upload', requireAuth, async (req: AuthedRequest, res)
       sha256,
       scan_status: 'clean',
       scan_engine: scan.engine,
+      expires_at: expiresAt,
       download_url: `/api/attachments/${attId}?token=${encodeURIComponent(signDownloadToken(attId))}`,
     },
   });
@@ -4653,10 +4706,14 @@ app.get('/api/attachments/:id', async (req, res) => {
   }
   db.prepare('INSERT INTO attachment_audits (id, attachment_id, ip_addr, via, created_at) VALUES (?, ?, ?, ?, ?)').run(newId('aud'), req.params.id, String(req.ip ?? ''), 'link', new Date().toISOString());
   const att = db.prepare('SELECT * FROM attachments WHERE id = ?').get(req.params.id) as
-    | { filename: string; mime_type: string; storage_path: string }
+    | { filename: string; mime_type: string; storage_path: string; expires_at?: string | null }
     | undefined;
   if (!att) {
     res.status(404).json({ error: 'Attachment not found' });
+    return;
+  }
+  if (att.expires_at && Date.parse(att.expires_at) <= Date.now()) {
+    res.status(410).json({ error: 'Attachment link has expired.' });
     return;
   }
 
@@ -5911,6 +5968,34 @@ app.get('/api/media/audio/options', requireAuth, (_req: AuthedRequest, res) => {
 app.post('/api/media/recording', requireAuth, (req: AuthedRequest, res) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   res.json(recordingIndicator(body.started_at, body.stopped_at));
+});
+
+app.get('/api/conversations/:id/links', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  if (!isMemberOf(req.params.id, userId)) {
+    res.status(403).json({ error: 'Not a member of this conversation' });
+    return;
+  }
+  const rows = db
+    .prepare(
+      `SELECT m.id, m.body, m.sender_id, m.created_at, u.display_name AS sender_name
+       FROM messages m JOIN users u ON u.id = m.sender_id
+       WHERE m.conversation_id = ? AND m.deleted_for_everyone = 0
+         AND (m.body LIKE '%http://%' OR m.body LIKE '%https://%')
+       ORDER BY m.created_at DESC LIMIT 200`
+    )
+    .all(req.params.id) as Array<Record<string, unknown>>;
+  const links = rows.flatMap((row) =>
+    linksIn(row.body).map((url) => ({
+      url,
+      message_id: row.id,
+      conversation_id: req.params.id,
+      sender_id: row.sender_id,
+      sender_name: row.sender_name,
+      created_at: row.created_at,
+    }))
+  );
+  res.json({ links, messages: rows });
 });
 
 app.post('/api/media/forward', requireAuth, (req: AuthedRequest, res) => {
@@ -11075,7 +11160,11 @@ app.get('/api/conversations/:id/media', requireAuth, (req: AuthedRequest, res) =
        ORDER BY m.created_at DESC LIMIT 500`
     )
     .all(req.params.id) as MediaRow[];
-  const items = mediaItems(rows, req.query.kind);
+  const q = String(req.query.q ?? '').trim().toLowerCase();
+  const items = mediaItems(rows, req.query.kind).filter((item) => {
+    if (!q) return true;
+    return String(item.file_name ?? '').toLowerCase().includes(q) || String(item.caption ?? '').toLowerCase().includes(q);
+  });
   res.json({
     kind: normalizeMediaFilter(req.query.kind),
     items,
@@ -11762,7 +11851,15 @@ app.get('/api/backups', requireAuth, (req: AuthedRequest, res) => {
   const backups = db
     .prepare('SELECT id, label, encrypted_hash, item_count, size_bytes, created_at FROM backups WHERE user_id = ? ORDER BY created_at DESC')
     .all(req.auth!.userId);
-  res.json({ backups });
+  const scheduleRow = db.prepare('SELECT backup_schedule_json FROM user_settings WHERE user_id = ?').get(req.auth!.userId) as { backup_schedule_json?: string } | undefined;
+  let schedule: Record<string, unknown> | null = null;
+  try {
+    const parsed = JSON.parse(String(scheduleRow?.backup_schedule_json ?? '{}')) as Record<string, unknown>;
+    if (parsed && Object.keys(parsed).length > 0) schedule = parsed;
+  } catch {
+    schedule = null;
+  }
+  res.json({ backups, schedule });
 });
 
 app.post('/api/backups', requireAuth, (req: AuthedRequest, res) => {
@@ -11795,7 +11892,15 @@ app.post('/api/backups/:id/restore', requireAuth, (req: AuthedRequest, res) => {
 });
 
 app.put('/api/backups/schedule', requireAuth, (req: AuthedRequest, res) => {
-  res.json({ ok: true });
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const schedule = {
+    day: String(body.day ?? 'Sunday').trim().slice(0, 20) || 'Sunday',
+    time: String(body.time ?? '02:00').trim().slice(0, 10) || '02:00',
+    enabled: body.enabled === true || body.enabled === 1 || body.enabled === 'true',
+  };
+  db.prepare('INSERT INTO user_settings (user_id, privacy_json, notifications_json, backup_schedule_json) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET backup_schedule_json = excluded.backup_schedule_json')
+    .run(req.auth!.userId, '{}', '{}', JSON.stringify(schedule));
+  res.json({ ok: true, schedule });
 });
 
 app.delete('/api/backups/:id', requireAuth, (req: AuthedRequest, res) => {
@@ -12323,7 +12428,10 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, (_req: AuthedRequest, 
     .all();
   const reports = db
     .prepare(`SELECT r.*, u.display_name as reporter_name FROM abuse_reports r JOIN users u ON u.id = r.reporter_id ORDER BY r.created_at DESC`)
-    .all();
+    .all() as Array<Record<string, unknown>>;
+  for (const report of reports) {
+    report.moderation_risk = moderationRisk(report.reason);
+  }
   const auditLogs = db.prepare('SELECT * FROM auth_audit_logs ORDER BY created_at DESC LIMIT 50').all();
   const statusReports = db
     .prepare(

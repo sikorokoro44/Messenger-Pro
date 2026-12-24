@@ -2135,7 +2135,37 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         274: 'conversation member muted set to 1; src/lib/routeHarness.test.ts (route harness conversation muting).',
         275: 'conversation member muted set back to 0; src/lib/routeHarness.test.ts (route harness conversation unmuting).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum) || PIECE50_TESTED.has(globalNum) || PIECE51_TESTED.has(globalNum) || PIECE52_TESTED.has(globalNum) || PIECE53_TESTED.has(globalNum) || PIECE54_TESTED.has(globalNum) || PIECE55_TESTED.has(globalNum) || PIECE56_TESTED.has(globalNum)
+      const PIECE57_TESTED = new Set([69, 70, 71, 72, 74, 89, 91, 92, 226, 241, 297, 304, 308, 310, 322, 335, 388, 389, 392, 396, 398, 547, 548, 549, 662, 671, 688]);
+      const PIECE57_EVIDENCE: Record<number, string> = {
+        69: 'migrateAccountData upgrades older stored shapes to version 2; src/lib/piece57.test.ts.',
+        70: 'syncSupabaseProfileUpdate PATCHes profiles before the save responds over a local HTTP stub; src/lib/piece57.test.ts (profile update mirrors to Supabase in the same save).',
+        71: 'one INSERT INTO sessions in server.ts and every sign-in route calls issueSessionAndTokens; src/lib/piece57.test.ts (all sign in methods go through one session layer).',
+        72: 'Supabase account login, conflict checks, health probe and passwordless sync profile tests; src/lib/piece57.test.ts cites src/lib/messenger.test.ts.',
+        74: 'access token stays in memory and refresh tokens are stored hashed with HttpOnly cookie; src/lib/piece57.test.ts.',
+        89: 'POST /api/auth/recovery/verify accepts one hashed code, creates one session and refuses reuse; src/lib/routeHarness.test.ts (route harness recovery code verify signs in once and refuses reuse).',
+        91: 'PUT /api/backups/schedule stores day time and enabled and GET /api/backups returns it; src/lib/routeHarness.test.ts (route harness backup schedule saves and returns with the backup list).',
+        92: 'SQLite to Postgres mirror column parity, namespaced table definitions, private bucket and apply script checked; src/lib/messenger.test.ts cited in src/lib/piece57.test.ts.',
+        226: 'delete confirmation dialog with for me and for everyone scopes wired to confirmDeleteMessage; src/lib/piece57.test.ts (delete confirmation UI).',
+        241: 'copyToClipboard writes displayed text and copy button calls it with displayBody; src/lib/piece57.test.ts (copy message copies the displayed text to the clipboard).',
+        297: 'search focus highlights the target message with ring class and focus query opens it; src/lib/piece57.test.ts and route harness search focus route test.',
+        304: 'camera input capture environment accepts image and media source route returns camera hint; src/lib/piece57.test.ts and src/lib/routeHarness.test.ts (attachment expiry media search shared links and camera source).',
+        308: 'Image editor Original quality sends the original file unchanged when not rotated or cropped; src/lib/piece57.test.ts (image editor offers Original quality).',
+        310: 'image bubble links download_url with download filename and signed download returns image bytes; src/lib/piece57.test.ts and src/lib/routeHarness.test.ts (attachment expiry media search shared links and camera source).',
+        322: 'camera file input accepts image and video with capture and media source camera route works; src/lib/piece57.test.ts and src/lib/routeHarness.test.ts (attachment expiry media search shared links and camera source).',
+        335: 'video bubble button calls requestFullscreen and exitFullscreen in full screen mode; src/lib/piece57.test.ts (delete confirmation highlight camera full screen UI).',
+        388: 'upload expires_in stores expires_at and expired signed download returns 410; src/lib/routeHarness.test.ts (attachment expiry media search shared links and camera source).',
+        389: 'media library q name filter, kind filter and chat scoped type search find attachments; src/lib/routeHarness.test.ts (attachment expiry media search shared links and camera source).',
+        392: 'GET /api/conversations/:id/links lists message URLs and drops plain text; src/lib/routeHarness.test.ts (attachment expiry media search shared links and camera source).',
+        396: 'search senderId filter keeps only one sender; src/lib/routeHarness.test.ts (route harness search filters sender date filetype and in-thread focus).',
+        398: 'offline cache writes and reads conversation and message keys and UI restores then refreshes; src/lib/piece57.test.ts (offline cache restores conversations and messages then refreshes).',
+        547: 'poll message stores question and options in metadata and returns them; src/lib/routeHarness.test.ts (route harness polls store options count votes and show percentages).',
+        548: 'poll-vote records votes per option and moves a changed vote; src/lib/routeHarness.test.ts (route harness polls store options count votes and show percentages).',
+        549: 'poll result percentages compute from option vote counts and render pct percent; src/lib/routeHarness.test.ts and src/lib/piece57.test.ts.',
+        662: 'admin overview attaches moderationRisk score level and reasons to abuse reports; src/lib/routeHarness.test.ts (route harness admin overview attaches moderation risk to abuse reports).',
+        671: 'client source never references service role key, server config uses it and RLS migration locks browser roles; src/lib/piece57.test.ts.',
+        688: 'DELETE chat clears member row and hides it, new message restores the chat; src/lib/routeHarness.test.ts (route harness delete chat clears it for the user and a new message restores it).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum) || PIECE50_TESTED.has(globalNum) || PIECE51_TESTED.has(globalNum) || PIECE52_TESTED.has(globalNum) || PIECE53_TESTED.has(globalNum) || PIECE54_TESTED.has(globalNum) || PIECE55_TESTED.has(globalNum) || PIECE56_TESTED.has(globalNum) || PIECE57_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -2222,6 +2252,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE55_EVIDENCE[globalNum]
               : PIECE56_EVIDENCE[globalNum]
                 ? PIECE56_EVIDENCE[globalNum]
+              : PIECE57_EVIDENCE[globalNum]
+                ? PIECE57_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote

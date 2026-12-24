@@ -1094,7 +1094,8 @@ export function initSchema(): void {
       transcribe_voice INTEGER NOT NULL DEFAULT 1,
       privacy_json TEXT NOT NULL,
       notifications_json TEXT NOT NULL,
-      search_history_json TEXT NOT NULL DEFAULT '[]'
+      search_history_json TEXT NOT NULL DEFAULT '[]',
+      backup_schedule_json TEXT NOT NULL DEFAULT '{}'
     );
 
     CREATE TABLE IF NOT EXISTS backups (
@@ -1499,6 +1500,9 @@ export function initSchema(): void {
   }
   if (!setColSet.has('contacts_permission_granted')) {
     db.exec(`ALTER TABLE user_settings ADD COLUMN contacts_permission_granted INTEGER NOT NULL DEFAULT 0;`);
+  }
+  if (!setColSet.has('backup_schedule_json')) {
+    db.exec(`ALTER TABLE user_settings ADD COLUMN backup_schedule_json TEXT NOT NULL DEFAULT '{}';`);
   }
 
   const aprvCols = db.prepare(`PRAGMA table_info(device_approvals)`).all() as Array<{ name: string }>;

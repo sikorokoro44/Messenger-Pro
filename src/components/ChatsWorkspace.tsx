@@ -2523,13 +2523,21 @@ export const ChatsWorkspace: React.FC<ChatsWorkspaceProps> = ({
                           ) : m.attachment ? (
                             <div className="mb-2">
                               {m.attachment.mime_type.startsWith('image/') ? (
-                                <img
-                                  src={m.attachment.download_url}
-                                  alt={m.attachment.filename}
-                                  referrerPolicy="no-referrer"
-                                  loading="lazy"
-                                  className="rounded-xl max-h-72 w-auto max-w-full object-cover -mx-1.5 -mt-1.5 mb-1 sm:-mx-0 sm:mt-0"
-                                />
+                                <a
+                                  href={m.attachment.download_url}
+                                  download={m.attachment.filename}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  aria-label={t('Save image')}
+                                >
+                                  <img
+                                    src={m.attachment.download_url}
+                                    alt={m.attachment.filename}
+                                    referrerPolicy="no-referrer"
+                                    loading="lazy"
+                                    className="rounded-xl max-h-72 w-auto max-w-full object-cover -mx-1.5 -mt-1.5 mb-1 sm:-mx-0 sm:mt-0"
+                                  />
+                                </a>
                               ) : m.attachment.mime_type.startsWith('video/') ? (
                                 <div className="mb-1 relative">
                                   <video

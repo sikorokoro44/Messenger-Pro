@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n';
+import { passesOriginalImage } from '../lib/imageCompression';
 import { Crop, EyeOff, RotateCw, SlidersHorizontal, Upload, X } from 'lucide-react';
 
 interface ImageEditorModalProps {
@@ -97,7 +98,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       onConfirm(file, viewOnce);
       return;
     }
-    if (quality === 'original' && rotation === 0 && aspect === 'original') {
+    if (passesOriginalImage(quality, rotation, aspect)) {
       onConfirm(file, viewOnce);
       return;
     }

@@ -107,6 +107,14 @@ export async function compressImageFile(
   }
 }
 
+export function passesOriginalImage(quality: unknown, rotation: unknown, aspect: unknown): boolean {
+  return (
+    String(quality ?? '').trim().toLowerCase() === 'original' &&
+    Math.abs(Number(rotation) || 0) % 360 === 0 &&
+    String(aspect ?? '').trim().toLowerCase() === 'original'
+  );
+}
+
 export function formatSavedBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   if (bytes < 1024) return `${bytes} B`;

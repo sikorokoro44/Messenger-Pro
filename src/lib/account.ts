@@ -5,6 +5,29 @@ export const SESSION_DAYS = 30;
 export const LOCKOUT_ATTEMPTS = 5;
 export const LOCKOUT_MINUTES = 15;
 
+export const ACCOUNT_DATA_VERSION = 2;
+
+export function migrateAccountData(input: unknown): { version: number; account: Record<string, unknown> } {
+  let raw: unknown = input;
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      raw = {};
+    }
+  }
+  const record = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const version = Number(record.version) || 0;
+  if (version >= ACCOUNT_DATA_VERSION) {
+    const account = record.account && typeof record.account === 'object' ? (record.account as Record<string, unknown>) : {};
+    return { version: ACCOUNT_DATA_VERSION, account: { ...account } };
+  }
+  // Older stored shapes wrote the account object directly at the top level.
+  const account = record.account && typeof record.account === 'object' ? (record.account as Record<string, unknown>) : record;
+  const { version: _oldVersion, ...rest } = account;
+  return { version: ACCOUNT_DATA_VERSION, account: { ...rest } };
+}
+
 export const ROLES = ['user', 'moderator', 'admin'] as const;
 export const ACCOUNT_STATUSES = ['pending_verification', 'active', 'suspended'] as const;
 export const TIMEZONES = ['Africa/Mbabane', 'Africa/Johannesburg', 'Africa/Maputo', 'Africa/Harare', 'UTC'];
