@@ -9210,3 +9210,25 @@ test('route harness favorite contact alerts', async () => {
   assert.equal(res.status, 200);
   assert.equal(body.alerts.favorites_only, true);
 });
+
+test('route harness contact online notifications', async () => {
+  const res = await fetch(url('/api/presence/alerts'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ on_online: true }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.alerts.on_online, true);
+});
+
+test('route harness contact offline notifications', async () => {
+  const res = await fetch(url('/api/presence/alerts'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ on_offline: true }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.alerts.on_offline, true);
+});

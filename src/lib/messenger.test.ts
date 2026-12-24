@@ -427,6 +427,7 @@ import {
   transcriptText,
   translatePrompt,
   translateRequest,
+  translationLabel,
 } from './transcribe';
 import {
   ATTACHMENT_MAX_BYTES,
@@ -6805,4 +6806,36 @@ test('new batch presence privacy exceptions', () => {
 test('new batch contact activity date range', () => {
   assert.deepEqual(activityDateRange('2026-12-01', '2026-12-02'), { from: '2026-12-01', to: '2026-12-02' });
   assert.equal(activityDateRange('bad', '2026-12-02').error, 'Start date is not a date');
+});
+
+test('new batch message translation', () => {
+  const req = translateRequest('hello', 'fr');
+  assert.ok(req);
+  assert.equal(translationLabel('hello', 'bonjour'), 'bonjour');
+});
+
+test('new batch bold text', () => {
+  const segments = parseMessageFormatting('**bold**');
+  assert.ok(segments.some((s: any) => s.type === 'bold' && s.value === 'bold'));
+});
+
+test('new batch italic text', () => {
+  const segments = parseMessageFormatting('*italic*');
+  assert.ok(segments.some((s: any) => s.type === 'italic' && s.value === 'italic'));
+});
+
+test('new batch underlined text', () => {
+  const segments = parseMessageFormatting('__under__');
+  assert.ok(segments.some((s: any) => s.type === 'underline' && s.value === 'under'));
+});
+
+test('new batch monospace text', () => {
+  const segments = parseMessageFormatting('`code`');
+  assert.ok(segments.some((s: any) => s.type === 'code' && s.value === 'code'));
+});
+
+test('new batch url detection', () => {
+  const segments = parseMessageFormatting('see https://example.com');
+  assert.ok(segments.some((s: any) => s.type === 'link' && s.value === 'https://example.com'));
+  assert.deepEqual(extractUrls('See https://a.test and http://b.test'), ['https://a.test', 'http://b.test']);
 });
