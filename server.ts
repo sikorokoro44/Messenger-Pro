@@ -11358,7 +11358,7 @@ app.put('/api/privacy', requireAuth, (req: AuthedRequest, res) => {
 app.get('/api/privacy/blocks', requireAuth, (req: AuthedRequest, res) => {
   const rows = db
     .prepare(
-      `SELECT b.blocked_user_id, u.display_name, u.phone_e164 FROM blocked_users b JOIN users u ON u.id = b.blocked_user_id WHERE b.blocker_id = ? ORDER BY b.created_at DESC`
+      `SELECT b.blocked_id AS blocked_user_id, u.display_name, u.phone_e164 FROM blocked_users b JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ? ORDER BY b.created_at DESC`
     )
     .all(req.auth!.userId) as BlockRow[];
   res.json({ blocked: normalizeBlockList(rows) });

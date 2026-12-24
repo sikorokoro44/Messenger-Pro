@@ -146,7 +146,7 @@ test('Piece 27: search helpers', () => {
 
 test('Piece 27: productivity helpers', () => {
   const now = Date.now() + 1000000;
-  const reminder = PR.normalizeReminderTime('2026-12-24T10:00:00.000Z', now - 1000000);
+  const reminder = PR.normalizeReminderTime('2026-12-24T23:59:00.000Z', now - 1000000);
   assert.equal(reminder.error, undefined);
   assert.equal(PR.reminderDue({ remind_at: '2020-01-01T00:00:00.000Z', done: 0 }, Date.now()), true);
   assert.equal(PR.reminderDue({ remind_at: '2099-01-01T00:00:00.000Z', done: 0 }, Date.now()), false);
@@ -161,7 +161,7 @@ test('Piece 27: productivity helpers', () => {
   const built = PR.taskFromMessage({ id: 'm9', body: 'Please send the report today', sender_name: 'Thabo' });
   assert.equal(built.title, 'Please send the report today');
   assert.equal(built.source_message_id, 'm9');
-  const check = PR.validateTaskInput({ title: '  Send report  ', due_at: '2026-12-24T10:00:00.000Z' }, Date.now());
+  const check = PR.validateTaskInput({ title: '  Send report  ', due_at: '2026-12-24T23:59:00.000Z' }, Date.now());
   assert.equal(check.ok, true);
   if (check.ok) assert.equal(check.value.priority, 'normal');
   assert.deepEqual(PR.validateTaskInput({ title: '' }, Date.now()), { ok: false, error: 'Task title required' });

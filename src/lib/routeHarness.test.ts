@@ -110,6 +110,10 @@ mock.module('../../server/db', {
           pin_hash TEXT,
           app_lock_enabled INTEGER NOT NULL DEFAULT 0,
           app_lock_mode TEXT,
+          app_lock_failed_attempts INTEGER NOT NULL DEFAULT 0,
+          app_lock_locked_until TEXT,
+          app_lock_timeout_sec INTEGER NOT NULL DEFAULT 0,
+          app_lock_last_active TEXT,
           public_key TEXT NOT NULL DEFAULT '',
           profile_background_url TEXT,
           onboarding_completed INTEGER NOT NULL DEFAULT 0,
@@ -703,6 +707,41 @@ mock.module('../../server/db', {
           status TEXT NOT NULL DEFAULT 'open',
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS spam_reports (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          message_id TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS blocked_users (
+          id TEXT PRIMARY KEY,
+          blocker_id TEXT NOT NULL,
+          blocked_id TEXT NOT NULL,
+          reason TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          UNIQUE (blocker_id, blocked_id)
+        );
+        CREATE TABLE IF NOT EXISTS privacy_lists (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS privacy_list_members (
+          list_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (list_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS privacy_exceptions (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          target_id TEXT NOT NULL,
+          mode TEXT NOT NULL DEFAULT 'allow',
+          created_at TEXT NOT NULL,
+          UNIQUE (user_id, kind, target_id)
+        );
       `);
     },
     seedIfEmpty: () => {},
@@ -880,6 +919,7 @@ test('route harness single session delete returns ok', async () => {
   // create a second session to delete
   const now = new Date().toISOString();
   const future = new Date(Date.now() + 3600_000).toISOString();
+  db.prepare('DELETE FROM sessions WHERE id = ?').run('s_other');
   db.prepare('INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
     .run('s_other', userId, 'hash2', 'Other', 'web', '127.0.0.1', future, now);
   const res = await fetch(url('/api/auth/sessions/s_other'), {
@@ -7025,4 +7065,201 @@ test('route harness community moderation management verifies a member and decide
   const decideBody: any = await decideRes.json();
   assert.equal(decideRes.status, 200);
   assert.equal(decideBody.status, 'approved');
+});
+
+test('route harness privacy sessions list and sign out others', async () => {
+  db.prepare('DELETE FROM sessions WHERE id = ?').run('s_other');
+  db.prepare('INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('s_other', userId, 'hash_other', 'OtherDevice', 'web', '127.0.0.1', new Date(Date.now() + 3600_000).toISOString(), new Date().toISOString());
+  const listRes = await fetch(url('/api/privacy/sessions'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  assert.equal(listRes.status, 200);
+  assert.ok(listBody.sessions.length >= 2);
+  assert.ok(listBody.sessions.some((s: any) => s.id === 's_other'));
+  const signOutRes = await fetch(url('/api/privacy/sessions/sign-out-others'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const signOutBody: any = await signOutRes.json();
+  assert.equal(signOutRes.status, 200);
+  assert.ok(signOutBody.signed_out >= 1);
+  db.prepare('DELETE FROM sessions WHERE id = ?').run('s_other');
+});
+
+test('route harness app lock set and verify', async () => {
+  const setRes = await fetch(url('/api/auth/app-lock/set'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: true, mode: 'pin', secret: '1234' }),
+  });
+  const setBody: any = await setRes.json();
+  assert.equal(setRes.status, 200);
+  assert.equal(setBody.enabled, true);
+  assert.equal(setBody.mode, 'pin');
+  const verifyRes = await fetch(url('/api/auth/app-lock/verify'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ secret: '1234' }),
+  });
+  const verifyBody: any = await verifyRes.json();
+  assert.equal(verifyRes.status, 200);
+  assert.equal(verifyBody.unlocked, true);
+  const wrongRes = await fetch(url('/api/auth/app-lock/verify'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ secret: '9999' }),
+  });
+  assert.equal(wrongRes.status, 401);
+});
+
+test('route harness blocked users list and add', async () => {
+  const addRes = await fetch(url('/api/privacy/blocks'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: 'u_peer', reason: 'spam' }),
+  });
+  assert.equal(addRes.status, 201);
+  const listRes = await fetch(url('/api/privacy/blocks'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  assert.equal(listRes.status, 200);
+  assert.ok(Array.isArray(listBody.blocked) && listBody.blocked.length >= 1);
+  assert.ok(listBody.blocked.some((b: any) => b.user_id === 'u_peer'));
+  const delRes = await fetch(url('/api/privacy/blocks/u_peer'), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(delRes.status, 200);
+});
+
+test('route harness privacy matrix updates last seen, profile photo, read receipts, and more', async () => {
+  for (const key of ['last_seen', 'online_status', 'profile_photo', 'read_receipts', 'typing_indicator']) {
+    const res = await fetch(url(`/api/privacy/matrix/${key}`), {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audience: 'nobody' }),
+    });
+    assert.equal(res.status, 200);
+  }
+  const getRes = await fetch(url('/api/privacy/matrix'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  assert.equal(getBody.matrix.last_seen, 'nobody');
+  assert.equal(getBody.matrix.read_receipts, 'nobody');
+});
+
+test('route harness custom privacy lists and exceptions', async () => {
+  const createRes = await fetch(url('/api/privacy/lists'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Close Friends' }),
+  });
+  const createBody: any = await createRes.json();
+  assert.equal(createRes.status, 201);
+  const listId = createBody.id;
+  const memberRes = await fetch(url(`/api/privacy/lists/${listId}/members`), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_ids: ['u_peer'] }),
+  });
+  assert.equal(memberRes.status, 200);
+  const excRes = await fetch(url('/api/privacy/exceptions'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'last_seen', user_id: 'u_peer', mode: 'allow' }),
+  });
+  assert.equal(excRes.status, 200);
+  const listRes = await fetch(url('/api/privacy/lists'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  assert.ok(listBody.lists.some((l: any) => l.id === listId && l.members.length === 1));
+});
+
+test('route harness spam detection and restore', async () => {
+  db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, created_at) VALUES (?,?,?,?,?)')
+    .run('msg_spam', 'conv_none', userId, 'spam text', new Date().toISOString());
+  const spamRes = await fetch(url('/api/messages/msg_spam/spam'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(spamRes.status, 200);
+  const listRes = await fetch(url('/api/spam'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  assert.ok(Array.isArray(listBody.messages) && listBody.messages.some((m: any) => m.id === 'msg_spam'));
+  const restoreRes = await fetch(url('/api/spam/msg_spam/restore'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(restoreRes.status, 200);
+  db.prepare('DELETE FROM messages WHERE id = ?').run('msg_spam');
+  db.prepare('DELETE FROM spam_reports WHERE message_id = ?').run('msg_spam');
+});
+
+test('route harness status reporting', async () => {
+  db.prepare('INSERT INTO statuses (id, user_id, content, created_at, expires_at) VALUES (?,?,?,?,?)')
+    .run('st_1', userId, 'hello', new Date().toISOString(), new Date(Date.now() + 3600000).toISOString());
+  const res = await fetch(url('/api/statuses/st_1/report'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: 'Spam' }),
+  });
+  assert.equal(res.status, 201);
+  const row: any = db.prepare('SELECT status_id, reporter_id, reason FROM status_reports WHERE status_id = ?').get('st_1');
+  assert.equal(row.reporter_id, userId);
+  assert.equal(row.reason, 'Spam');
+});
+
+test('route harness post reporting', async () => {
+  db.prepare('INSERT INTO social_posts (id, author_id, body, created_at) VALUES (?,?,?,?)')
+    .run('post_1', userId, 'hello', new Date().toISOString());
+  const res = await fetch(url('/api/social/posts/post_1/report'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: 'spam' }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  assert.ok(body.id);
+  const row: any = db.prepare('SELECT post_id, reporter_id FROM post_reports WHERE id = ?').get(body.id);
+  assert.equal(row.post_id, 'post_1');
+  assert.equal(row.reporter_id, userId);
+});
+
+test('route harness abuse report management', async () => {
+  const res = await fetch(url('/api/reports'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target_type: 'user', target_id: 'u_peer', reason: 'abuse' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  const row: any = db.prepare('SELECT target_type, target_id, status FROM abuse_reports WHERE id = ?').get(body.id);
+  assert.equal(row.target_type, 'user');
+  assert.equal(row.target_id, 'u_peer');
+  assert.equal(row.status, 'open');
+});
+
+test('route harness disappearing messages', async () => {
+  const convRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convBody: any = await convRes.json();
+  const convId = convBody.conversationId;
+  const patchRes = await fetch(url(`/api/conversations/${convId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ disappearing_ttl: 3600 }),
+  });
+  assert.equal(patchRes.status, 200);
+  const row: any = db.prepare('SELECT disappearing_ttl FROM conversations WHERE id = ?').get(convId);
+  assert.equal(row.disappearing_ttl, 3600);
 });
