@@ -24,6 +24,7 @@ import {
 import { apiFetch } from '../lib/api';
 import { GroupCallView } from './GroupCallView';
 import { classifyCallQuality } from '../lib/crypto';
+import { adaptFrameRate } from '../lib/callVideo';
 import type { CallLinkRecord, CallRecord, CallSignalPayload, ContactRecord, UserProfile } from '../lib/types';
 
 export interface ActiveCallState {
@@ -322,7 +323,7 @@ export const CallsWorkspace: React.FC<CallsWorkspaceProps> = ({
       if (navigator.mediaDevices?.getUserMedia) {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({
-            video: activeCall.callType === 'video' ? { facingMode, width: videoQuality === 'high' ? 1280 : videoQuality === 'medium' ? 640 : 320, height: videoQuality === 'high' ? 720 : videoQuality === 'medium' ? 480 : 240, frameRate: videoQuality === 'high' ? 30 : 15 } : false,
+            video: activeCall.callType === 'video' ? { facingMode, width: videoQuality === 'high' ? 1280 : videoQuality === 'medium' ? 640 : 320, height: videoQuality === 'high' ? 720 : videoQuality === 'medium' ? 480 : 240, frameRate: adaptFrameRate(videoQuality) } : false,
             audio: {
               echoCancellation: audioEnhancements.echoCancellation,
               noiseSuppression: audioEnhancements.noiseSuppression,

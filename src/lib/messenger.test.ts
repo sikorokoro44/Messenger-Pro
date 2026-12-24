@@ -8484,3 +8484,61 @@ test('key 448 camera mute turns the camera off and reports muted state', async (
   assert.equal(v.isCameraMuted(muted), true);
   assert.equal(v.isCameraMuted({ cameraMuted: false }), false);
 });
+
+test('key 449 camera unmute clears muted camera state and reports it', async () => {
+  const v = await import('./callVideo');
+  const unmuted = v.unmuteCameraState({ cameraMuted: true });
+  assert.equal(unmuted.cameraMuted, false);
+  assert.equal(v.isCameraMuted(unmuted), false);
+  assert.equal(v.isCameraMuted({ cameraMuted: true }), true);
+});
+
+test('key 450 video quality selection maps bitrate and loss to a quality step', async () => {
+  const v = await import('./callVideo');
+  assert.equal(v.selectQualityStep({ bitrateKbps: 1500, packetLoss: 0 }), 'high');
+  assert.equal(v.selectQualityStep({ bitrateKbps: 600, packetLoss: 0 }), 'medium');
+  assert.equal(v.selectQualityStep({ bitrateKbps: 100, loss: 0 }), 'low');
+  assert.equal(v.selectQualityStep(null), 'low');
+});
+
+test('key 451 video resolution adaptation lowers quality when packet loss rises', async () => {
+  const v = await import('./callVideo');
+  assert.equal(v.selectQualityStep({ bitrateKbps: 1500, packetLoss: 1 }), 'high');
+  assert.equal(v.selectQualityStep({ bitrateKbps: 1500, packetLoss: 10 }), 'low');
+  assert.equal(v.selectQualityStep({ bitrateKbps: 900, packetLoss: 3 }), 'medium');
+});
+
+test('key 452 video bandwidth adaptation normalizes bps and picks low at low bandwidth', async () => {
+  const v = await import('./callVideo');
+  assert.equal(v.normalizeBitrateKbps(1500000), 1500);
+  assert.equal(v.selectQualityStep(1500000), 'high');
+  assert.equal(v.selectQualityStep({ bps: 800000 }), 'medium');
+  assert.equal(v.selectQualityStep(300), 'low');
+});
+
+test('key 453 video frame-rate adaptation lowers frame rate on high packet loss', async () => {
+  const v = await import('./callVideo');
+  assert.equal(v.adaptFrameRate('high', 0), 30);
+  assert.equal(v.adaptFrameRate('medium', 0), 24);
+  assert.equal(v.adaptFrameRate('high', 10), 15);
+  assert.equal(v.adaptFrameRate('low', 0), 15);
+});
+
+test('key 454 picture-in-picture calls detect support and usable video elements', async () => {
+  const v = await import('./callVideo');
+  assert.equal(v.isPictureInPictureSupported({ pictureInPictureEnabled: true }), true);
+  assert.equal(v.isPictureInPictureSupported({}), false);
+  assert.equal(v.canUsePictureInPicture({ requestPictureInPicture: () => {} }), true);
+  assert.equal(v.canUsePictureInPicture(null), false);
+});
+
+test('key 455 video full-screen mode enters and exits full screen safely', async () => {
+  const v = await import('./callVideo');
+  let calls = 0;
+  v.requestFullscreen({ requestFullscreen: () => { calls += 1; } });
+  assert.equal(calls, 1);
+  v.exitFullscreen({ exitFullscreen: () => { calls += 1; } });
+  assert.equal(calls, 2);
+  v.requestFullscreen({});
+  assert.equal(calls, 2);
+});

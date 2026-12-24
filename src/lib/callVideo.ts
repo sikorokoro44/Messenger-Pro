@@ -217,6 +217,15 @@ export const chooseQualityStep = selectQualityStep;
 export const decideQualityStep = selectQualityStep;
 export const qualityForStats = selectQualityStep;
 
+export function adaptFrameRate(quality: unknown, packetLossPct: unknown = 0): number {
+  const q = String(quality ?? '').trim().toLowerCase();
+  const loss = Number(packetLossPct) || 0;
+  if (loss > 5) return 15;
+  if (q === 'high') return 30;
+  if (q === 'medium') return 24;
+  return 15;
+}
+
 export const QUALITY_CHANGE_COOLDOWN_MS = 10000;
 export const QUALITY_COOLDOWN_MS = 10000;
 export const QUALITY_COOLDOWN_SECONDS = 10;

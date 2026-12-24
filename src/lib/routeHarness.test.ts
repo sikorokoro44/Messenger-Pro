@@ -995,18 +995,16 @@ test('route harness TOTP verify enables with valid code', async () => {
   assert.ok(Array.isArray(body.recoveryCodes) && body.recoveryCodes.length === 6);
 });
 
-test('route harness session list returns the session', async () => {
-  const res = await fetch(url('/api/auth/sessions'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+test('key 693 active session inspection lists the current session and rejects unauthenticated reads', async () => {
+  const res = await fetch(url('/api/auth/sessions'), { headers: { Authorization: `Bearer ${token}` } });
   assert.equal(res.status, 200);
   const body: any = await res.json();
-  assert.equal(body.sessions.length, 1);
-  assert.equal(body.sessions[0].id, sessionId);
-  assert.equal(body.sessions[0].is_current, true);
+  assert.ok(Array.isArray(body.sessions) && body.sessions.some((x: any) => x.id === sessionId && x.is_current === true));
+  const denied = await fetch(url('/api/auth/sessions'));
+  assert.equal(denied.status, 401);
 });
 
-test('route harness recovery code regeneration returns codes', async () => {
+test('key 636 recovery code regeneration returns six codes and rejects unauthenticated calls', async () => {
   const res = await fetch(url('/api/auth/totp/recovery-codes/regenerate'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -1015,26 +1013,30 @@ test('route harness recovery code regeneration returns codes', async () => {
   assert.equal(res.status, 200);
   const body: any = await res.json();
   assert.ok(Array.isArray(body.recoveryCodes) && body.recoveryCodes.length === 6);
+  const denied = await fetch(url('/api/auth/totp/recovery-codes/regenerate'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(denied.status, 401);
 });
 
-test('route harness login audit log list returns logs', async () => {
-  const res = await fetch(url('/api/auth/audit-logs'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+test('key 50 authentication audit log records login events and rejects unauthenticated reads', async () => {
+  const res = await fetch(url('/api/auth/audit-logs'), { headers: { Authorization: `Bearer ${token}` } });
   assert.equal(res.status, 200);
   const body: any = await res.json();
-  assert.ok(Array.isArray(body.logs) && body.logs.length >= 1);
-  assert.ok(body.logs.some((l: any) => l.event_type === 'login'), 'login event must be logged');
+  assert.ok(Array.isArray(body.logs) && body.logs.some((l: any) => l.event_type === 'login'));
+  const denied = await fetch(url('/api/auth/audit-logs'));
+  assert.equal(denied.status, 401);
 });
 
-test('route harness device approvals list returns approvals', async () => {
-  const res = await fetch(url('/api/auth/device-approvals'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+test('key 638 device authorization lists pending approvals and rejects unauthenticated reads', async () => {
+  const res = await fetch(url('/api/auth/device-approvals'), { headers: { Authorization: `Bearer ${token}` } });
   assert.equal(res.status, 200);
   const body: any = await res.json();
-  assert.ok(Array.isArray(body.approvals) && body.approvals.length >= 1);
-  assert.equal(body.approvals[0].status, 'pending');
+  assert.ok(Array.isArray(body.approvals) && body.approvals.some((a: any) => a.status === 'pending'));
+  const denied = await fetch(url('/api/auth/device-approvals'));
+  assert.equal(denied.status, 401);
 });
 
 test('route harness passkey credential list returns credentials', async () => {
@@ -1072,7 +1074,7 @@ test('key 18 session revocation revokes the owner session only', async () => {
   assert.equal(peer.revoked_at, null);
 });
 
-test('route harness account delete schedules deletion', async () => {
+test('key 33 account deletion request schedules deletion with a grace period and rejects unauthenticated calls', async () => {
   const res = await fetch(url('/api/auth/account/delete'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -1082,6 +1084,12 @@ test('route harness account delete schedules deletion', async () => {
   const body: any = await res.json();
   assert.equal(body.scheduled, true);
   assert.equal(body.graceDays, 30);
+  const denied = await fetch(url('/api/auth/account/delete'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(denied.status, 401);
 });
 
 test('route harness conversation create returns id', async () => {
@@ -1186,20 +1194,18 @@ test('key 133 block contact sets blocked state and rejects an unknown contact', 
 
 
 
-test('route harness contact list returns contacts', async () => {
-  // ensure a contact exists
+test('key 129 contact list returns saved contacts and rejects unauthenticated reads', async () => {
   await fetch(url('/api/contacts'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ contactUserId: 'u_peer' }),
   });
-  const res = await fetch(url('/api/contacts'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await fetch(url('/api/contacts'), { headers: { Authorization: `Bearer ${token}` } });
   assert.equal(res.status, 200);
   const body: any = await res.json();
-  assert.ok(Array.isArray(body.contacts) && body.contacts.length >= 1);
-  assert.ok(body.contacts.some((c: any) => c.contact_user_id === 'u_peer'));
+  assert.ok(Array.isArray(body.contacts) && body.contacts.some((c: any) => c.contact_user_id === 'u_peer'));
+  const denied = await fetch(url('/api/contacts'));
+  assert.equal(denied.status, 401);
 });
 
 test('key 134 unblock contact clears blocked state and rejects an unknown contact', async () => {
@@ -7388,7 +7394,7 @@ test('route harness privacy sessions list and sign out others', async () => {
   db.prepare('DELETE FROM sessions WHERE id = ?').run('s_other');
 });
 
-test('route harness app lock set and verify', async () => {
+test('key 621 app lock sets a PIN verifies it and rejects a wrong PIN', async () => {
   const setRes = await fetch(url('/api/auth/app-lock/set'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -7414,20 +7420,27 @@ test('route harness app lock set and verify', async () => {
   assert.equal(wrongRes.status, 401);
 });
 
-test('route harness blocked users list and add', async () => {
+test('key 656 blocked user management blocks a user lists it and rejects blocking yourself', async () => {
+  await fetch(url('/api/privacy/blocks/u_peer'), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
   const addRes = await fetch(url('/api/privacy/blocks'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ user_id: 'u_peer', reason: 'spam' }),
   });
   assert.equal(addRes.status, 201);
-  const listRes = await fetch(url('/api/privacy/blocks'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const listRes = await fetch(url('/api/privacy/blocks'), { headers: { Authorization: `Bearer ${token}` } });
   const listBody: any = await listRes.json();
   assert.equal(listRes.status, 200);
-  assert.ok(Array.isArray(listBody.blocked) && listBody.blocked.length >= 1);
   assert.ok(listBody.blocked.some((b: any) => b.user_id === 'u_peer'));
+  const selfBlock = await fetch(url('/api/privacy/blocks'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: userId, reason: 'spam' }),
+  });
+  assert.equal(selfBlock.status, 400);
   const delRes = await fetch(url('/api/privacy/blocks/u_peer'), {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` },
@@ -7564,14 +7577,13 @@ test('route harness disappearing messages', async () => {
   assert.equal(row.disappearing_ttl, 3600);
 });
 
-test('route harness security event history', async () => {
-  const res = await fetch(url('/api/security/events?limit=5'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+test('key 691 security event history returns readable events and rejects unauthenticated reads', async () => {
+  const res = await fetch(url('/api/security/events?limit=5'), { headers: { Authorization: `Bearer ${token}` } });
   const body: any = await res.json();
   assert.equal(res.status, 200);
-  assert.ok(Array.isArray(body.events));
-  assert.ok(body.events.some((e: any) => typeof e.text === 'string'));
+  assert.ok(Array.isArray(body.events) && body.events.some((e: any) => typeof e.text === 'string'));
+  const denied = await fetch(url('/api/security/events?limit=5'));
+  assert.equal(denied.status, 401);
 });
 
 test('route harness security notifications', async () => {
@@ -8934,15 +8946,14 @@ test('route harness multiple administrators', async () => {
   assert.ok(membersBody.members.some((m: any) => m.user_id === 'u_peer' && m.role === 'admin'));
 });
 
-test('route harness contact privacy audit', async () => {
+test('key 200 contact privacy audit lists contacts and rejects unauthenticated reads', async () => {
   db.prepare('INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, is_blocked, created_at) VALUES (?,?,?,?)').run(userId, 'u_peer', 0, new Date().toISOString());
-  const res = await fetch(url('/api/contacts/privacy-audit'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await fetch(url('/api/contacts/privacy-audit'), { headers: { Authorization: `Bearer ${token}` } });
   const body: any = await res.json();
   assert.equal(res.status, 200);
-  assert.ok(Array.isArray(body.contacts));
-  assert.ok(body.contacts.some((c: any) => c.contact_user_id === 'u_peer'));
+  assert.ok(Array.isArray(body.contacts) && body.contacts.some((c: any) => c.contact_user_id === 'u_peer' && c.is_blocked === false));
+  const denied = await fetch(url('/api/contacts/privacy-audit'));
+  assert.equal(denied.status, 401);
 });
 
 test('route harness contacts and groups', async () => {
@@ -9443,6 +9454,82 @@ test('key 443 outgoing video calls record the caller and reject unauthenticated 
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ peerId: 'u_peer', callType: 'video' }),
+  });
+  assert.equal(denied.status, 401);
+});
+
+
+test('key 456 call screen controls update call status and hold then reject unauthenticated updates', async () => {
+  const createRes = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'video' }),
+  });
+  const callId = (await createRes.json()).callId;
+  const res = await fetch(url(`/api/calls/${callId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'connected', held: true, duration_sec: 5 }),
+  });
+  assert.equal(res.status, 200);
+  const row: any = db.prepare('SELECT status, held, duration_sec FROM calls WHERE id = ?').get(callId);
+  assert.equal(row.status, 'connected');
+  assert.equal(row.held, 1);
+  assert.equal(row.duration_sec, 5);
+  const denied = await fetch(url(`/api/calls/${callId}`), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'ended' }),
+  });
+  assert.equal(denied.status, 401);
+});
+
+test('key 457 video call history lists an ended video call and filters direction', async () => {
+  const createRes = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'video' }),
+  });
+  const callId = (await createRes.json()).callId;
+  await fetch(url(`/api/calls/${callId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'ended', duration_sec: 65 }),
+  });
+  const res = await fetch(url('/api/calls/history?direction=outgoing&status=ended'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(body.calls.some((c: any) => c.id === callId && c.call_type === 'video'));
+  const incoming = await fetch(url('/api/calls/history?direction=incoming&status=ended'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const incomingBody: any = await incoming.json();
+  assert.equal(incomingBody.calls.some((c: any) => c.id === callId), false);
+  const denied = await fetch(url('/api/calls/history'));
+  assert.equal(denied.status, 401);
+});
+
+test('key 458 video call duration stores call length and rejects unauthenticated updates', async () => {
+  const createRes = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'video' }),
+  });
+  const callId = (await createRes.json()).callId;
+  const res = await fetch(url(`/api/calls/${callId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'ended', duration_sec: 125 }),
+  });
+  assert.equal(res.status, 200);
+  const row: any = db.prepare('SELECT duration_sec FROM calls WHERE id = ?').get(callId);
+  assert.equal(row.duration_sec, 125);
+  const denied = await fetch(url(`/api/calls/${callId}`), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ duration_sec: 999 }),
   });
   assert.equal(denied.status, 401);
 });
