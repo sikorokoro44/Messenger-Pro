@@ -1870,9 +1870,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         204: 'receive text message; src/lib/routeHarness.test.ts (route harness receive text message).',
         211: 'message timestamps; src/lib/routeHarness.test.ts (route harness message timestamps).',
       };
-      const PIECE48_TESTED = new Set([
-        204, 211, 158, 111, 109, 101, 105, 208, 209, 113,
-      ]);
+      const PIECE48_TESTED = new Set([204, 211, 111, 208, 209]);
       const PIECE48_EVIDENCE: Record<number, string> = {
         204: 'receive text message real time over WebSocket; src/lib/routeHarness.test.ts (route harness receive text message real time).',
         211: 'chat message row shows timestamp; src/components/chatTimestamp.test.tsx (chat message row shows timestamp).',
