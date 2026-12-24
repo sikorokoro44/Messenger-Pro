@@ -7157,61 +7157,86 @@ test('key 715 status viewer list returns allowed viewers and empty list', async 
   assert.deepEqual(s.statusAudienceList({ audience: 'contacts' }), []);
 });
 
-test('new batch status view notifications', async () => {
+test('key 717 status view notifications show once and stop for the same viewer', async () => {
   const s = await import('./status');
   assert.equal(s.shouldShowStatusViewNotice({}, 'st1', 'u2'), true);
-  assert.equal(s.hasStatusViewNotice(s.markStatusViewNotice({}, 'st1', 'u2'), 'st1', 'u2'), true);
+  const seen = s.markStatusViewNotice({}, 'st1', 'u2');
+  assert.equal(s.shouldShowStatusViewNotice(seen, 'st1', 'u2'), false);
+  assert.equal(s.hasStatusViewNotice(seen, 'st1', 'u2'), true);
+  assert.equal(s.shouldShowStatusViewNotice(seen, 'st1', 'u3'), true);
 });
 
-test('new batch status reactions', async () => {
+test('key 718 status reactions add replace and remove per user', async () => {
   const s = await import('./status');
-  const reactions = s.addStatusReaction([], 'st1', 'u2', '❤️');
+  let reactions = s.addStatusReaction([], 'st1', 'u2', '❤️');
   assert.equal(s.countStatusReactions(reactions, 'st1'), 1);
+  reactions = s.addStatusReaction(reactions, 'st1', 'u2', '🔥');
+  assert.equal(s.countStatusReactions(reactions, 'st1'), 1);
+  assert.equal(s.countStatusReactions(reactions, 'st1', '🔥'), 1);
+  assert.equal(s.countStatusReactions(s.removeStatusReaction(reactions, 'st1', 'u2'), 'st1'), 0);
 });
 
-test('new batch status replies', async () => {
+test('key 719 status replies build a quoted reply and allow no status id', async () => {
   const s = await import('./status');
   const reply = s.buildStatusReply('nice', 'st1');
+  assert.equal(reply.body, 'nice');
   assert.equal(reply.reply_to_status_id, 'st1');
+  assert.equal(reply.quoted, 'Replied to your status');
   assert.equal(s.statusReplyQuote(), 'Replied to your status');
+  assert.equal(s.buildStatusReply('nice').reply_to_status_id, null);
 });
 
-test('new batch status sharing', async () => {
+test('key 720 status sharing allows audience members and blocks outsiders', async () => {
   const s = await import('./status');
-  assert.equal(s.canShareStatusToConversation({ user_id: 'u1' }, { id: 'c1' }, ['u2']), true);
+  const status = { user_id: 'u1', audience: 'all_contacts' };
+  assert.equal(s.canShareStatusToConversation(status, { id: 'c1', members: ['u1', 'u2'] }, ['u2']), true);
+  assert.equal(s.canShareStatusToConversation(status, { id: 'c1', members: ['u1', 'u2', 'u3'] }, ['u2']), false);
 });
 
-test('new batch multiple status updates', async () => {
+test('key 721 multiple status updates group by user and handle empty list', async () => {
   const s = await import('./status');
-  const grouped = s.groupStatusesByUser([{ user_id: 'u1' }, { user_id: 'u1' }]);
+  const grouped = s.groupStatusesByUser([{ user_id: 'u1', id: 's1' }, { user_id: 'u1', id: 's2' }, { user_id: 'u2', id: 's3' }]);
   assert.equal(grouped.u1.length, 2);
+  assert.equal(grouped.u2.length, 1);
+  assert.deepEqual(s.groupStatusesByUser([]), {});
 });
 
-test('new batch status sequence navigation', async () => {
+test('key 722 status sequence navigation moves and stops at ends', async () => {
   const s = await import('./status');
   assert.equal(s.nextStatusIndex(0, 3), 1);
   assert.equal(s.previousStatusIndex(1, 3), 0);
+  assert.equal(s.nextStatusIndex(2, 3), null);
+  assert.equal(s.previousStatusIndex(0, 3), null);
+  assert.equal(s.nextStatusIndex(0, 0), null);
 });
 
-test('new batch status progress indicator', async () => {
+test('key 723 status progress indicator fills past bars and clamps progress', async () => {
   const s = await import('./status');
   assert.deepEqual(s.progressBarPositions(3, 1, 0.5), [100, 0.5, 0]);
+  assert.deepEqual(s.progressBarPositions(3, 1, 150), [100, 100, 0]);
+  assert.deepEqual(s.progressBarPositions(0, 0, 0), []);
 });
 
-test('new batch status archive', async () => {
+test('key 727 status archive returns expired statuses only', async () => {
   const s = await import('./status');
-  const expired = [{ expires_at: '2020-01-01T00:00:00Z' }];
-  assert.equal(s.filterExpired(expired as any, new Date('2026-12-22T12:00:00Z').getTime()).length, 1);
+  const now = new Date('2026-12-22T12:00:00Z').getTime();
+  const rows = [{ id: 'old', expires_at: '2020-01-01T00:00:00Z' }, { id: 'new', expires_at: '2030-01-01T00:00:00Z' }];
+  assert.deepEqual(s.filterExpired(rows as any, now).map((x: any) => x.id), ['old']);
+  assert.deepEqual(s.filterExpired([], now), []);
 });
 
-test('new batch status captions', async () => {
+test('key 731 status captions trim and cap text', async () => {
   const s = await import('./status');
   assert.equal(s.trimStatusCaption('a'.repeat(250)), 'a'.repeat(200));
+  assert.equal(s.trimStatusCaption('  hi  '), 'hi');
+  assert.equal(s.trimStatusCaption(null), '');
 });
 
-test('new batch notification mark all as read', async () => {
+test('key 807 mark all as read leaves zero unread notifications', async () => {
   const n = await import('./notificationCenter');
   assert.equal(n.unreadCount([{ is_read: false }, { is_read: true }]), 1);
+  assert.equal(n.unreadCount([{ is_read: true }, { is_read: 1 }]), 0);
+  assert.equal(n.unreadCount([]), 0);
 });
 
 test('new batch notification deletion', async () => {
@@ -8031,4 +8056,55 @@ test('key 357 audio compression normalizes bitrate and falls back to 64', async 
   assert.equal(m.normalizeBitrate(32), 32);
   assert.equal(m.normalizeBitrate(50), 64);
   assert.equal(m.normalizeBitrate('bad'), 64);
+});
+
+test('key 255 link opening confirmation allows http and shows domain url', async () => {
+  const m = await import('./messageFormat');
+  assert.equal(m.isValidLinkUrl('https://example.com/a?b=1'), true);
+  assert.equal(m.isValidLinkUrl('javascript:alert(1)'), false);
+  const preview = m.linkPreviewFallback('https://example.com/a?b=1');
+  assert.equal(preview.domain, 'example.com');
+  assert.equal(preview.url, 'https://example.com/a?b=1');
+});
+
+test('key 381 drag-and-drop web uploads accepts valid files and rejects empty drops', async () => {
+  const s = await import('./social');
+  assert.deepEqual(s.dropCheck([{ name: 'a.png', size: 10 }, { name: 'b.pdf', size: 20 }]), { ok: true, count: 2, reason: null });
+  assert.equal(s.dropCheck([]).ok, false);
+  assert.equal(s.dropCheck([]).reason, 'Drop a file here to send it');
+  assert.equal(s.dropCheck([{ name: 'empty.txt', size: 0 }]).reason, 'empty.txt is empty');
+});
+
+test('key 402 incoming voice calls detect incoming direction and ringing state', async () => {
+  const c = await import('./call');
+  assert.equal(c.callDirection({ caller_id: 'u1' }, 'me'), 'incoming');
+  assert.equal(c.callDirection({ caller_id: 'me' }, 'me'), 'outgoing');
+  assert.equal(c.normalizeCallState('ringing'), 'ringing');
+  assert.equal(c.normalizeCallState('bad'), 'idle');
+});
+
+test('key 410 call timestamps keep exact iso strings in history', async () => {
+  const c = await import('./call');
+  const row = c.mapCallToHistory({
+    id: 'call1',
+    caller_id: 'me',
+    status: 'answered',
+    started_at: '2026-12-22T10:00:00.000Z',
+    answered_at: '2026-12-22T10:00:05.000Z',
+    ended_at: '2026-12-22T10:01:00.000Z',
+  }, 'me');
+  assert.equal(row.started_at, '2026-12-22T10:00:00.000Z');
+  assert.equal(row.answered_at, '2026-12-22T10:00:05.000Z');
+  assert.equal(row.ended_at, '2026-12-22T10:01:00.000Z');
+  const missing = c.mapCallToHistory({ status: 'missed', caller_id: 'u1' }, 'me');
+  assert.equal(missing.answered_at, null);
+});
+
+test('key 411 calling availability checks online and busy state', async () => {
+  const c = await import('./call');
+  assert.equal(c.isUserAvailableForCall('online'), true);
+  assert.equal(c.isUserAvailableForCall('busy'), false);
+  assert.equal(c.isUserAvailableForCall('online', { id: 'c1' }), false);
+  assert.equal(c.canPlaceCall({ online: true }), true);
+  assert.equal(c.canPlaceCall({ online: true, busy: true }), false);
 });
