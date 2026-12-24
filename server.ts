@@ -12546,6 +12546,11 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, (_req: AuthedRequest, 
   res.json({ users, reports, statusReports, postReports, auditLogs, stats });
 });
 
+app.get('/api/admin/crashes', requireAuth, requireAdmin, (_req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT * FROM crash_reports ORDER BY created_at DESC LIMIT 50').all();
+  res.json({ crashes: rows });
+});
+
 app.patch('/api/admin/users/:id/suspend', requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
   const { suspended } = req.body as { suspended: boolean };
   if (req.params.id === req.auth!.userId) {
@@ -12722,10 +12727,6 @@ async function startServer() {
     res.status(201).json({ id });
   });
 
-  app.get('/api/admin/crashes', requireAuth, requireAdmin, (_req: AuthedRequest, res) => {
-    const rows = db.prepare('SELECT * FROM crash_reports ORDER BY created_at DESC LIMIT 50').all();
-    res.json({ crashes: rows });
-  });
 
   app.get('/api/diagnostics/errors', requireAuth, requireAdmin, (_req: AuthedRequest, res) => {
     res.json({ errors: [] });

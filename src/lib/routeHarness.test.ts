@@ -483,6 +483,54 @@ mock.module('../../server/db', {
           added_by TEXT,
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS saved_messages (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          message_id TEXT NOT NULL,
+          folder_id TEXT,
+          note TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS platform_announcements (
+          id TEXT PRIMARY KEY,
+          author_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          body TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS calendar_events (
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT,
+          creator_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          starts_at TEXT NOT NULL,
+          ends_at TEXT,
+          meeting_link TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS calls (
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT,
+          caller_id TEXT NOT NULL,
+          peer_id TEXT NOT NULL,
+          call_type TEXT NOT NULL DEFAULT 'voice',
+          kind TEXT NOT NULL DEFAULT 'voice',
+          status TEXT NOT NULL DEFAULT 'ended',
+          duration_sec INTEGER NOT NULL DEFAULT 0,
+          failure_reason TEXT,
+          held INTEGER NOT NULL DEFAULT 0,
+          started_at TEXT,
+          ended_at TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS crash_reports (
+          id TEXT PRIMARY KEY,
+          user_id TEXT,
+          message TEXT NOT NULL,
+          stack TEXT,
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS attachment_audits (
           id TEXT PRIMARY KEY,
           attachment_id TEXT NOT NULL,
@@ -8223,5 +8271,253 @@ test('route harness ai task failure path', async () => {
     delete (globalThis as any).__aiResponse;
     delete (globalThis as any).__aiStatus;
     delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness ai conversation summary', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiResponse = { candidates: [{ content: { parts: [{ text: 'Conversation summary' }] } }] };
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const convRes = await fetch(url('/api/conversations/direct'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ peerUserId: 'u_peer' }),
+    });
+    const convId = (await convRes.json()).conversationId;
+    await fetch(url(`/api/conversations/${convId}/messages`), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: 'Hello there' }),
+    });
+    const res = await fetch(url('/api/ai/summarize'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conversationId: convId }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.text, 'Conversation summary');
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness ai voice transcription', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiResponse = { candidates: [{ content: { parts: [{ text: 'transcribed text' }] } }] };
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const res = await fetch(url('/api/ai/transcribe'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioBase64: 'AAAA', mimeType: 'audio/webm' }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.text, 'transcribed text');
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness ai language detection', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiResponse = { candidates: [{ content: { parts: [{ text: 'English' }] } }] };
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const res = await fetch(url('/api/ai/detect-language'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'hello' }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.text, 'English');
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness ai accessibility', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiResponse = { candidates: [{ content: { parts: [{ text: 'Accessible description' }] } }] };
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const res = await fetch(url('/api/ai/task'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'accessibility', input: 'image caption' }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.text, 'Accessible description');
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness ai spam detection', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const originalFetch = global.fetch;
+  (globalThis as any).__aiResponse = { candidates: [{ content: { parts: [{ text: JSON.stringify({ flagged: true, category: 'spam', confidence: 0.9, rationale: 'spammy' }) }] } }] };
+  global.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return new Response(JSON.stringify((globalThis as any).__aiResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  }) as any;
+  try {
+    const res = await fetch(url('/api/ai/moderate'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'buy now' }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.flagged, true);
+    assert.equal(body.category, 'spam');
+  } finally {
+    global.fetch = originalFetch;
+    delete (globalThis as any).__aiResponse;
+    delete process.env.GEMINI_API_KEY;
+  }
+});
+
+test('route harness admin overview reports and actions', async () => {
+  db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(userId);
+  try {
+    const overviewRes = await fetch(url('/api/admin/overview'), {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const overviewBody: any = await overviewRes.json();
+    assert.equal(overviewRes.status, 200);
+    assert.ok(Array.isArray(overviewBody.users));
+    assert.ok(Array.isArray(overviewBody.reports));
+    assert.ok(overviewBody.stats);
+    const reportRes = await fetch(url('/api/reports'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target_type: 'user', target_id: 'u_peer', reason: 'spam' }),
+    });
+    const reportBody: any = await reportRes.json();
+    assert.equal(reportRes.status, 201);
+    const patchRes = await fetch(url(`/api/admin/reports/${reportBody.id}`), {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'resolved' }),
+    });
+    assert.equal(patchRes.status, 200);
+    const suspendRes = await fetch(url('/api/admin/users/u_peer/suspend'), {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ suspended: true }),
+    });
+    assert.equal(suspendRes.status, 200);
+    const unsuspendRes = await fetch(url('/api/admin/users/u_peer/suspend'), {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ suspended: false }),
+    });
+    assert.equal(unsuspendRes.status, 200);
+    const postRes = await fetch(url('/api/social/posts'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: 'remove me' }),
+    });
+    const postId = (await postRes.json()).id;
+    const removeRes = await fetch(url(`/api/admin/social/posts/${postId}/remove`), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(removeRes.status, 200);
+    const hash = 'a'.repeat(64);
+    const qAddRes = await fetch(url('/api/admin/quarantine'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sha256: hash, reason: 'test' }),
+    });
+    assert.equal(qAddRes.status, 201);
+    const qListRes = await fetch(url('/api/admin/quarantine'), {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const qListBody: any = await qListRes.json();
+    assert.equal(qListRes.status, 200);
+    assert.ok(qListBody.entries.some((e: any) => e.sha256 === hash));
+    const qDelRes = await fetch(url(`/api/admin/quarantine/${hash}`), {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(qDelRes.status, 200);
+    const annRes = await fetch(url('/api/admin/announcements'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Hello', body: 'World' }),
+    });
+    assert.equal(annRes.status, 201);
+  } finally {
+    db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(userId);
+    db.prepare("UPDATE users SET suspended = 0 WHERE id = 'u_peer'").run();
+  }
+});
+
+test('route harness activity report generation', async () => {
+  const res = await fetch(url('/api/reports/activity?range=today'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(body.counters);
+  assert.ok(typeof body.text === 'string');
+});
+
+test('route harness admin crash reporting', async () => {
+  db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(userId);
+  try {
+    const res = await fetch(url('/api/admin/crashes'), {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 200);
+    assert.ok(Array.isArray(body.crashes));
+  } finally {
+    db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(userId);
   }
 });
