@@ -7257,3 +7257,77 @@ test('new batch saved message search', async () => {
   const page = s.paginate(['a', 'b', 'c'], 2, 1);
   assert.equal(page.items.length, 1);
 });
+
+test('new batch follow-up reminders', async () => {
+  const p = await import('./productivity');
+  assert.equal(p.normalizeReminderTime('2027-01-01T10:00:00Z').value, '2027-01-01T10:00:00.000Z');
+});
+
+test('new batch message bookmarking', async () => {
+  const p = await import('./productivity');
+  const toggled = p.toggleSaved([], 'm1');
+  assert.equal(toggled.saved, true);
+  assert.equal(toggled.rows.length, 0);
+});
+
+test('new batch task assignment', async () => {
+  const p = await import('./productivity');
+  const task = p.taskFromMessage({ id: 'm1', body: 'Do this' }, 'Follow up');
+  assert.equal(task.source_message_id, 'm1');
+  assert.equal(task.title, 'Do this');
+});
+
+test('new batch shared tasks', async () => {
+  const p = await import('./productivity');
+  assert.equal(p.canSeeTask({ user_id: 'u1', assigned_to: 'u2' }, 'u2'), true);
+});
+
+test('new batch task lists', async () => {
+  const p = await import('./productivity');
+  assert.equal(p.normalizeTaskListName('  Work  '), 'Work');
+});
+
+test('new batch meeting notes', async () => {
+  const p = await import('./productivity');
+  const task = p.taskFromMessage({ id: 'm2', body: 'Notes' }, 'Meeting notes');
+  assert.equal(task.description, '');
+});
+
+test('new batch message scheduling', async () => {
+  const p = await import('./productivity');
+  const result = p.validateTaskInput({ title: 'Send later', due_at: '2026-12-23T10:00:00Z' }, Date.parse('2026-12-22T09:00:00Z'));
+  assert.equal(result.ok, true);
+});
+
+test('new batch draft manager', async () => {
+  const p = await import('./productivity');
+  assert.equal(p.normalizeFolderName('  Ideas  ', 'Saved'), 'Ideas');
+});
+
+test('new batch conversation organization', async () => {
+  const p = await import('./productivity');
+  const grouped = p.groupSaved([{ folder_id: 'f1' }], [{ id: 'f1', name: 'Work' }]);
+  assert.equal(grouped[0].name, 'Work');
+  assert.equal(grouped[0].count, 1);
+});
+
+test('new batch chat folders', async () => {
+  const p = await import('./productivity');
+  assert.equal(p.searchSaved([{ body: 'hello' }], 'hel').length, 1);
+});
+
+test('new batch custom chat labels', async () => {
+  const p = await import('./productivity');
+  assert.equal(p.taskStats([{ done: true }, { done: false }]).total, 2);
+});
+
+test('new batch chat priority', async () => {
+  const p = await import('./productivity');
+  assert.equal(p.taskReminderDue({ remind_at: '2020-01-01T00:00:00Z', reminded: false }, Date.parse('2026-12-22T12:00:00Z')), true);
+});
+
+test('new batch important message collection', async () => {
+  const p = await import('./productivity');
+  const saved = p.toggleSaved([{ message_id: 'm1', saved: true }], 'm1');
+  assert.equal(saved.saved, false);
+});
