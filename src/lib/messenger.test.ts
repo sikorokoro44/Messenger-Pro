@@ -6777,10 +6777,18 @@ test('key 85 administrator role has rank three and can use lower roles', () => {
   assert.equal(canDo('user', 'admin'), false);
 });
 
-test('new batch profile photo cropping and compression', () => {
+test('key 103 profile photo cropping scales to max edge and keeps small images', () => {
   assert.deepEqual(calculateImageDimensions(3200, 2400, 1600), { width: 1600, height: 1200 });
+  assert.deepEqual(calculateImageDimensions(2400, 3200, 1600), { width: 1200, height: 1600 });
+  assert.deepEqual(calculateImageDimensions(800, 600, 1600), { width: 800, height: 600 });
+  assert.throws(() => calculateImageDimensions(0, 100));
+});
+
+test('key 104 profile photo compression skips GIFs tiny files and non-images', () => {
   assert.equal(shouldCompressImage('image/jpeg', 100000), true);
   assert.equal(shouldCompressImage('image/gif', 100000), false);
+  assert.equal(shouldCompressImage('image/png', 5000), false);
+  assert.equal(shouldCompressImage('text/plain', 100000), false);
 });
 
 test('key 148 contact phone details extracts normalized phone numbers from text', () => {
@@ -6789,10 +6797,12 @@ test('key 148 contact phone details extracts normalized phone numbers from text'
   assert.deepEqual(extractNormalizedPhonesFromText('No phone here'), []);
 });
 
-test('new batch online status privacy', () => {
+test('key 155 online status privacy limits last seen by audience', () => {
   assert.equal(canShowLastSeen('everyone', false), true);
   assert.equal(canShowLastSeen('contacts', false), false);
-  assert.equal(canShowLastSeen('nobody', false), false);
+  assert.equal(canShowLastSeen('contacts', true), true);
+  assert.equal(canShowLastSeen('nobody', true), false);
+  assert.equal(canShowLastSeen('unknown', false), false);
 });
 
 test('new batch presence statuses', () => {
@@ -6803,41 +6813,60 @@ test('new batch presence statuses', () => {
   assert.equal(normalizePresence('zzz'), 'available');
 });
 
-test('new batch offline presence', () => {
+test('key 152 offline presence marks inactive users away and hides offline presence', () => {
+  assert.equal(normalizePresence('offline'), 'offline');
   assert.equal(idlePresence('2026-12-22T11:00:00Z', new Date('2026-12-22T12:00:00Z')), 'away');
   assert.equal(idlePresence('2026-12-22T11:59:00Z', new Date('2026-12-22T12:00:00Z')), 'available');
+  assert.equal(idlePresence('bad', new Date('2026-12-22T12:00:00Z')), 'offline');
 });
 
-test('new batch do not disturb status', () => {
+test('key 161 do not disturb status normalizes aliases and labels dnd', () => {
   assert.ok(PRESENCE_VALUES.includes('dnd'));
+  assert.equal(normalizePresence('do_not_disturb'), 'dnd');
   assert.equal(presenceLabel('dnd'), 'Do not disturb');
+  assert.equal(presenceVisible('dnd'), true);
 });
 
-test('new batch custom presence', () => {
-  const active = activePresence({ presence: 'available', presence_expires_at: '2099-01-01T00:00:00Z', custom_text: 'At lunch' }, new Date('2026-12-22T10:00:00Z'));
-  assert.equal(active.presence, 'available');
+test('key 166 custom presence keeps custom text and expires old presence', () => {
+  const now = new Date('2026-12-22T10:00:00Z');
+  const active = activePresence({ presence: 'busy', presence_expires_at: '2099-01-01T00:00:00Z', custom_text: '  At   lunch  ' }, now);
+  assert.equal(active.presence, 'busy');
   assert.equal(active.text, 'At lunch');
+  const expired = activePresence({ presence: 'busy', presence_expires_at: '2020-01-01T00:00:00Z', custom_text: 'Gone' }, now);
+  assert.equal(expired.expired, true);
+  assert.equal(expired.presence, 'available');
 });
 
-test('new batch presence synchronization', () => {
-  assert.equal(presenceExpiry(5, new Date('2026-12-22T10:00:00Z')), '2026-12-22T10:05:00.000Z');
-  assert.equal(presenceExpired('2020-01-01T00:00:00Z', new Date('2026-12-22T10:00:00Z')), true);
+test('key 168 presence synchronization computes expiry and checks expiration', () => {
+  const now = new Date('2026-12-22T10:00:00Z');
+  assert.equal(presenceExpiry(5, now), '2026-12-22T10:05:00.000Z');
+  assert.equal(presenceExpiry(0, now), null);
+  assert.equal(presenceExpired('2020-01-01T00:00:00Z', now), true);
+  assert.equal(presenceExpired('2099-01-01T00:00:00Z', now), false);
 });
 
-test('new batch presence updates', () => {
-  const ti = typingIndicator({ typing: true, last_typing_at: new Date().toISOString() }, new Date());
-  assert.equal(typeof ti, 'object');
-  assert.equal(typeof ti.typing, 'boolean');
+test('key 169 presence updates show fresh typing and hide stale typing', () => {
+  const now = new Date('2026-12-22T12:00:00Z');
+  const fresh = typingIndicator({ typing: true, last_typing_at: '2026-12-22T11:59:59Z' }, now);
+  assert.equal(fresh.typing, true);
+  assert.equal(fresh.label, 'typing...');
+  const stale = typingIndicator({ typing: true, last_typing_at: '2026-12-22T11:00:00Z' }, now);
+  assert.equal(stale.typing, false);
+  assert.equal(typingIndicator({ typing: false, last_typing_at: '2026-12-22T11:59:59Z' }, now).typing, false);
 });
 
-test('new batch presence privacy exceptions', () => {
+test('key 170 presence privacy exceptions apply separate online and offline alerts', () => {
   assert.equal(canNotifyPresence({ on_online: true }, true), true);
   assert.equal(canNotifyPresence({ on_online: false }, true), false);
+  assert.equal(canNotifyPresence({ on_online: true, on_offline: true }, false), true);
+  assert.equal(canNotifyPresence({}, true), false);
 });
 
-test('new batch contact activity date range', () => {
+test('key 193 contact activity date range validates dates and ordering', () => {
   assert.deepEqual(activityDateRange('2026-12-01', '2026-12-02'), { from: '2026-12-01', to: '2026-12-02' });
   assert.equal(activityDateRange('bad', '2026-12-02').error, 'Start date is not a date');
+  assert.equal(activityDateRange('2026-12-03', '2026-12-02').error, 'End date is before the start date');
+  assert.deepEqual(activityDateRange('', ''), { from: null, to: null });
 });
 
 test('new batch message translation', () => {
@@ -8317,4 +8346,41 @@ test('key 427 audio route switching cycles through routes and wraps around', asy
   assert.equal(a.nextAudioRoute('speaker'), 'earpiece');
   assert.equal(a.nextAudioRoute('bluetooth'), 'speaker');
   assert.equal(a.nextAudioRoute('unknown'), 'headphones');
+});
+
+test('key 428 echo cancellation defaults on and can be disabled', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.buildAudioConstraints({}).echoCancellation, true);
+  assert.equal(a.buildAudioConstraints({ echoCancellation: false }).echoCancellation, false);
+  assert.equal(a.mergeCallAudioSettings({ echoCancellation: 'false' }).echoCancellation, false);
+});
+
+test('key 429 noise suppression defaults on and can be disabled', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.buildAudioConstraints({}).noiseSuppression, true);
+  assert.equal(a.buildAudioConstraints({ noiseSuppression: false }).noiseSuppression, false);
+  assert.equal(a.mergeCallAudioSettings({ noiseSuppression: 'true' }).noiseSuppression, true);
+});
+
+test('key 430 automatic gain control defaults on and can be disabled', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.buildAudioConstraints({}).autoGainControl, true);
+  assert.equal(a.buildAudioConstraints({ autoGainControl: false }).autoGainControl, false);
+  assert.equal(a.mergeCallAudioSettings({ autoGainControl: 0 }).autoGainControl, false);
+});
+
+test('key 431 voice call notifications group calls and deliver by default', async () => {
+  const n = await import('./notificationCenter');
+  assert.equal(n.groupOfKind('call'), 'calls');
+  assert.equal(n.shouldDeliver(n.defaultNotificationPrefs(), 'call').deliver, true);
+  assert.equal(n.priorityWithMap({}, 'call'), 3);
+  assert.equal(n.shouldDeliver(n.mergeNotificationPrefs({ kind: { call: false } }), 'call').deliver, false);
+});
+
+test('key 432 call waiting is offered only for active calls with an incoming ring', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.canOfferCallWaiting('connected', 'ringing'), true);
+  assert.equal(a.canOfferCallWaiting('held', 'ringing'), true);
+  assert.equal(a.canOfferCallWaiting('idle', 'ringing'), false);
+  assert.equal(a.canOfferCallWaiting('connected', 'connected'), false);
 });
