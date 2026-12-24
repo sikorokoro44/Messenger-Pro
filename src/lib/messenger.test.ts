@@ -7393,63 +7393,97 @@ test('key 859 search result ranking puts exact title above body match', async ()
   assert.deepEqual(s.rankHits('sam', []), []);
 });
 
-test('new batch saved message search', async () => {
-  const s = await import('./search');
-  const page = s.paginate(['a', 'b', 'c'], 2, 1);
-  assert.equal(page.items.length, 1);
-});
-
-test('new batch follow-up reminders', async () => {
+test('key 866 saved message search finds saved messages and returns all for empty query', async () => {
   const p = await import('./productivity');
-  assert.equal(p.normalizeReminderTime('2027-01-01T10:00:00Z').value, '2027-01-01T10:00:00.000Z');
+  const rows = [{ body: 'hello world' }, { body: 'bye' }];
+  assert.deepEqual(p.searchSaved(rows, 'hel').map((x: any) => x.body), ['hello world']);
+  assert.equal(p.searchSaved(rows, '').length, 2);
+  assert.deepEqual(p.searchSaved(rows, 'zzz'), []);
 });
 
-test('new batch message bookmarking', async () => {
+test('key 862 follow-up reminders normalize future time and reject past time', async () => {
   const p = await import('./productivity');
-  const toggled = p.toggleSaved([], 'm1');
-  assert.equal(toggled.saved, true);
-  assert.equal(toggled.rows.length, 0);
+  const now = Date.parse('2026-12-22T09:00:00Z');
+  assert.equal(p.normalizeReminderTime('2027-01-01T10:00:00Z', now).value, '2027-01-01T10:00:00.000Z');
+  assert.equal(p.normalizeReminderTime('2026-01-01T10:00:00Z', now).error, 'Choose a time in the future');
+  assert.equal(p.reminderDue({ remind_at: '2026-12-22T08:00:00Z', done: false }, now), true);
+  assert.equal(p.reminderDue({ remind_at: '2026-12-22T08:00:00Z', done: true }, now), false);
 });
 
-test('new batch task assignment', async () => {
+test('key 867 message bookmarking toggles saved state on and off', async () => {
   const p = await import('./productivity');
-  const task = p.taskFromMessage({ id: 'm1', body: 'Do this' }, 'Follow up');
-  assert.equal(task.source_message_id, 'm1');
-  assert.equal(task.title, 'Do this');
+  const added = p.toggleSaved([], 'm1');
+  assert.equal(added.saved, true);
+  assert.equal(added.rows.length, 0);
+  const removed = p.toggleSaved([{ message_id: 'm1', saved: true }], 'm1');
+  assert.equal(removed.saved, false);
+  assert.equal(removed.rows.length, 0);
 });
 
-test('new batch shared tasks', async () => {
+test('key 869 task assignment keeps assigned user and removes duplicate shared users', async () => {
   const p = await import('./productivity');
-  assert.equal(p.canSeeTask({ user_id: 'u1', assigned_to: 'u2' }, 'u2'), true);
+  const now = Date.parse('2026-12-22T09:00:00Z');
+  const result = p.validateTaskInput({ title: 'Do this', assigned_to: 'u2', shared_with: ['u3', 'u3', ''] }, now);
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.value.assigned_to, 'u2');
+    assert.deepEqual(result.value.shared_with, ['u3']);
+  }
+  assert.equal(p.validateTaskInput({ title: '   ' }, now).ok, false);
 });
 
-test('new batch task lists', async () => {
+test('key 873 shared tasks allow owner assignee and shared user only', async () => {
+  const p = await import('./productivity');
+  const row = { user_id: 'u1', assigned_to: 'u2', shared_with: ['u3'] };
+  assert.equal(p.canSeeTask(row, 'u1'), true);
+  assert.equal(p.canSeeTask(row, 'u2'), true);
+  assert.equal(p.canSeeTask(row, 'u3'), true);
+  assert.equal(p.canSeeTask(row, 'u4'), false);
+});
+
+test('key 874 task lists normalize name and fall back to My tasks', async () => {
   const p = await import('./productivity');
   assert.equal(p.normalizeTaskListName('  Work  '), 'Work');
+  assert.equal(p.normalizeTaskListName('   '), 'My tasks');
+  assert.equal(p.normalizeTaskListName(null), 'My tasks');
 });
 
-test('new batch meeting notes', async () => {
-  const p = await import('./productivity');
-  const task = p.taskFromMessage({ id: 'm2', body: 'Notes' }, 'Meeting notes');
-  assert.equal(task.description, '');
+test('key 880 meeting notes normalize line endings and cap text', async () => {
+  const s = await import('./scheduling');
+  assert.equal(s.normalizeMeetingNotes('  one\r\ntwo  '), 'one\ntwo');
+  assert.equal(s.normalizeMeetingNotes(null), '');
+  assert.equal(s.normalizeMeetingNotes('x'.repeat(5000)).length, 4000);
 });
 
-test('new batch message scheduling', async () => {
-  const p = await import('./productivity');
-  const result = p.validateTaskInput({ title: 'Send later', due_at: '2026-12-23T10:00:00Z' }, Date.parse('2026-12-22T09:00:00Z'));
-  assert.equal(result.ok, true);
+test('key 881 message scheduling validates future time body and state', async () => {
+  const s = await import('./scheduling');
+  const now = Date.parse('2026-12-22T09:00:00Z');
+  assert.equal(s.scheduleError('2026-12-23T10:00:00Z', 'Send later', now), null);
+  assert.equal(s.scheduleError('2026-12-22T08:00:00Z', 'Send later', now), 'Choose a time in the future');
+  assert.equal(s.scheduleError('2026-12-23T10:00:00Z', '   ', now), 'Write the message first');
+  assert.equal(s.scheduledState({ scheduled_for: '2026-12-23T10:00:00Z' }, now), 'scheduled');
+  assert.equal(s.scheduledState({ scheduled_for: '2026-12-22T08:00:00Z' }, now), 'due');
 });
 
-test('new batch draft manager', async () => {
-  const p = await import('./productivity');
-  assert.equal(p.normalizeFolderName('  Ideas  ', 'Saved'), 'Ideas');
+test('key 883 draft manager keeps latest draft per conversation', async () => {
+  const s = await import('./scheduling');
+  const drafts = s.mergeDrafts([
+    { conversation_id: 'c1', body: 'old', updated_at: '2026-12-22T08:00:00Z' },
+    { conversation_id: 'c1', body: 'new', updated_at: '2026-12-22T09:00:00Z' },
+    { conversation_id: 'c2', body: '   ', updated_at: '2026-12-22T10:00:00Z' },
+  ]);
+  assert.equal(drafts.length, 1);
+  assert.equal(drafts[0].body, 'new');
+  assert.deepEqual(s.mergeDrafts([]), []);
 });
 
-test('new batch conversation organization', async () => {
+test('key 884 conversation organization groups saved messages by folder', async () => {
   const p = await import('./productivity');
-  const grouped = p.groupSaved([{ folder_id: 'f1' }], [{ id: 'f1', name: 'Work' }]);
+  const grouped = p.groupSaved([{ folder_id: 'f1' }, { folder_id: 'missing' }], [{ id: 'f1', name: 'Work' }]);
   assert.equal(grouped[0].name, 'Work');
   assert.equal(grouped[0].count, 1);
+  assert.equal(grouped[1].name, 'Saved');
+  assert.equal(grouped[1].count, 1);
 });
 
 test('new batch chat folders', async () => {
@@ -8164,4 +8198,45 @@ test('key 417 call timeout marks ringing call missed after limit', async () => {
   assert.equal(c.transitionCallState('ringing', 'timeout'), 'missed');
   assert.deepEqual(c.callTimeoutResult(), { status: 'missed', reason: 'timeout' });
   assert.equal(c.isCallTimedOut('bad', Date.now()), false);
+});
+
+test('key 418 call retry builds the right peer for outgoing and incoming calls', async () => {
+  const c = await import('./call');
+  const out = c.retryTarget({ caller_id: 'me', callee_id: 'u2', peer_name: 'Sam', call_type: 'video' }, 'me');
+  assert.deepEqual(out, { peerId: 'u2', peerName: 'Sam', callType: 'video' });
+  const incoming = c.retryTarget({ caller_id: 'u1', caller_name: 'Ana', callee_id: 'me' }, 'me');
+  assert.deepEqual(incoming, { peerId: 'u1', peerName: 'Ana', callType: 'voice' });
+});
+
+test('key 419 network quality detection classifies good medium and poor stats', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.networkQualityFrom({ rttMs: 100, packetLossPct: 0 }), 'good');
+  assert.equal(a.networkQualityFrom({ rttMs: 250, packetLossPct: 2 }), 'medium');
+  assert.equal(a.networkQualityFrom({ rttMs: 500, packetLossPct: 10 }), 'poor');
+  assert.equal(a.networkQualityFrom({}), 'good');
+});
+
+test('key 420 network quality indicator maps quality to bars', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.networkQualityBars({ rttMs: 100, packetLossPct: 0 }), 3);
+  assert.equal(a.networkQualityBars({ rttMs: 250, packetLossPct: 2 }), 2);
+  assert.equal(a.networkQualityBars({ rttMs: 500, packetLossPct: 10 }), 1);
+});
+
+test('key 421 microphone mute sets muted state and reports it', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.initialMicrophoneState().muted, false);
+  const muted = a.muteMicrophone();
+  assert.equal(muted.muted, true);
+  assert.equal(a.isMicrophoneMuted(muted), true);
+  assert.equal(a.muteMicrophone(muted).muted, true);
+});
+
+test('key 422 microphone unmute clears muted state and toggles back', async () => {
+  const a = await import('./callAudio');
+  const unmuted = a.unmuteMicrophone({ muted: true });
+  assert.equal(unmuted.muted, false);
+  assert.equal(a.isMicrophoneMuted(unmuted), false);
+  assert.equal(a.isMicrophoneMuted(true), true);
+  assert.equal(a.toggleMicrophone({ muted: true }).muted, false);
 });
