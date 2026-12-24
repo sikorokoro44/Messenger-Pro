@@ -1,6 +1,7 @@
 import { mock, before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import http from 'node:http';
 import Database from 'better-sqlite3';
 import { signAccessToken, signDownloadToken } from '../../server/authCrypto.js';
 import { formatBytes } from './storage.js';
@@ -90,6 +91,22 @@ mock.module('../../server/db', {
           ip_addr TEXT NOT NULL,
           risk_score INTEGER NOT NULL DEFAULT 0,
           metadata_json TEXT NOT NULL DEFAULT '{}',
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS otp_challenges (
+          id TEXT PRIMARY KEY,
+          phone_e164 TEXT NOT NULL,
+          code_hash TEXT NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          delivered_via TEXT NOT NULL DEFAULT 'local_preview',
+          status TEXT NOT NULL DEFAULT 'pending',
+          gateway_message_id TEXT,
+          purpose TEXT NOT NULL DEFAULT 'registration',
+          resend_available_at TEXT,
+          consumed_at TEXT,
+          request_ip TEXT NOT NULL DEFAULT '',
+          display_name TEXT NOT NULL DEFAULT '',
+          expires_at TEXT NOT NULL,
           created_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS device_approvals (
@@ -574,6 +591,29 @@ mock.module('../../server/db', {
   }
 });
 
+const smsRequests: Array<{ body: any; headers: Record<string, string | string[] | undefined> }> = [];
+const smsStub = http.createServer((req, res) => {
+  const chunks: Buffer[] = [];
+  req.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+  req.on('end', () => {
+    let body: any = null;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      body = null;
+    }
+    smsRequests.push({ body, headers: req.headers as Record<string, string | string[] | undefined> });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, message_id: `msg_stub_${smsRequests.length}` }));
+  });
+});
+await new Promise<void>((resolve) => smsStub.listen(0, '127.0.0.1', () => resolve()));
+const smsStubPort = (smsStub.address() as any).port;
+process.env.SMS_PROVIDER = 'generic';
+process.env.SMS_PROVIDER_URL = `http://127.0.0.1:${smsStubPort}/send`;
+process.env.SMS_PROVIDER_API_KEY = 'test-api-key';
+process.env.SMS_PROVIDER_SENDER = 'MessengerPro';
+
 const { app, server: httpServer } = await import('../../server.js');
 
 let server: any;
@@ -614,6 +654,7 @@ before(async () => {
 
 after(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) => smsStub.close(() => resolve()));
 });
 
 function url(p: string) { return `http://127.0.0.1:${port}${p}`; }
@@ -4325,6 +4366,603 @@ test('route harness security config check reports only set flags and export perm
   assert.equal(openExport.status, 200);
   const openBody: any = await openExport.json();
   assert.ok((openBody.files || []).some((f: any) => f.id === attId));
+});
+
+function rescuePhoneCode(phone: string): string {
+  for (let i = smsRequests.length - 1; i >= 0; i -= 1) {
+    const body = smsRequests[i].body;
+    if (body?.to === phone) {
+      const match = /code: (\d{6})/.exec(String(body.message || ''));
+      if (match) return match[1];
+    }
+  }
+  throw new Error(`No SMS code was delivered to ${phone}`);
+}
+
+function rescueRefreshCookie(res: any): string {
+  const raw = String(res.headers.get('set-cookie') || '');
+  const match = /mp_refresh=([^;]+)/.exec(raw);
+  assert.ok(match, 'response must set the refresh cookie');
+  return decodeURIComponent(match[1]);
+}
+
+function insertRescueUser(id: string, phone: string, username: string, recoveryHash?: string): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO users (id, phone_e164, username, display_name, role, account_status, verified, phone_verified, phone_verification_status, phone_verification_method, public_key, onboarding_completed, recovery_codes_hash_json, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+  ).run(
+    id,
+    phone,
+    username,
+    'Rescue User',
+    'user',
+    'active',
+    1,
+    1,
+    'verified',
+    'sms',
+    'pk_rescue',
+    1,
+    JSON.stringify(recoveryHash ? [recoveryHash] : []),
+    now,
+    now
+  );
+}
+
+function insertRescueSession(
+  sid: string,
+  uid: string,
+  refreshHash: string,
+  deviceName = 'Rescue Device',
+  deviceOs = 'Web',
+  ip = '127.0.0.1'
+): string {
+  const now = new Date().toISOString();
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  db.prepare(
+    'INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, trusted, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)'
+  ).run(sid, uid, refreshHash, deviceName, deviceOs, ip, 1, future, now);
+  return signAccessToken({ sub: uid, sid, role: 'user' }, 900);
+}
+
+async function rescueRegisterByOtp(phone: string): Promise<any> {
+  const reqRes = await fetch(url('/api/auth/otp/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  });
+  assert.equal(reqRes.status, 200, 'otp request succeeds for ' + phone);
+  const reqBody: any = await reqRes.json();
+  const code = rescuePhoneCode(phone);
+  const verRes = await fetch(url('/api/auth/otp/verify'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ otpId: reqBody.otpId, phoneE164: phone, code }),
+  });
+  const body: any = await verRes.json();
+  assert.equal(verRes.status, 201, 'otp verify creates the account: ' + JSON.stringify(body));
+  return body;
+}
+
+function rescuePeerApproverToken(): string {
+  const sid = 's_peer_rescue_approver';
+  if (!db.prepare('SELECT id FROM sessions WHERE id = ?').get(sid)) {
+    insertRescueSession(sid, 'u_peer', 'hash_' + sid, 'Trusted Peer', 'Android', '127.0.0.1');
+  }
+  return signAccessToken({ sub: 'u_peer', sid, role: 'user' }, 900);
+}
+
+async function rescueSignInByDeviceApproval(
+  identifier: string,
+  deviceName: string,
+  deviceOs: string,
+  approverToken: string
+): Promise<{ accessToken: string; sessionId: string; body: any }> {
+  const reqRes = await fetch(url('/api/auth/device-approvals/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier, purpose: 'login', deviceName, deviceOs }),
+  });
+  assert.equal(reqRes.status, 201, 'device approval request is created');
+  const reqBody: any = await reqRes.json();
+  const respondRes = await fetch(url(`/api/auth/device-approvals/${reqBody.approvalId}/respond`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${approverToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ decision: 'approved' }),
+  });
+  assert.equal(respondRes.status, 200, 'trusted device approves the request');
+  const consumeRes = await fetch(url(`/api/auth/device-approvals/${reqBody.approvalId}/consume`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pollToken: reqBody.pollToken, deviceName, deviceOs }),
+  });
+  assert.equal(consumeRes.status, 200, 'approved request signs the new device in');
+  const body: any = await consumeRes.json();
+  assert.ok(body.accessToken && body.sessionId, 'consume returns a session');
+  return { accessToken: body.accessToken, sessionId: body.sessionId, body };
+}
+
+function rescueSha256(value: string): string {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
+
+test('route harness phone registration sends an SMS code and creates a verified account', async () => {
+  const phone = '+26876000001';
+  const reqRes = await fetch(url('/api/auth/otp/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dialCode: '+268', nationalNumber: '76000001', displayName: 'Reg User' }),
+  });
+  assert.equal(reqRes.status, 200);
+  const reqBody: any = await reqRes.json();
+  assert.equal(reqBody.ok, true);
+  assert.equal(reqBody.phoneE164, phone);
+  assert.ok(reqBody.otpId, 'request returns a challenge id');
+  assert.equal(reqBody.deliveredVia, 'generic');
+  assert.equal(reqBody.attemptsAllowed, 5);
+  const code = rescuePhoneCode(phone);
+  assert.match(code, /^\d{6}$/);
+  assert.ok(!JSON.stringify(reqBody).includes(code), 'response never contains the code');
+
+  const verRes = await fetch(url('/api/auth/otp/verify'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ otpId: reqBody.otpId, phoneE164: phone, code }),
+  });
+  assert.equal(verRes.status, 201);
+  const body: any = await verRes.json();
+  assert.ok(body.accessToken && body.sessionId, 'verify signs the new account in');
+  assert.equal(body.user.phone_e164, phone);
+  assert.equal(body.user.phone_verified, true);
+  assert.equal(body.user.phone_verification_status, 'verified');
+  assert.equal(body.user.phone_verification_method, 'sms');
+  assert.equal(body.user.account_status, 'active');
+  assert.equal(body.passkeyEnrollmentRequired, true);
+  assert.match(String(verRes.headers.get('set-cookie')), /mp_refresh=.+HttpOnly/);
+  const userRow: any = db.prepare('SELECT * FROM users WHERE phone_e164 = ?').get(phone);
+  assert.equal(userRow.id, body.user.id);
+  assert.equal(userRow.phone_verified, 1);
+  assert.equal(userRow.phone_verification_status, 'verified');
+  assert.equal(userRow.phone_verification_method, 'sms');
+  const sess: any = db.prepare('SELECT * FROM sessions WHERE id = ?').get(body.sessionId);
+  assert.equal(sess.user_id, userRow.id);
+  assert.equal(sess.trusted, 1);
+  const listRes = await fetch(url('/api/auth/sessions'), { headers: { Authorization: `Bearer ${body.accessToken}` } });
+  assert.equal(listRes.status, 200);
+  const list: any = await listRes.json();
+  assert.ok((list.sessions || []).some((s: any) => s.id === body.sessionId && s.is_current === true));
+});
+
+test('route harness SMS OTP delivery sends the code to the provider and hides it from the response', async () => {
+  const phone = '+26876000002';
+  const res = await fetch(url('/api/auth/otp/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  const delivered = smsRequests[smsRequests.length - 1];
+  assert.ok(delivered, 'provider received a request');
+  assert.equal(delivered.headers.authorization, 'Bearer test-api-key');
+  assert.equal(delivered.headers['x-api-key'], 'test-api-key');
+  assert.equal(delivered.body.to, phone);
+  assert.equal(delivered.body.sender, 'MessengerPro');
+  assert.equal(delivered.body.purpose, 'registration');
+  const match = /Messenger Pro code: (\d{6})\. It expires in 5 minutes\./.exec(String(delivered.body.message));
+  assert.ok(match, 'provider message carries a six digit code');
+  const code = match[1];
+  assert.ok(!JSON.stringify(body).includes(code), 'response never contains the code');
+  const row: any = db.prepare('SELECT * FROM otp_challenges WHERE id = ?').get(body.otpId);
+  assert.equal(row.phone_e164, phone);
+  assert.equal(row.delivered_via, 'generic');
+  assert.equal(row.status, 'pending');
+  assert.equal(row.attempts, 0);
+  assert.match(String(row.code_hash), /^[0-9a-f]{64}$/);
+  assert.notEqual(row.code_hash, code);
+  assert.match(String(row.gateway_message_id), /^msg_stub_\d+$/);
+  assert.ok(!JSON.stringify(body).includes(String(row.code_hash)), 'response never contains the code hash');
+  const ttl = Date.parse(body.expiresAt) - Date.now();
+  assert.ok(ttl > 4 * 60_000 && ttl <= 5 * 60_000 + 5000, 'code expires after about five minutes');
+  const audit: any = db
+    .prepare("SELECT * FROM auth_audit_logs WHERE event_type = 'sms_otp_requested' AND phone_e164 = ? ORDER BY created_at DESC LIMIT 1")
+    .get(phone);
+  assert.ok(audit, 'provider acceptance is audited');
+  const meta = JSON.parse(String(audit.metadata_json));
+  assert.equal(meta.gateway_message_id, row.gateway_message_id);
+  assert.equal(meta.delivered_via, 'generic');
+});
+
+test('route harness OTP resend enforces the cooldown and supersedes the earlier code', async () => {
+  const phone = '+26876000003';
+  const firstRes = await fetch(url('/api/auth/otp/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  });
+  assert.equal(firstRes.status, 200);
+  const first: any = await firstRes.json();
+  const firstCode = rescuePhoneCode(phone);
+  const smsCount = smsRequests.length;
+  const cooldownRes = await fetch(url('/api/auth/otp/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  });
+  assert.equal(cooldownRes.status, 429);
+  const cooldown: any = await cooldownRes.json();
+  assert.equal(cooldown.code, 'otp_resend_cooldown');
+  assert.ok(Number(cooldown.retryAfterSeconds) > 0 && Number(cooldown.retryAfterSeconds) <= 60);
+  assert.equal(smsRequests.length, smsCount, 'no new SMS is sent during the cooldown');
+
+  db.prepare('UPDATE otp_challenges SET resend_available_at = ? WHERE id = ?').run(new Date(Date.now() - 1000).toISOString(), first.otpId);
+  const secondRes = await fetch(url('/api/auth/otp/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  });
+  assert.equal(secondRes.status, 200);
+  const second: any = await secondRes.json();
+  const secondCode = rescuePhoneCode(phone);
+  assert.notEqual(second.otpId, first.otpId, 'resend creates a new challenge');
+  const oldRow: any = db.prepare('SELECT status FROM otp_challenges WHERE id = ?').get(first.otpId);
+  const newRow: any = db.prepare('SELECT status FROM otp_challenges WHERE id = ?').get(second.otpId);
+  assert.equal(oldRow.status, 'expired', 'the earlier pending code is superseded');
+  assert.equal(newRow.status, 'pending');
+
+  const oldVerify = await fetch(url('/api/auth/otp/verify'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ otpId: first.otpId, phoneE164: phone, code: firstCode }),
+  });
+  assert.equal(oldVerify.status, 401, 'the earlier code no longer works');
+  const newVerify = await fetch(url('/api/auth/otp/verify'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ otpId: second.otpId, phoneE164: phone, code: secondCode }),
+  });
+  assert.equal(newVerify.status, 201, 'the resent code registers the account');
+});
+
+test('route harness session persists in storage and restores access with the refresh cookie', async () => {
+  const uid = 'u_rescue_persist';
+  const phone = '+26870000213';
+  insertRescueUser(uid, phone, 'persist_user_213', rescueSha256('PERSIST1234'));
+  const verRes = await fetch(url('/api/auth/recovery/verify'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, code: 'PERSIST-1234' }),
+  });
+  assert.equal(verRes.status, 200);
+  const body: any = await verRes.json();
+  assert.ok(body.accessToken && body.sessionId);
+  const rawRefresh = rescueRefreshCookie(verRes);
+  const row: any = db.prepare('SELECT * FROM sessions WHERE id = ?').get(body.sessionId);
+  assert.equal(row.user_id, uid);
+  assert.equal(row.refresh_token_hash, rescueSha256(rawRefresh), 'only the hash of the refresh token is stored');
+  assert.notEqual(row.refresh_token_hash, rawRefresh);
+  assert.equal(row.revoked_at, null);
+  const expiresIn = Date.parse(row.expires_at) - Date.now();
+  assert.ok(expiresIn > 29 * 86_400_000 && expiresIn <= 30 * 86_400_000 + 5000, 'session is stored for thirty days');
+
+  const summaryRes = await fetch(url('/api/account/summary'), { headers: { Authorization: `Bearer ${body.accessToken}` } });
+  assert.equal(summaryRes.status, 200);
+  assert.equal((await summaryRes.json()).summary.id, uid);
+  const refreshRes = await fetch(url('/api/auth/refresh'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'MessengerPro', Cookie: `mp_refresh=${encodeURIComponent(rawRefresh)}` },
+    body: '{}',
+  });
+  assert.equal(refreshRes.status, 200);
+  const refreshed: any = await refreshRes.json();
+  assert.equal(refreshed.sessionId, body.sessionId, 'the stored session is restored');
+  const afterRes = await fetch(url('/api/account/summary'), { headers: { Authorization: `Bearer ${refreshed.accessToken}` } });
+  assert.equal(afterRes.status, 200);
+  assert.equal((await afterRes.json()).summary.id, uid);
+});
+
+test('route harness session refresh rotates the refresh token and issues a working access token', async () => {
+  const uid = 'u_rescue_refresh';
+  const sid = 's_rescue_refresh';
+  const oldRaw = 'refresh_token_one_214';
+  insertRescueUser(uid, '+26870000214', 'refresh_user_214');
+  insertRescueSession(sid, uid, rescueSha256(oldRaw), 'Refresh Device', 'Web');
+  const noHeader = await fetch(url('/api/auth/refresh'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: `mp_refresh=${encodeURIComponent(oldRaw)}` },
+    body: '{}',
+  });
+  assert.equal(noHeader.status, 403, 'refresh requires the X-Requested-With header');
+  const res = await fetch(url('/api/auth/refresh'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'MessengerPro', Cookie: `mp_refresh=${encodeURIComponent(oldRaw)}` },
+    body: '{}',
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.sessionId, sid);
+  assert.equal(body.user.id, uid);
+  const newRaw = rescueRefreshCookie(res);
+  assert.notEqual(newRaw, oldRaw, 'the refresh token is rotated');
+  const row: any = db.prepare('SELECT * FROM sessions WHERE id = ?').get(sid);
+  assert.equal(row.refresh_token_hash, rescueSha256(newRaw));
+  assert.notEqual(row.refresh_token_hash, rescueSha256(oldRaw));
+  const expiresIn = Date.parse(row.expires_at) - Date.now();
+  assert.ok(expiresIn > 29 * 86_400_000, 'the session expiry is extended');
+  const summaryRes = await fetch(url('/api/account/summary'), { headers: { Authorization: `Bearer ${body.accessToken}` } });
+  assert.equal(summaryRes.status, 200);
+  assert.equal((await summaryRes.json()).summary.id, uid);
+  const replay = await fetch(url('/api/auth/refresh'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'MessengerPro', Cookie: `mp_refresh=${encodeURIComponent(oldRaw)}` },
+    body: '{}',
+  });
+  assert.equal(replay.status, 401, 'the old refresh token no longer works');
+  const second = await fetch(url('/api/auth/refresh'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'MessengerPro', Cookie: `mp_refresh=${encodeURIComponent(newRaw)}` },
+    body: '{}',
+  });
+  assert.equal(second.status, 200, 'the rotated refresh token works');
+});
+
+test('route harness multiple device sessions sign in separately and revoke independently', async () => {
+  const peerToken = rescuePeerApproverToken();
+  const phoneA = await rescueSignInByDeviceApproval('+26870000001', 'Phone A', 'Android', peerToken);
+  const phoneB = await rescueSignInByDeviceApproval('+26870000001', 'Laptop B', 'Linux', peerToken);
+  assert.notEqual(phoneA.sessionId, phoneB.sessionId, 'each device gets its own session');
+  const listRes = await fetch(url('/api/auth/sessions'), { headers: { Authorization: `Bearer ${phoneA.accessToken}` } });
+  assert.equal(listRes.status, 200);
+  const list: any = await listRes.json();
+  const rowA = (list.sessions || []).find((s: any) => s.id === phoneA.sessionId);
+  const rowB = (list.sessions || []).find((s: any) => s.id === phoneB.sessionId);
+  assert.ok(rowA && rowB, 'both device sessions are listed');
+  assert.equal(rowA.is_current, true);
+  assert.equal(rowB.is_current, false);
+  assert.equal(rowB.device_name, 'Laptop B');
+  const okB = await fetch(url('/api/account/summary'), { headers: { Authorization: `Bearer ${phoneB.accessToken}` } });
+  assert.equal(okB.status, 200);
+  const delRes = await fetch(url(`/api/auth/sessions/${phoneB.sessionId}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${phoneA.accessToken}` },
+  });
+  assert.equal(delRes.status, 200);
+  assert.equal((await delRes.json()).ok, true);
+  const revokedB: any = db.prepare('SELECT revoked_at FROM sessions WHERE id = ?').get(phoneB.sessionId);
+  const activeA: any = db.prepare('SELECT revoked_at FROM sessions WHERE id = ?').get(phoneA.sessionId);
+  assert.ok(revokedB.revoked_at, 'the other device session is revoked');
+  assert.equal(activeA.revoked_at, null, 'the current device session stays active');
+  const afterB = await fetch(url('/api/account/summary'), { headers: { Authorization: `Bearer ${phoneB.accessToken}` } });
+  assert.equal(afterB.status, 401, 'the revoked device token is refused');
+  const afterA = await fetch(url('/api/account/summary'), { headers: { Authorization: `Bearer ${phoneA.accessToken}` } });
+  assert.equal(afterA.status, 200, 'the other device keeps working');
+});
+
+test('route harness device identification records the device name and OS on sign in', async () => {
+  const peerToken = rescuePeerApproverToken();
+  const signedIn = await rescueSignInByDeviceApproval('+26870000001', 'Pixel 9', 'Android 15', peerToken);
+  const row: any = db.prepare('SELECT * FROM sessions WHERE id = ?').get(signedIn.sessionId);
+  assert.equal(row.user_id, 'u_peer');
+  assert.equal(row.device_name, 'Pixel 9');
+  assert.equal(row.device_os, 'Android 15');
+  assert.match(String(row.ip_addr), /127\.0\.0\.1$/);
+  assert.equal(row.trusted, 1);
+  const listRes = await fetch(url('/api/auth/sessions'), { headers: { Authorization: `Bearer ${signedIn.accessToken}` } });
+  assert.equal(listRes.status, 200);
+  const list: any = await listRes.json();
+  const listed = (list.sessions || []).find((s: any) => s.id === signedIn.sessionId);
+  assert.ok(listed, 'the session is listed');
+  assert.equal(listed.device_name, 'Pixel 9');
+  assert.equal(listed.device_os, 'Android 15');
+  assert.equal(listed.is_current, true);
+});
+
+test('route harness phone number change validates the number and marks it unverified', async () => {
+  const uid = 'u_rescue_phone';
+  insertRescueUser(uid, '+26870000220', 'phone_changer_220');
+  const tok = insertRescueSession('s_rescue_phone', uid, 'hash_rescue_phone');
+  const call = (phone: string) =>
+    fetch(url('/api/account/phone-change'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone }),
+    });
+  const bad = await call('123');
+  assert.equal(bad.status, 400);
+  assert.match(String((await bad.json()).error), /full phone number/i);
+  const same = await call('+26870000220');
+  assert.equal(same.status, 400);
+  assert.match(String((await same.json()).error), /already your number/i);
+  const taken = await call('+26870000001');
+  assert.equal(taken.status, 409);
+  assert.match(String((await taken.json()).error), /another account/i);
+  const unchanged: any = db.prepare('SELECT phone_e164 FROM users WHERE id = ?').get(uid);
+  assert.equal(unchanged.phone_e164, '+26870000220');
+  const ok = await call('+26870000221');
+  assert.equal(ok.status, 200);
+  const body: any = await ok.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.phone_e164, '+26870000221');
+  assert.equal(body.needs_verification, true);
+  const row: any = db.prepare('SELECT * FROM users WHERE id = ?').get(uid);
+  assert.equal(row.phone_e164, '+26870000221');
+  assert.equal(row.phone_verified, 0);
+  assert.equal(row.phone_verification_status, 'pending');
+});
+
+test('route harness registration gives every account a unique user ID and username', async () => {
+  const first = await rescueRegisterByOtp('+26876000004');
+  const second = await rescueRegisterByOtp('+26876000005');
+  assert.ok(typeof first.user.id === 'string' && first.user.id.length > 0);
+  assert.ok(typeof second.user.id === 'string' && second.user.id.length > 0);
+  assert.notEqual(first.user.id, second.user.id, 'user IDs are unique');
+  assert.match(String(first.user.username), /^user_[0-9a-f]+$/);
+  assert.match(String(second.user.username), /^user_[0-9a-f]+$/);
+  assert.notEqual(first.user.username, second.user.username, 'usernames are unique');
+  const rows = db.prepare('SELECT id, phone_e164, username FROM users WHERE phone_e164 IN (?, ?)').all('+26876000004', '+26876000005') as any[];
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map((r) => r.id).sort(), [first.user.id, second.user.id].sort());
+  const firstSummary = await fetch(url('/api/account/summary'), { headers: { Authorization: `Bearer ${first.accessToken}` } });
+  const secondSummary = await fetch(url('/api/account/summary'), { headers: { Authorization: `Bearer ${second.accessToken}` } });
+  assert.equal((await firstSummary.json()).summary.id, first.user.id);
+  assert.equal((await secondSummary.json()).summary.id, second.user.id);
+});
+
+test('route harness username availability reports invalid taken free and own names', async () => {
+  const uid = 'u_rescue_avail';
+  insertRescueUser(uid, '+26870000224', 'avail_taken_224');
+  const tok = insertRescueSession('s_rescue_avail', uid, 'hash_rescue_avail');
+  const check = async (username: string, withAuth = false) => {
+    const res = await fetch(url(`/api/auth/username-available?username=${encodeURIComponent(username)}`), {
+      headers: withAuth ? { Authorization: `Bearer ${tok}` } : {},
+    });
+    assert.equal(res.status, 200);
+    return res.json() as Promise<any>;
+  };
+  const tooShort = await check('ab');
+  assert.equal(tooShort.available, false);
+  assert.ok(typeof tooShort.error === 'string' && tooShort.error.length > 0);
+  const badChars = await check('bad name!');
+  assert.equal(badChars.available, false);
+  assert.ok(typeof badChars.error === 'string' && badChars.error.length > 0);
+  const taken = await check('avail_taken_224');
+  assert.equal(taken.available, false);
+  assert.equal(taken.normalized, 'avail_taken_224');
+  const takenCase = await check('AVAIL_TAKEN_224');
+  assert.equal(takenCase.available, false);
+  assert.equal(takenCase.normalized, 'avail_taken_224');
+  const free = await check('Fresh_Name_224');
+  assert.equal(free.available, true);
+  assert.equal(free.normalized, 'fresh_name_224');
+  const own = await check('avail_taken_224', true);
+  assert.equal(own.available, true, 'the current name stays available to its owner');
+});
+
+test('route harness username change rejects taken and invalid names and saves the new one', async () => {
+  const uid = 'u_rescue_uname';
+  insertRescueUser(uid, '+26870000225', 'old_name_225');
+  const tok = insertRescueSession('s_rescue_uname', uid, 'hash_rescue_uname');
+  const change = (username: string) =>
+    fetch(url('/api/auth/profile'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ display_name: 'Username User', username }),
+    });
+  const ok = await change('new_name_225');
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).user.username, 'new_name_225');
+  assert.equal((db.prepare('SELECT username FROM users WHERE id = ?').get(uid) as any).username, 'new_name_225');
+  const oldAvail: any = await (
+    await fetch(url('/api/auth/username-available?username=old_name_225'))
+  ).json();
+  assert.equal(oldAvail.available, true, 'the old username is released');
+  const peer: any = db.prepare("SELECT username FROM users WHERE id = 'u_peer'").get();
+  const taken = await change(peer.username);
+  assert.equal(taken.status, 409);
+  const invalid = await change('ab');
+  assert.equal(invalid.status, 400);
+  assert.equal((db.prepare('SELECT username FROM users WHERE id = ?').get(uid) as any).username, 'new_name_225', 'failed changes leave the username intact');
+});
+
+test('route harness registration records the account creation timestamp', async () => {
+  const phone = '+26876000006';
+  const before = Date.now();
+  const body: any = await rescueRegisterByOtp(phone);
+  const after = Date.now();
+  const createdAt = Date.parse(body.user.created_at);
+  assert.ok(!Number.isNaN(createdAt), 'created_at is an ISO timestamp');
+  assert.ok(createdAt >= before - 2000 && createdAt <= after + 2000, 'created_at is recorded at registration time');
+  const row: any = db.prepare('SELECT created_at FROM users WHERE id = ?').get(body.user.id);
+  assert.equal(row.created_at, body.user.created_at);
+  assert.equal((db.prepare('SELECT phone_e164 FROM users WHERE id = ?').get(body.user.id) as any).phone_e164, phone);
+});
+
+test('route harness SMS sign-in updates the last login timestamp', async () => {
+  const phone = '+26870000001';
+  const oldLogin = '2026-01-01T00:00:00.000Z';
+  db.prepare("UPDATE users SET last_login_at = ? WHERE id = 'u_peer'").run(oldLogin);
+  const reqRes = await fetch(url('/api/auth/otp/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, purpose: 'signin' }),
+  });
+  assert.equal(reqRes.status, 200);
+  const reqBody: any = await reqRes.json();
+  const code = rescuePhoneCode(phone);
+  const verRes = await fetch(url('/api/auth/otp/verify'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ otpId: reqBody.otpId, phoneE164: phone, code }),
+  });
+  assert.equal(verRes.status, 200);
+  const body: any = await verRes.json();
+  assert.equal(body.user.id, 'u_peer');
+  assert.ok(body.accessToken && body.sessionId);
+  const newLogin = Date.parse(body.user.last_login_at);
+  assert.ok(!Number.isNaN(newLogin), 'last_login_at is a timestamp');
+  assert.ok(newLogin > Date.parse(oldLogin), 'the last login time moves forward');
+  assert.ok(newLogin <= Date.now() + 2000, 'the last login time is now');
+  const row: any = db.prepare("SELECT last_login_at FROM users WHERE id = 'u_peer'").get();
+  assert.equal(row.last_login_at, body.user.last_login_at);
+  const sess: any = db.prepare('SELECT user_id FROM sessions WHERE id = ?').get(body.sessionId);
+  assert.equal(sess.user_id, 'u_peer');
+});
+
+test('route harness login check flags a suspicious sign in and alerts the account', async () => {
+  const uid = 'u_rescue_alert_ip';
+  insertRescueUser(uid, '+26870000243', 'alert_user_243');
+  const tok = insertRescueSession('s_rescue_alert_ip', uid, 'hash_alert_ip', 'Old Phone', 'Android', '10.0.0.5');
+  const res = await fetch(url('/api/security/login-check'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ip: '203.0.113.9', device: 'Old Phone' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.suspicious, true);
+  assert.equal(body.reason, 'This sign in came from a new address');
+  const event: any = db
+    .prepare("SELECT * FROM security_events WHERE user_id = ? AND kind = 'new_device' ORDER BY created_at DESC LIMIT 1")
+    .get(uid);
+  assert.ok(event, 'a security event is recorded');
+  assert.equal(event.severity, 'warning');
+  assert.equal(event.detail, 'This sign in came from a new address');
+  const notesRes = await fetch(url('/api/security/notifications'), { headers: { Authorization: `Bearer ${tok}` } });
+  assert.equal(notesRes.status, 200);
+  const notes: any = await notesRes.json();
+  const alert = (notes.notifications || []).find((n: any) => n.kind === 'new_device');
+  assert.ok(alert, 'the account gets a security alert');
+  assert.equal(alert.important, true);
+  assert.equal(alert.title, 'New device added');
+  assert.equal(alert.detail, 'This sign in came from a new address');
+});
+
+test('route harness new device sign in creates a new device security alert', async () => {
+  const uid = 'u_rescue_alert_dev';
+  insertRescueUser(uid, '+26870000244', 'alert_user_244');
+  const tok = insertRescueSession('s_rescue_alert_dev', uid, 'hash_alert_dev', 'Old Phone', 'Android', '10.0.0.6');
+  const res = await fetch(url('/api/security/login-check'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ip: '10.0.0.6', device: 'New Tablet' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.suspicious, true);
+  assert.equal(body.reason, 'This sign in came from a new device');
+  const notesRes = await fetch(url('/api/security/notifications'), { headers: { Authorization: `Bearer ${tok}` } });
+  assert.equal(notesRes.status, 200);
+  const notes: any = await notesRes.json();
+  const alert = (notes.notifications || []).find((n: any) => n.kind === 'new_device');
+  assert.ok(alert, 'the account gets a new device alert');
+  assert.equal(alert.important, true);
+  assert.equal(alert.title, 'New device added');
+  assert.equal(alert.detail, 'This sign in came from a new device');
+  const event: any = db
+    .prepare("SELECT * FROM security_events WHERE user_id = ? AND kind = 'new_device' ORDER BY created_at DESC LIMIT 1")
+    .get(uid);
+  assert.ok(event);
+  assert.equal(event.detail, 'This sign in came from a new device');
 });
 
 test('route harness OTP requests are rate limited for fifteen minutes', async () => {
