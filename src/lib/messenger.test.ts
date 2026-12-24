@@ -6976,3 +6976,74 @@ test('new batch call network diagnostics', async () => {
   assert.equal(diag.quality, 'poor');
   assert.equal(diag.relay, true);
 });
+
+test('new batch group message pinning', async () => {
+  const g = await import('./groupExtras');
+  assert.equal(g.canPin(['pin_messages'], true), true);
+  assert.equal(g.pinLimitReached(['a', 'b', 'c', 'd', 'e'], 5), true);
+  assert.deepEqual(g.orderPins([{ created_at: '2026-12-22T10:00:00Z' }, { created_at: '2026-12-22T09:00:00Z' }]).map((p: any) => p.created_at), ['2026-12-22T10:00:00Z', '2026-12-22T09:00:00Z']);
+});
+
+test('new batch announcement permissions', async () => {
+  const g = await import('./groupExtras');
+  assert.equal(g.canAnnounce(['send_announcements']), true);
+  assert.equal((g.announcementBody('') as any).error, 'Write the announcement first');
+});
+
+test('new batch group mentions', async () => {
+  const g = await import('./groupExtras');
+  assert.deepEqual(g.parseMentions('hi @thabo').all, ['thabo']);
+  assert.equal(g.mentionNotice('hi @thabo', 'Sipho'), 'Sipho mentioned @thabo');
+});
+
+test('new batch member mentions', async () => {
+  const g = await import('./groupExtras');
+  assert.equal(g.mentionNotice('hello', 'Sipho'), null);
+});
+
+test('new batch role mentions', async () => {
+  const g = await import('./groupExtras');
+  assert.equal(g.normalizeNotifyLevel('mentions'), 'mentions');
+  assert.equal(g.shouldNotify('mentions', true), true);
+});
+
+test('new batch poll closing', async () => {
+  const g = await import('./groupExtras');
+  assert.equal(g.pollClosed('2026-12-22T10:00:00.000Z', new Date('2026-12-22T12:00:00.000Z').getTime()), true);
+  assert.equal(g.canClosePoll('author', 'author', false), true);
+});
+
+test('new batch group events', async () => {
+  const g = await import('./groupExtras');
+  assert.equal(g.eventError('2026-12-23T10:00:00.000Z', '2026-12-23T11:00:00.000Z', new Date('2026-12-22T12:00:00.000Z').getTime()), null);
+  assert.equal(g.eventReminderDue({ remind_at: '2026-12-23T09:40:00.000Z', reminded: false }, new Date('2026-12-23T09:45:00.000Z').getTime()), true);
+});
+
+test('new batch event scheduling', async () => {
+  const g = await import('./groupExtras');
+  assert.equal(g.eventError('bad', null, new Date('2026-12-22T12:00:00.000Z').getTime()), 'Choose a date and time');
+});
+
+test('new batch event invitations', async () => {
+  const g = await import('./groupExtras');
+  assert.equal(g.normalizeAttendance('going'), 'going');
+  assert.equal(g.ATTENDANCE_STATES.length, 3);
+});
+
+test('new batch event reminders', async () => {
+  const g = await import('./groupExtras');
+  assert.equal(g.eventReminderTime('2026-12-23T10:00:00.000Z', 30), '2026-12-23T09:30:00.000Z');
+});
+
+test('new batch event attendance', async () => {
+  const g = await import('./groupExtras');
+  const summary = g.eventSummary({ starts_at: '2026-12-23T10:00:00.000Z' }, [{ state: 'going' }, { state: 'maybe' }]);
+  assert.equal(summary.going, 1);
+  assert.equal(summary.maybe, 1);
+});
+
+test('new batch group calendar', async () => {
+  const g = await import('./groupExtras');
+  const entries = g.calendarEntries([{ starts_at: '2026-12-23T10:00:00.000Z', title: 'Meet' }], '2026-12-01', '2026-12-31');
+  assert.equal(entries.length, 1);
+});
