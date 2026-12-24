@@ -8384,3 +8384,47 @@ test('key 432 call waiting is offered only for active calls with an incoming rin
   assert.equal(a.canOfferCallWaiting('idle', 'ringing'), false);
   assert.equal(a.canOfferCallWaiting('connected', 'connected'), false);
 });
+
+test('key 433 call hold moves a connected call to held and ignores other states', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.transitionAudioCall('connected', 'hold'), 'held');
+  assert.equal(a.isHeld('held'), true);
+  assert.equal(a.transitionAudioCall('ringing', 'hold'), 'ringing');
+  assert.equal(a.isHeld('connected'), false);
+});
+
+test('key 434 call resume returns a held call to connected and ignores other states', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.transitionAudioCall('held', 'resume'), 'connected');
+  assert.equal(a.isAudioCallConnected('connected'), true);
+  assert.equal(a.transitionAudioCall('connected', 'resume'), 'connected');
+  assert.equal(a.isHeld('connected'), false);
+});
+
+test('key 435 call interruption handling mutes on interruptions and clears on focus', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.shouldMuteOnInterruption('phone-call'), true);
+  assert.equal(a.shouldMuteOnInterruption('blur'), true);
+  assert.equal(a.shouldMuteOnInterruption('focus'), false);
+  assert.equal(a.isInterruptionOver('pageshow'), true);
+  assert.equal(a.isInterruptionOver('phone-call'), false);
+});
+
+test('key 436 network reconnection backs off delays and reconnects dropped calls', async () => {
+  const a = await import('./callAudio');
+  const v = await import('./callVideo');
+  assert.equal(a.transitionAudioCall('disconnected', 'reconnect'), 'connecting');
+  assert.equal(v.reconnectDelay(0), 1000);
+  assert.equal(v.reconnectDelay(2), 4000);
+  assert.equal(v.reconnectDelay(99), 8000);
+  assert.equal(v.reconnectDelay(-1), 1000);
+});
+
+test('key 438 call permission management explains denied and missing devices', async () => {
+  const c = await import('./call');
+  const v = await import('./callVideo');
+  assert.equal(c.micPermissionErrorMessage({ name: 'NotAllowedError' }), 'Microphone permission denied');
+  assert.equal(c.micPermissionErrorMessage({ name: 'NotFoundError' }), 'No microphone found');
+  assert.equal(v.cameraPermissionErrorMessage({ name: 'NotAllowedError' }), 'Camera permission denied');
+  assert.equal(c.micPermissionErrorMessage(new Error('device busy')), 'device busy');
+});

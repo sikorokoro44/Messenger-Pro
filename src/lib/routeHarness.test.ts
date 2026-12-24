@@ -1368,7 +1368,7 @@ test('route harness thread gallery returns uploaded media', async () => {
   assert.ok(body.items.some((it: any) => it.id === attId));
 });
 
-test('route harness group create returns id', async () => {
+test('key 501 create group returns an id and rejects a missing title', async () => {
   const res = await fetch(url('/api/conversations/group'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -1377,6 +1377,14 @@ test('route harness group create returns id', async () => {
   assert.equal(res.status, 200);
   const body: any = await res.json();
   assert.ok(typeof body.conversationId === 'string' && body.conversationId.length > 0);
+  const bad = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: '   ' }),
+  });
+  assert.equal(bad.status, 400);
+  const badBody: any = await bad.json();
+  assert.equal(badBody.error, 'Group title is required.');
 });
 
 test('route harness group add member returns added', async () => {
@@ -6556,7 +6564,7 @@ test('route harness video progress tracking reports job progress', async () => {
   assert.equal(job.progress.percent, 40);
 });
 
-test('route harness video upload progress creates and updates a transfer job', async () => {
+test('key 339 video upload progress updates a transfer job and rejects bad files', async () => {
   const createRes = await fetch(url('/api/media/jobs'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -6572,9 +6580,16 @@ test('route harness video upload progress creates and updates a transfer job', a
   });
   const patchBody: any = await patchRes.json();
   assert.equal(patchBody.status, 'done');
+  assert.equal(patchBody.progress.percent, 100);
+  const bad = await fetch(url('/api/media/jobs'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'bad.exe', size: 50, mime: 'application/octet-stream', direction: 'upload' }),
+  });
+  assert.equal(bad.status, 400);
 });
 
-test('route harness video upload recovery resumes a paused transfer', async () => {
+test('key 340 video upload recovery resumes a paused transfer and rejects a bad action', async () => {
   const createRes = await fetch(url('/api/media/jobs'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -6599,9 +6614,23 @@ test('route harness video upload recovery resumes a paused transfer', async () =
   const resumeBody: any = await resumeRes.json();
   assert.equal(resumeRes.status, 200);
   assert.equal(resumeBody.resume.offset, 30);
+  const bad = await fetch(url(`/api/media/jobs/${jobId}/action`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'bogus' }),
+  });
+  assert.equal(bad.status, 400);
 });
 
-test('route harness group media gallery lists group attachments', async () => {
+
+const harnessPeerToken = (sid: string) => {
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(sid, 'u_peer', sid + '_hash', 'PeerDev', 'web', '127.0.0.1', future, new Date().toISOString());
+  return signAccessToken({ sub: 'u_peer', sid, role: 'user' }, 900);
+};
+
+test('key 390 shared media gallery lists group attachments and blocks non-members', async () => {
   const uploadRes = await fetch(url('/api/attachments/upload'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -6624,7 +6653,17 @@ test('route harness group media gallery lists group attachments', async () => {
   });
   const body: any = await res.json();
   assert.equal(res.status, 200);
-  assert.ok((body.items || body.media || []).some((m: any) => m.id === attId || m.attachment_id === attId));
+  assert.ok((body.items || []).some((m: any) => m.id === attId));
+  const privateGroup = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Private Media Group' }),
+  });
+  const privateId = (await privateGroup.json()).conversationId;
+  const denied = await fetch(url(`/api/conversations/${privateId}/media`), {
+    headers: { Authorization: `Bearer ${harnessPeerToken('peer_media_denied')}` },
+  });
+  assert.equal(denied.status, 403);
 });
 
 test('route harness image status upload requires media path handling', async () => {
@@ -6822,18 +6861,27 @@ test('route harness file transfer recovery resumes after pause', async () => {
   assert.equal(body.resume.offset, 400);
 });
 
-test('route harness multiple file uploads validates selection count', async () => {
-  const res = await fetch(url('/api/media/multi-check'), {
+test('key 382 multiple file uploads accepts ten files and rejects eleven', async () => {
+  const ok = await fetch(url('/api/media/multi-check'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ filename: 'a.txt', count: 11, mime: 'text/plain' }),
+    body: JSON.stringify({ filename: 'a.png', count: 10, mime: 'image/png' }),
   });
-  const body: any = await res.json();
-  assert.equal(res.status, 200);
-  assert.equal(body.ok, false);
+  const okBody: any = await ok.json();
+  assert.equal(ok.status, 200);
+  assert.equal(okBody.ok, true);
+  assert.equal(okBody.limit, 10);
+  const bad = await fetch(url('/api/media/multi-check'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'a.png', count: 11, mime: 'image/png' }),
+  });
+  const badBody: any = await bad.json();
+  assert.equal(badBody.ok, false);
+  assert.match(badBody.reason || '', /10/);
 });
 
-test('route harness file upload cancellation cancels a transfer job', async () => {
+test('key 383 file upload cancellation cancels a running job and rejects a done job', async () => {
   const createRes = await fetch(url('/api/media/jobs'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -6848,6 +6896,23 @@ test('route harness file upload cancellation cancels a transfer job', async () =
   const body: any = await cancelRes.json();
   assert.equal(cancelRes.status, 200);
   assert.equal(body.status, 'cancelled');
+  const doneRes = await fetch(url('/api/media/jobs'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'done.pdf', size: 100, mime: 'application/pdf', direction: 'upload' }),
+  });
+  const doneId = (await doneRes.json()).id;
+  await fetch(url(`/api/media/jobs/${doneId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bytes_done: 100 }),
+  });
+  const bad = await fetch(url(`/api/media/jobs/${doneId}/action`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'cancel' }),
+  });
+  assert.equal(bad.status, 400);
 });
 
 test('route harness group document sharing sends a pdf attachment to a group', async () => {
@@ -6930,7 +6995,7 @@ const createGroup = async (title = 'Test Group') => {
   return (await res.json()).conversationId;
 };
 
-test('route harness group name updates the group title', async () => {
+test('key 502 group name updates the title and blocks a plain member', async () => {
   const gid = await createGroup();
   const res = await fetch(url(`/api/groups/${gid}/profile`), {
     method: 'PATCH',
@@ -6940,9 +7005,15 @@ test('route harness group name updates the group title', async () => {
   const body: any = await res.json();
   assert.equal(res.status, 200);
   assert.equal(body.profile.title, 'Renamed Group');
+  const denied = await fetch(url(`/api/groups/${gid}/profile`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${harnessPeerToken('peer_name_denied')}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Hacked Group' }),
+  });
+  assert.equal(denied.status, 403);
 });
 
-test('route harness group description updates the group description', async () => {
+test('key 503 group description updates the description and blocks a plain member', async () => {
   const gid = await createGroup();
   const res = await fetch(url(`/api/groups/${gid}/profile`), {
     method: 'PATCH',
@@ -6952,9 +7023,15 @@ test('route harness group description updates the group description', async () =
   const body: any = await res.json();
   assert.equal(res.status, 200);
   assert.equal(body.profile.description, 'New description');
+  const denied = await fetch(url(`/api/groups/${gid}/profile`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${harnessPeerToken('peer_desc_denied')}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ description: 'Bad description' }),
+  });
+  assert.equal(denied.status, 403);
 });
 
-test('route harness group photograph updates the group photo', async () => {
+test('key 504 group photograph updates the photo and blocks a plain member', async () => {
   const gid = await createGroup();
   const photo = 'https://example.com/photo.png';
   const res = await fetch(url(`/api/groups/${gid}/profile`), {
@@ -6965,9 +7042,15 @@ test('route harness group photograph updates the group photo', async () => {
   const body: any = await res.json();
   assert.equal(res.status, 200);
   assert.equal(body.profile.photo, photo);
+  const denied = await fetch(url(`/api/groups/${gid}/profile`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${harnessPeerToken('peer_photo_denied')}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ photo: 'https://evil.test/x.png' }),
+  });
+  assert.equal(denied.status, 403);
 });
 
-test('route harness group cover image updates the group cover', async () => {
+test('key 505 group cover image updates the cover and blocks a plain member', async () => {
   const gid = await createGroup();
   const cover = 'https://example.com/cover.png';
   const res = await fetch(url(`/api/groups/${gid}/profile`), {
@@ -6978,6 +7061,12 @@ test('route harness group cover image updates the group cover', async () => {
   const body: any = await res.json();
   assert.equal(res.status, 200);
   assert.equal(body.profile.cover, cover);
+  const denied = await fetch(url(`/api/groups/${gid}/profile`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${harnessPeerToken('peer_cover_denied')}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cover: 'https://evil.test/x.png' }),
+  });
+  assert.equal(denied.status, 403);
 });
 
 test('route harness group profile returns profile and member count', async () => {
