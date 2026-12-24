@@ -166,6 +166,15 @@ mock.module('../../server/db', {
           remind_done INTEGER NOT NULL DEFAULT 0,
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS abuse_reports (
+          id TEXT PRIMARY KEY,
+          reporter_id TEXT NOT NULL,
+          target_type TEXT NOT NULL,
+          target_id TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'open',
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS message_stars (
           user_id TEXT NOT NULL,
           message_id TEXT NOT NULL,
@@ -3088,6 +3097,129 @@ test('route harness profile customization', async () => {
   const row: any = db.prepare('SELECT display_name, bio FROM users WHERE id = ?').get(userId);
   assert.equal(row.display_name, 'Custom Name');
   assert.equal(row.bio, 'My new bio');
+});
+
+test('route harness search by sender', async () => {
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO conversations (id, type, title, created_by, created_at) VALUES (?,?,?,?,?)')
+    .run('c_293', 'group', 'Search check', userId, now);
+  db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, last_read_at, joined_at) VALUES (?,?,?,?,?)')
+    .run('c_293', userId, 'owner', now, now);
+  const ins = db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at) VALUES (?,?,?,?,?,?)');
+  ins.run('m_293_peer', 'c_293', 'u_peer', 'zebrasearch from peer', 'text', now);
+  ins.run('m_293_me', 'c_293', userId, 'zebrasearch from me', 'text', now);
+  const res = await fetch(url('/api/search?q=zebrasearch&senderId=u_peer'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  const ids = body.messages.map((m: any) => m.id);
+  assert.ok(ids.includes('m_293_peer'));
+  assert.equal(ids.includes('m_293_me'), false);
+  assert.equal(body.messages.every((m: any) => m.sender_id === 'u_peer'), true);
+});
+
+test('route harness search by date', async () => {
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO conversations (id, type, title, created_by, created_at) VALUES (?,?,?,?,?)')
+    .run('c_294', 'group', 'Date check', userId, now);
+  db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, last_read_at, joined_at) VALUES (?,?,?,?,?)')
+    .run('c_294', userId, 'owner', now, now);
+  const ins = db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at) VALUES (?,?,?,?,?,?)');
+  ins.run('m_294_jan', 'c_294', 'u_peer', 'dateword january', 'text', '2026-01-10T10:00:00.000Z');
+  ins.run('m_294_feb', 'c_294', 'u_peer', 'dateword february', 'text', '2026-02-10T10:00:00.000Z');
+  const res = await fetch(url('/api/search?q=dateword&from=2026-01-01&to=2026-01-31'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  const ids = body.messages.map((m: any) => m.id);
+  assert.ok(ids.includes('m_294_jan'));
+  assert.equal(ids.includes('m_294_feb'), false);
+});
+
+test('route harness message starring', async () => {
+  const now = new Date().toISOString();
+  const ins = db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at) VALUES (?,?,?,?,?,?)');
+  ins.run('m_238', 'c_294', 'u_peer', 'star me', 'text', now);
+  const res = await fetch(url('/api/messages/m_238/star'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ starred: true }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.starred, true);
+  const row: any = db.prepare('SELECT is_starred FROM message_stars WHERE user_id = ? AND message_id = ?').get(userId, 'm_238');
+  assert.equal(row.is_starred, 1);
+});
+
+test('route harness starred messages list', async () => {
+  const res = await fetch(url('/api/messages/starred'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  const ids = body.messages.map((m: any) => m.id);
+  assert.ok(ids.includes('m_238'), 'starred message must be listed');
+});
+
+test('route harness poll voting', async () => {
+  const now = new Date().toISOString();
+  const poll = { question: 'Lunch?', closed: false, options: [{ id: 'o1', label: 'Rice', votes: [] }, { id: 'o2', label: 'Pap', votes: [] }] };
+  db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, metadata_json, created_at) VALUES (?,?,?,?,?,?,?)')
+    .run('m_548', 'c_294', 'u_peer', 'Lunch?', 'poll', JSON.stringify({ poll }), now);
+  const res = await fetch(url('/api/messages/m_548/poll-vote'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ optionId: 'o1' }),
+  });
+  assert.equal(res.status, 200);
+  const row: any = db.prepare('SELECT metadata_json FROM messages WHERE id = ?').get('m_548');
+  const saved = JSON.parse(row.metadata_json).poll;
+  assert.deepEqual(saved.options.find((o: any) => o.id === 'o1').votes, [userId]);
+  assert.deepEqual(saved.options.find((o: any) => o.id === 'o2').votes, []);
+});
+
+test('route harness poll results', async () => {
+  // Switch the vote to the other option: the results move with it.
+  const res = await fetch(url('/api/messages/m_548/poll-vote'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ optionId: 'o2' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.deepEqual(body.poll.options.find((o: any) => o.id === 'o1').votes, []);
+  assert.deepEqual(body.poll.options.find((o: any) => o.id === 'o2').votes, [userId]);
+  assert.equal(body.poll.question, 'Lunch?');
+});
+
+test('route harness report message', async () => {
+  const res = await fetch(url('/api/reports'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target_type: 'message', target_id: 'm_238', reason: 'Bad message' }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  const row: any = db.prepare('SELECT target_type, target_id, reason, reporter_id FROM abuse_reports WHERE id = ?').get(body.id);
+  assert.equal(row.target_type, 'message');
+  assert.equal(row.target_id, 'm_238');
+});
+
+test('route harness report user', async () => {
+  const res = await fetch(url('/api/reports'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target_type: 'user', target_id: 'u_peer', reason: 'Rude person' }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  const row: any = db.prepare('SELECT target_type, target_id, reason FROM abuse_reports WHERE id = ?').get(body.id);
+  assert.equal(row.target_type, 'user');
+  assert.equal(row.target_id, 'u_peer');
+  // Reporting a target that does not exist is refused.
+  const bad = await fetch(url('/api/reports'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target_type: 'user', target_id: 'u_nobody', reason: 'Test' }),
+  });
+  assert.equal(bad.status, 404);
 });
 
 test('route harness logout all revokes sessions', async () => {
