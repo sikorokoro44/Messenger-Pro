@@ -40,6 +40,7 @@ mock.module('../../server/db', {
           app_lock_enabled INTEGER NOT NULL DEFAULT 0,
           app_lock_mode TEXT,
           public_key TEXT NOT NULL DEFAULT '',
+          profile_background_url TEXT,
           onboarding_completed INTEGER NOT NULL DEFAULT 0,
           presence_expires_at TEXT,
           custom_presence TEXT NOT NULL DEFAULT '',
@@ -425,7 +426,7 @@ mock.module('../../server/db', {
   }
 });
 
-const { app } = await import('../../server.js');
+const { app, server: httpServer } = await import('../../server.js');
 
 let server: any;
 let port: number;
@@ -455,7 +456,8 @@ before(async () => {
     .run(sessionId, userId, 'hash', 'TestDevice', 'web', '127.0.0.1', future, now);
   token = signAccessToken({ sub: userId, sid: sessionId, role: 'user' }, 900);
   await new Promise<void>((resolve) => {
-    server = app.listen(0, '127.0.0.1', () => {
+    server = httpServer;
+    server.listen(0, '127.0.0.1', () => {
       port = server.address().port;
       resolve();
     });
@@ -2423,6 +2425,211 @@ test('route harness message timestamps', async () => {
   const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
   assert.ok(msg);
   assert.ok(typeof msg.created_at === 'string' && msg.created_at.length > 0);
+});
+
+
+test('route harness receive text message real time', async () => {
+  const { WebSocket } = await import('ws');
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('s_peer', 'u_peer', 'hash2', 'TestDevice', 'web', '127.0.0.1', future, now);
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: 's_peer', role: 'user' }, 900);
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  await new Promise<void>((resolve, reject) => {
+    ws.on('open', () => resolve());
+    ws.on('error', (e) => reject(e));
+  });
+  ws.send(JSON.stringify({ event: 'auth:hello', payload: { token: peerToken } }));
+  await new Promise<void>((resolve) => {
+    ws.on('message', (raw: any) => {
+      const m = JSON.parse(raw.toString());
+      if (m.event === 'auth:ack') resolve();
+    });
+  });
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const bodyText = 'realtime ' + Date.now();
+  const received = new Promise<any>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout waiting for message:new')), 2000);
+    ws.on('message', (raw: any) => {
+      const m = JSON.parse(raw.toString());
+      if (m.event === 'message:new' && m.payload?.conversationId === convId) {
+        clearTimeout(timer);
+        resolve(m.payload.message);
+      }
+    });
+  });
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: bodyText }),
+  });
+  assert.equal(mRes.status, 201);
+  const msg: any = await received;
+  assert.equal(msg.body, bodyText);
+  ws.close();
+});
+
+
+test('route harness typing indicator real time', async () => {
+  const { WebSocket } = await import('ws');
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('s_peer2', 'u_peer', 'hash_typing', 'TestDevice', 'web', '127.0.0.1', future, now);
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: 's_peer2', role: 'user' }, 900);
+
+  const wsSender = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  const wsRecv = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  await Promise.all([
+    new Promise<void>((res, rej) => { wsSender.on('open', () => res()); wsSender.on('error', rej); }),
+    new Promise<void>((res, rej) => { wsRecv.on('open', () => res()); wsRecv.on('error', rej); }),
+  ]);
+  wsSender.send(JSON.stringify({ event: 'auth:hello', payload: { token } }));
+  wsRecv.send(JSON.stringify({ event: 'auth:hello', payload: { token: peerToken } }));
+  await Promise.all([
+    new Promise<void>((res) => { wsSender.on('message', (raw: any) => { const m = JSON.parse(raw.toString()); if (m.event === 'auth:ack') res(); }); }),
+    new Promise<void>((res) => { wsRecv.on('message', (raw: any) => { const m = JSON.parse(raw.toString()); if (m.event === 'auth:ack') res(); }); }),
+  ]);
+
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+
+  const received = new Promise<any>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), 2000);
+    wsRecv.on('message', (raw: any) => {
+      const m = JSON.parse(raw.toString());
+      if (m.event === 'typing:start' && m.payload?.conversationId === convId) {
+        clearTimeout(timer);
+        resolve(m.payload);
+      }
+    });
+  });
+  wsSender.send(JSON.stringify({ event: 'typing:start', payload: { conversationId: convId } }));
+  const payload: any = await received;
+  assert.equal(payload.conversationId, convId);
+  wsSender.close();
+  wsRecv.close();
+});
+
+test('route harness bio editing', async () => {
+  const bio = 'hello bio ' + Date.now();
+  const res = await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: 'Test User', bio }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.user.bio, bio);
+});
+
+test('route harness username display', async () => {
+  const username = 'user_' + Date.now();
+  const res = await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: 'Test User', username }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.user.username, username);
+});
+
+test('route harness profile photo', async () => {
+  const avatar = 'https://example.com/photo.png';
+  const res = await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: 'Test User', avatar_url: avatar }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.user.avatar_url, avatar);
+});
+
+test('route harness profile photo removal', async () => {
+  const res = await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: 'Test User', avatar_url: '' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.user.avatar_url, null);
+});
+
+test('route harness message pagination', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  for (let i = 0; i < 11; i++) {
+    await fetch(url(`/api/conversations/${convId}/messages`), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: 'msg ' + i }),
+    });
+  }
+  const res = await fetch(url(`/api/conversations/${convId}/messages?limit=10`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.messages));
+  assert.ok(body.messages.length <= 10);
+  assert.equal(body.hasMore, true);
+});
+
+test('route harness older message loading', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  for (let i = 0; i < 11; i++) {
+    await fetch(url(`/api/conversations/${convId}/messages`), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: 'oldmsg ' + i }),
+    });
+  }
+  const firstRes = await fetch(url(`/api/conversations/${convId}/messages?limit=5`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const firstBody: any = await firstRes.json();
+  const before = firstBody.messages[firstBody.messages.length - 1].created_at;
+  const olderRes = await fetch(url(`/api/conversations/${convId}/messages?limit=5&before=${encodeURIComponent(before)}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(olderRes.status, 200);
+  const olderBody: any = await olderRes.json();
+  assert.ok(Array.isArray(olderBody.messages));
+  assert.ok(olderBody.messages.length > 0);
+});
+
+
+test('route harness profile background', async () => {
+  const res = await fetch(url('/api/profile/background'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: 'ocean' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.ok, true);
 });
 
 test('route harness logout all revokes sessions', async () => {

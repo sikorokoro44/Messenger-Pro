@@ -119,7 +119,7 @@ test('Piece 35: chat tools helpers', () => {
   assert.equal(CT.normalizeSort('oldest'), 'oldest');
   assert.equal(CT.canPin({ id: 'c1' } as any, 3).ok, true);
   assert.equal(CT.canPin({ id: 'c2' } as any, 5).ok, false);
-  assert.equal(CT.dateBucket(new Date('2026-12-22T10:00:00Z').toISOString()), 'Yesterday');
+  assert.equal(CT.dateBucket(new Date('2026-12-22T10:00:00Z').toISOString(), new Date('2026-12-23T10:00:00Z')), 'Yesterday');
   assert.equal(CT.quickReplyText('  hi  '), 'hi');
   assert.equal(CT.quickReplyError(''), 'Write the quick reply');
   assert.equal(CT.quickReplyError('hi'), null);

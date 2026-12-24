@@ -1870,7 +1870,22 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         204: 'receive text message; src/lib/routeHarness.test.ts (route harness receive text message).',
         211: 'message timestamps; src/lib/routeHarness.test.ts (route harness message timestamps).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum)
+      const PIECE48_TESTED = new Set([
+        204, 211, 158, 111, 109, 101, 105, 208, 209, 113,
+      ]);
+      const PIECE48_EVIDENCE: Record<number, string> = {
+        204: 'receive text message real time over WebSocket; src/lib/routeHarness.test.ts (route harness receive text message real time).',
+        211: 'chat message row shows timestamp; src/components/chatTimestamp.test.tsx (chat message row shows timestamp).',
+        158: 'typing indicator real time; src/lib/routeHarness.test.ts (route harness typing indicator real time).',
+        111: 'bio editing; src/lib/routeHarness.test.ts (route harness bio editing).',
+        109: 'username display; src/lib/routeHarness.test.ts (route harness username display).',
+        101: 'profile photo; src/lib/routeHarness.test.ts (route harness profile photo).',
+        105: 'profile photo removal; src/lib/routeHarness.test.ts (route harness profile photo removal).',
+        208: 'message pagination; src/lib/routeHarness.test.ts (route harness message pagination).',
+        209: 'older message loading; src/lib/routeHarness.test.ts (route harness older message loading).',
+        113: 'profile background; src/lib/routeHarness.test.ts (route harness profile background).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1941,6 +1956,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE46_EVIDENCE[globalNum]
               : PIECE47_EVIDENCE[globalNum]
                 ? PIECE47_EVIDENCE[globalNum]
+              : PIECE48_EVIDENCE[globalNum]
+                ? PIECE48_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote

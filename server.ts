@@ -726,7 +726,7 @@ if (process.env.NODE_ENV === 'production' && !webauthnConfig.originConfigured) {
   );
 }
 
-const server = http.createServer(app);
+export const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 
 // Map userId -> active WebSocket connections
