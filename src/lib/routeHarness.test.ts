@@ -3222,6 +3222,92 @@ test('route harness report user', async () => {
   assert.equal(bad.status, 404);
 });
 
+test('route harness message reactions', async () => {
+  const res = await fetch(url('/api/messages/m_238/react'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ emoji: '👍' }),
+  });
+  assert.equal(res.status, 200);
+  const row: any = db.prepare('SELECT emoji FROM message_reactions WHERE message_id = ? AND user_id = ?').get('m_238', userId);
+  assert.equal(row.emoji, '👍');
+});
+
+test('route harness reaction removal', async () => {
+  const res = await fetch(url('/api/messages/m_238/react'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ emoji: '👍' }),
+  });
+  assert.equal(res.status, 200);
+  const row: any = db.prepare('SELECT COUNT(*) AS c FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?').get('m_238', userId, '👍');
+  assert.equal(row.c, 0);
+});
+
+test('route harness scheduled messages', async () => {
+  const when = new Date(Date.now() + 3600_000).toISOString();
+  const send = await fetch(url('/api/conversations/c_294/messages'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'later message', scheduled_for: when }),
+  });
+  assert.ok(send.status === 200 || send.status === 201, `send status ${send.status}`);
+  const sent: any = await send.json();
+  const id = sent.message.id;
+  const list = await fetch(url('/api/messages/scheduled'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(list.status, 200);
+  const body: any = await list.json();
+  const found = body.messages.find((m: any) => m.id === id);
+  assert.ok(found, 'scheduled message must be listed');
+  assert.equal(found.scheduled_for, when);
+  // A scheduled message is not in the chat yet.
+  const chat = await fetch(url('/api/conversations/c_294/messages?limit=50'), { headers: { Authorization: `Bearer ${token}` } });
+  const chatBody: any = await chat.json();
+  assert.equal(chatBody.messages.some((m: any) => m.id === id), false);
+  // Keep the id for the cancellation test.
+  (globalThis as any).__schedId = id;
+});
+
+test('route harness message scheduling cancellation', async () => {
+  const id = (globalThis as any).__schedId as string;
+  assert.ok(id, 'scheduled message id needed');
+  const res = await fetch(url(`/api/messages/scheduled/${id}`), { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const row: any = db.prepare('SELECT COUNT(*) AS c FROM messages WHERE id = ?').get(id);
+  assert.equal(row.c, 0);
+  const list = await fetch(url('/api/messages/scheduled'), { headers: { Authorization: `Bearer ${token}` } });
+  const body: any = await list.json();
+  assert.equal(body.messages.some((m: any) => m.id === id), false);
+});
+
+test('route harness report group', async () => {
+  const res = await fetch(url('/api/reports'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target_type: 'group', target_id: 'c_294', reason: 'Spam group' }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  const row: any = db.prepare('SELECT target_type, target_id FROM abuse_reports WHERE id = ?').get(body.id);
+  assert.equal(row.target_type, 'group');
+  assert.equal(row.target_id, 'c_294');
+});
+
+test('route harness report community', async () => {
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO communities (id, name, owner_id, created_at) VALUES (?,?,?,?)').run('comm_54', 'Report Check', userId, now);
+  const res = await fetch(url('/api/reports'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target_type: 'community', target_id: 'comm_54', reason: 'Bad community' }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  const row: any = db.prepare('SELECT target_type, target_id FROM abuse_reports WHERE id = ?').get(body.id);
+  assert.equal(row.target_type, 'community');
+  assert.equal(row.target_id, 'comm_54');
+});
+
 test('route harness logout all revokes sessions', async () => {
   // re-create a fresh session so prior revocations do not block this test
   const now = new Date().toISOString();
