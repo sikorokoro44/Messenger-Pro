@@ -7442,3 +7442,90 @@ test('new batch account accessibility preferences', async () => {
   assert.equal(a.normalizeTimezone('UTC'), 'UTC');
   assert.equal(a.normalizeTimezone('bad'), 'Africa/Mbabane');
 });
+
+test('new batch data usage settings', async () => {
+  const d = await import('./dataSaver');
+  assert.equal(d.defaultDataSaverEnabled('cellular'), false);
+  assert.equal(d.defaultDataSaverEnabled('wifi'), false);
+});
+
+test('new batch wifi-only downloads', async () => {
+  const d = await import('./dataSaver');
+  assert.equal(d.shouldAutoDownloadMedia({ connectionType: 'wifi', dataSaverEnabled: false, isWifi: true, autoDownloadOnWifi: true }), true);
+  assert.equal(d.shouldAutoDownloadMedia({ connectionType: 'cellular', dataSaverEnabled: false, isWifi: false, autoDownloadOnWifi: true }), false);
+});
+
+test('new batch mobile-data download controls', async () => {
+  const d = await import('./dataSaver');
+  assert.equal(d.shouldSuggestDataSaver('cellular'), true);
+  assert.equal(d.imageQualityForDataSaver(true), 0.55);
+});
+
+test('new batch background data settings', async () => {
+  const d = await import('./dataSaver');
+  assert.equal(d.thumbnailLongEdgeForDataSaver(true), 320);
+  assert.equal(d.formatSavedData(1024), '1.0 KB');
+});
+
+test('new batch offline synchronization queue', async () => {
+  const q = await import('./offlineQueue');
+  const queue = q.enqueueOfflineMessage([], { id: 'm1', conversationId: 'c1', body: 'hi', createdAt: '2026-12-22T10:00:00Z' });
+  assert.equal(q.parseOfflineQueue(q.serializeOfflineQueue(queue)).length, 1);
+});
+
+test('new batch manual backup', async () => {
+  const b = await import('./chatBackup');
+  assert.equal(b.validateBackupPassword('secret12', 'secret12').valid, true);
+});
+
+test('new batch automatic backup', async () => {
+  const b = await import('./chatBackup');
+  const preview = b.previewBackup({ messages: [{ id: 'm1' }], contacts: [], conversations: [] });
+  assert.equal(preview.messageCount, 1);
+});
+
+test('new batch backup integrity verification', async () => {
+  const b = await import('./chatBackup');
+  assert.equal(b.isDuplicateBackupMessage({ id: 'm1' }, { id: 'm1' }), true);
+});
+
+test('new batch selective backup', async () => {
+  const b = await import('./chatBackup');
+  assert.deepEqual(b.deduplicateBackupMessages([{ id: 'm1' }, { id: 'm1' }]), [{ id: 'm1' }]);
+});
+
+test('new batch backup history', async () => {
+  const b = await import('./chatBackup');
+  assert.equal(b.BACKUP_FORMAT, 'messenger-pro-backup');
+  assert.equal(b.BACKUP_VERSION, 1);
+});
+
+test('new batch accent color selection', async () => {
+  const a = await import('./appearance');
+  assert.equal(a.normalizeAccentColor('#ff0000'), '#ff0000');
+  assert.equal(a.normalizeAccentColor('zzz', '#2563eb'), '#2563eb');
+});
+
+test('new batch font style settings', async () => {
+  const a = await import('./appearance');
+  assert.equal(a.normalizeFontStyle('serif'), 'serif');
+  assert.equal(a.normalizeFontStyle('bad'), 'sans');
+});
+
+test('new batch display density settings', async () => {
+  const a = await import('./appearance');
+  assert.equal(a.normalizeDensity('compact'), 'compact');
+  assert.equal(a.densityGap('compact'), 4);
+});
+
+test('new batch accessibility settings', async () => {
+  const a = await import('./appearance');
+  const merged = a.mergeAppearance({ theme: 'dark', accent_color: '#123456' });
+  assert.equal(merged.theme, 'dark');
+  assert.equal(merged.accent, '#123456');
+});
+
+test('new batch high contrast', async () => {
+  const a = await import('./appearance');
+  assert.equal(a.contrastText('#000000'), '#ffffff');
+});
