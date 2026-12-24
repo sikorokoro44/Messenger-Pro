@@ -6744,17 +6744,37 @@ test('Piece 25: delete-for-everyone path', () => {
   assert.equal(out.deleted_for_everyone, true);
 });
 
-test('new batch phone formatting', () => {
-  assert.equal(normalizePhoneE164('+1', '415 555 0101'), '+14155550101');
-  assert.ok(formatPhoneDisplay('+14155550101').length > 0);
+test('key 51 country-based phone formatting strips trunk zero and formats US numbers', () => {
+  assert.equal(normalizePhoneE164('+44', '07700 900103'), '+447700900103');
+  assert.equal(formatPhoneDisplay('+14155550101'), '+1 (415) 555-0101');
+  assert.equal(normalizePhoneE164('+39', '06 1234 5678'), '+390612345678');
 });
 
-test('new batch account roles', () => {
-  assert.deepEqual(ROLES, ['user', 'moderator', 'admin']);
+test('key 82 account role assignment normalizes roles and falls back to user', () => {
+  assert.deepEqual([...ROLES], ['user', 'moderator', 'admin']);
   assert.equal(normalizeRole('Admin'), 'admin');
   assert.equal(normalizeRole('nonsense'), 'user');
-  assert.equal(roleRank('admin'), 3);
+  assert.equal(normalizeRole(null), 'user');
+});
+
+test('key 83 standard user role has rank one and cannot use higher roles', () => {
+  assert.equal(normalizeRole('user'), 'user');
   assert.equal(roleRank('user'), 1);
+  assert.equal(canDo('user', 'user'), true);
+  assert.equal(canDo('user', 'moderator'), false);
+});
+
+test('key 84 moderator role has rank two and cannot act as admin', () => {
+  assert.equal(normalizeRole('Moderator'), 'moderator');
+  assert.equal(roleRank('moderator'), 2);
+  assert.equal(canDo('moderator', 'user'), true);
+  assert.equal(canDo('moderator', 'admin'), false);
+});
+
+test('key 85 administrator role has rank three and can use lower roles', () => {
+  assert.equal(roleRank('admin'), 3);
+  assert.equal(canDo('admin', 'moderator'), true);
+  assert.equal(canDo('user', 'admin'), false);
 });
 
 test('new batch profile photo cropping and compression', () => {
@@ -6763,9 +6783,10 @@ test('new batch profile photo cropping and compression', () => {
   assert.equal(shouldCompressImage('image/gif', 100000), false);
 });
 
-test('new batch contact phone details', () => {
-  const phones = extractNormalizedPhonesFromText('Call +1 415 555 0101 or +44 7700 900103');
-  assert.ok(Array.isArray(phones));
+test('key 148 contact phone details extracts normalized phone numbers from text', () => {
+  assert.deepEqual(extractNormalizedPhonesFromText('+1 415 555 0101\n+44 7700 900103'), ['+14155550101', '+447700900103']);
+  assert.deepEqual(extractNormalizedPhonesFromText('415 555 0101, 415 555 0101'), ['+14155550101']);
+  assert.deepEqual(extractNormalizedPhonesFromText('No phone here'), []);
 });
 
 test('new batch online status privacy', () => {
@@ -7486,25 +7507,41 @@ test('key 884 conversation organization groups saved messages by folder', async 
   assert.equal(grouped[1].count, 1);
 });
 
-test('new batch chat folders', async () => {
-  const p = await import('./productivity');
-  assert.equal(p.searchSaved([{ body: 'hello' }], 'hel').length, 1);
+test('key 885 chat folders filter archived unread and custom folders', async () => {
+  const o = await import('./chatOrganization');
+  const rows = [
+    { id: 'a', archived: true },
+    { id: 'b', unread_count: 2 },
+    { id: 'c', folder: 'Work' },
+  ];
+  assert.deepEqual(o.chatsInFolder(rows, 'archived').map((x: any) => x.id), ['a']);
+  assert.deepEqual(o.chatsInFolder(rows, 'unread').map((x: any) => x.id), ['b']);
+  assert.deepEqual(o.chatsInFolder(rows, 'work').map((x: any) => x.id), ['c']);
+  assert.deepEqual(o.chatsInFolder(rows, 'all').map((x: any) => x.id), ['b', 'c']);
 });
 
-test('new batch custom chat labels', async () => {
-  const p = await import('./productivity');
-  assert.equal(p.taskStats([{ done: true }, { done: false }]).total, 2);
+test('key 886 custom chat labels normalize add and filter labels', async () => {
+  const o = await import('./chatOrganization');
+  assert.deepEqual(o.addLabel(['work'], ' Urgent! '), ['work', 'urgent']);
+  assert.deepEqual(o.addLabel(['work'], 'WORK'), ['work']);
+  const rows = [{ id: 'c1', labels_json: '["urgent"]' }, { id: 'c2', labels_json: '["work"]' }];
+  assert.deepEqual(o.labeledChats(rows, 'Urgent').map((x: any) => x.id), ['c1']);
+  assert.deepEqual(o.removeLabel(['work', 'urgent'], 'work'), ['urgent']);
 });
 
-test('new batch chat priority', async () => {
-  const p = await import('./productivity');
-  assert.equal(p.taskReminderDue({ remind_at: '2020-01-01T00:00:00Z', reminded: false }, Date.parse('2026-12-22T12:00:00Z')), true);
+test('key 887 chat priority boosts pinned and favorite chats and caps at three', async () => {
+  const o = await import('./chatOrganization');
+  assert.equal(o.chatPriority({ chat_priority: 1, pinned: true, labels_json: '["favorite"]' }), 3);
+  assert.equal(o.chatPriority({ chat_priority: 'bad' }), 0);
+  const sorted = o.sortChats([{ id: 'low', chat_priority: 0 }, { id: 'high', pinned: true }], 'priority');
+  assert.equal(sorted[0].id, 'high');
 });
 
-test('new batch important message collection', async () => {
-  const p = await import('./productivity');
-  const saved = p.toggleSaved([{ message_id: 'm1', saved: true }], 'm1');
-  assert.equal(saved.saved, false);
+test('key 888 important message collection keeps pinned and starred messages', async () => {
+  const o = await import('./chatOrganization');
+  const rows = [{ id: 'm1', is_pinned: true }, { id: 'm2', is_starred: 1 }, { id: 'm3' }];
+  assert.deepEqual(o.importantMessages(rows).map((x: any) => x.id), ['m1', 'm2']);
+  assert.deepEqual(o.importantMessages(null), []);
 });
 
 
@@ -8239,4 +8276,45 @@ test('key 422 microphone unmute clears muted state and toggles back', async () =
   assert.equal(a.isMicrophoneMuted(unmuted), false);
   assert.equal(a.isMicrophoneMuted(true), true);
   assert.equal(a.toggleMicrophone({ muted: true }).muted, false);
+});
+
+test('key 423 speaker mode selects speaker route and falls back to earpiece', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.normalizeAudioRoute('speakerphone'), 'speaker');
+  assert.equal(a.parseAudioRoute('loudspeaker'), 'speaker');
+  assert.equal(a.serializeAudioRoute('speaker'), 'speaker');
+  assert.equal(a.normalizeAudioRoute('unknown'), 'earpiece');
+});
+
+test('key 424 earpiece mode is the default route for unknown values', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.normalizeAudioRoute('earpiece'), 'earpiece');
+  assert.equal(a.DEFAULT_AUDIO_ROUTE, 'earpiece');
+  assert.equal(a.normalizeAudioRoute(''), 'earpiece');
+});
+
+test('key 425 audio device selection prefers a Bluetooth output and keeps fallback', async () => {
+  const a = await import('./callAudio');
+  const devices = [
+    { kind: 'audioinput', label: 'Bluetooth Mic' },
+    { kind: 'audiooutput', label: 'Bluetooth Headset' },
+  ];
+  assert.equal(a.pickAudioRoute(devices, 'speaker'), 'bluetooth');
+  assert.equal(a.pickAudioRoute([], 'speaker'), 'speaker');
+  assert.equal(a.pickAudioRoute([{ kind: 'audioinput', label: 'Bluetooth Mic' }], 'speaker'), 'speaker');
+});
+
+test('key 426 Bluetooth audio support detects Bluetooth devices and routes', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.isBluetoothRoute('bt'), true);
+  assert.equal(a.audioRouteFromDevice('Bluetooth Headset'), 'bluetooth');
+  assert.equal(a.audioRouteFromDevice('Wired Headphones'), 'headphones');
+  assert.equal(a.isBluetoothRoute('speaker'), false);
+});
+
+test('key 427 audio route switching cycles through routes and wraps around', async () => {
+  const a = await import('./callAudio');
+  assert.equal(a.nextAudioRoute('speaker'), 'earpiece');
+  assert.equal(a.nextAudioRoute('bluetooth'), 'speaker');
+  assert.equal(a.nextAudioRoute('unknown'), 'headphones');
 });
