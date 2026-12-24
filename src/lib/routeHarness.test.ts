@@ -193,12 +193,21 @@ mock.module('../../server/db', {
           view_once INTEGER NOT NULL DEFAULT 0,
           encrypted INTEGER NOT NULL DEFAULT 0,
           encryption_version TEXT,
+          delivery_status TEXT NOT NULL DEFAULT 'sent',
+          retry_count INTEGER NOT NULL DEFAULT 0,
           created_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS message_hides (
           message_id TEXT NOT NULL,
           user_id TEXT NOT NULL,
           PRIMARY KEY (message_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS message_drafts (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          conversation_id TEXT NOT NULL,
+          body TEXT NOT NULL DEFAULT '',
+          updated_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS tasks (
           id TEXT PRIMARY KEY,
@@ -5638,3 +5647,451 @@ async function clearRateLimitBuckets() {
   if (mod.registerIpBuckets) mod.registerIpBuckets.clear();
   if (mod.otpPhoneBuckets) mod.otpPhoneBuckets.clear();
 }
+
+test('route harness send text message returns created message', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const bodyText = 'send text ' + Date.now();
+  const res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: bodyText }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.equal(body.message.body, bodyText);
+  assert.equal(body.message.sender_id, userId);
+  assert.ok(typeof body.message.created_at === 'string');
+  assert.equal(body.message.receipt_status, 'sent');
+});
+
+test('route harness newer message loading returns messages after cursor', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const firstText = 'first ' + Date.now();
+  const firstRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: firstText }),
+  });
+  const firstCreated = (await firstRes.json()).message.created_at;
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const secondText = 'second ' + Date.now();
+  await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: secondText }),
+  });
+  const res = await fetch(url(`/api/conversations/${convId}/messages?after=${encodeURIComponent(firstCreated)}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok((body.messages || []).some((m: any) => m.body === secondText));
+  assert.ok(!(body.messages || []).some((m: any) => m.body === firstText));
+});
+
+test('route harness sent indicator marks own message sent when peer offline', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const bodyText = 'sent indicator ' + Date.now();
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: bodyText }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
+  assert.ok(msg);
+  assert.equal(msg.receipt_status, 'sent');
+});
+
+test('route harness delivered indicator marks message delivered when peer online', async () => {
+  const { WebSocket } = await import('ws');
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('s_peer_delivered_msg', 'u_peer', 'hash_delivered_msg', 'TestDevice', 'web', '127.0.0.1', future, now);
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: 's_peer_delivered_msg', role: 'user' }, 900);
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  await new Promise<void>((resolve, reject) => {
+    ws.on('open', () => resolve());
+    ws.on('error', (e) => reject(e));
+  });
+  ws.send(JSON.stringify({ event: 'auth:hello', payload: { token: peerToken } }));
+  await new Promise<void>((resolve) => {
+    ws.on('message', (raw: any) => {
+      const m = JSON.parse(raw.toString());
+      if (m.event === 'auth:ack') resolve();
+    });
+  });
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const bodyText = 'delivered indicator ' + Date.now();
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: bodyText }),
+  });
+  const msg: any = await mRes.json();
+  assert.equal(mRes.status, 201);
+  assert.equal(msg.message.receipt_status, 'delivered');
+  ws.close();
+});
+
+test('route harness read indicator marks message read after peer opens chat', async () => {
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('s_peer_read_msg', 'u_peer', 'hash_read_msg', 'TestDevice', 'web', '127.0.0.1', future, now);
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: 's_peer_read_msg', role: 'user' }, 900);
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const bodyText = 'read indicator ' + Date.now();
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: bodyText }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const peerListRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(peerListRes.status, 200);
+  const senderListRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const senderBody: any = await senderListRes.json();
+  const msg = (senderBody.messages || []).find((m: any) => m.id === msgId);
+  assert.ok(msg);
+  assert.equal(msg.receipt_status, 'read');
+});
+
+test('route harness read receipts privacy setting round trips', async () => {
+  const putRes = await fetch(url('/api/privacy'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ read_receipts: false }),
+  });
+  assert.equal(putRes.status, 200);
+  const putBody: any = await putRes.json();
+  assert.equal(putBody.settings.read_receipts, false);
+  const getRes = await fetch(url('/api/privacy'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  assert.equal(getBody.settings.read_receipts, false);
+  await fetch(url('/api/privacy'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ read_receipts: true }),
+  });
+});
+
+test('route harness unread message counter reports unread messages', async () => {
+  const cRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Unread Counter Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('s_peer_unread_msg2', 'u_peer', 'hash_unread_msg2', 'TestDevice', 'web', '127.0.0.1', future, now);
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: 's_peer_unread_msg2', role: 'user' }, 900);
+  await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'unread counter ' + Date.now() }),
+  });
+  const res = await fetch(url(`/api/groups/${convId}/unread`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Number(body.unread) >= 1);
+});
+
+test('route harness unread conversation indicator shows unread count in chat list', async () => {
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('s_peer_unread_chat', 'u_peer', 'hash_unread_chat', 'TestDevice', 'web', '127.0.0.1', future, now);
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: 's_peer_unread_chat', role: 'user' }, 900);
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'unread chat ' + Date.now() }),
+  });
+  const res = await fetch(url('/api/conversations'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  const conv = (body.conversations || []).find((c: any) => c.id === convId);
+  assert.ok(conv);
+  assert.ok(Number(conv.unread_count) >= 1);
+});
+
+test('route harness forward multiple messages returns forwarded count', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const firstRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'forward one ' + Date.now() }),
+  });
+  const firstId = (await firstRes.json()).message.id;
+  const secondRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'forward two ' + Date.now() }),
+  });
+  const secondId = (await secondRes.json()).message.id;
+  const forwardRes = await fetch(url('/api/messages/forward'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messageIds: [firstId, secondId], targetConversationIds: [convId] }),
+  });
+  const forwardBody: any = await forwardRes.json();
+  assert.equal(forwardRes.status, 201);
+  assert.equal(forwardBody.forwardedCount, 2);
+});
+
+test('route harness message pinning sets pinned flag', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'pin me ' + Date.now() }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const pinRes = await fetch(url(`/api/messages/${msgId}/star`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_pinned: true }),
+  });
+  const pinBody: any = await pinRes.json();
+  assert.equal(pinRes.status, 200);
+  assert.equal(pinBody.pinned, true);
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
+  assert.ok(msg);
+  assert.equal(msg.is_pinned, true);
+});
+
+test('route harness message unpinning clears pinned flag', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'unpin me ' + Date.now() }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  await fetch(url(`/api/messages/${msgId}/star`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_pinned: true }),
+  });
+  const unpinRes = await fetch(url(`/api/messages/${msgId}/star`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_pinned: false }),
+  });
+  const unpinBody: any = await unpinRes.json();
+  assert.equal(unpinRes.status, 200);
+  assert.equal(unpinBody.pinned, false);
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
+  assert.ok(msg);
+  assert.equal(msg.is_pinned, false);
+});
+
+test('route harness hyperlink preview returns domain for private host', async () => {
+  const res = await fetch(url('/api/links/preview?url=http://127.0.0.1/path'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.domain, '127.0.0.1');
+  assert.equal(body.title, null);
+  const invalidRes = await fetch(url('/api/links/preview?url=not-a-url'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(invalidRes.status, 400);
+});
+
+test('route harness message drafts save and read back', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const draftText = 'draft ' + Date.now();
+  const putRes = await fetch(url(`/api/drafts/${convId}`), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: draftText }),
+  });
+  const putBody: any = await putRes.json();
+  assert.equal(putRes.status, 201);
+  assert.equal(putBody.draft.body, draftText);
+  const getRes = await fetch(url('/api/drafts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  assert.ok((getBody.drafts || []).some((d: any) => d.conversation_id === convId && d.body === draftText));
+});
+
+test('route harness automatic draft saving updates existing draft', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const firstText = 'draft first ' + Date.now();
+  await fetch(url(`/api/drafts/${convId}`), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: firstText }),
+  });
+  const secondText = 'draft second ' + Date.now();
+  const putRes = await fetch(url(`/api/drafts/${convId}`), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: secondText }),
+  });
+  const putBody: any = await putRes.json();
+  assert.equal(putRes.status, 200);
+  assert.equal(putBody.draft.body, secondText);
+  const getRes = await fetch(url('/api/drafts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  const draft = (getBody.drafts || []).find((d: any) => d.conversation_id === convId);
+  assert.ok(draft);
+  assert.equal(draft.body, secondText);
+});
+
+test('route harness message resend updates message status', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'resend me ' + Date.now() }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const resendRes = await fetch(url(`/api/messages/${msgId}/resend`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const resendBody: any = await resendRes.json();
+  assert.equal(resendRes.status, 200);
+  assert.equal(resendBody.ok, true);
+  assert.equal(resendBody.status, 'sending');
+  assert.equal(resendBody.attempts, 1);
+  assert.equal(resendBody.next_delay_seconds, 5);
+});
+
+test('route harness failed message retry enforces attempt limit', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'retry limit ' + Date.now() }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  db.prepare('UPDATE messages SET retry_count = 3 WHERE id = ?').run(msgId);
+  const retryRes = await fetch(url(`/api/messages/${msgId}/retry`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const retryBody: any = await retryRes.json();
+  assert.equal(retryRes.status, 400);
+  assert.equal(retryBody.attempts, 3);
+});
+
+test('route harness text selection returns selectable message text', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const bodyText = '**bold** and __underline__';
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: bodyText }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const textRes = await fetch(url(`/api/messages/${msgId}/text`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const textBody: any = await textRes.json();
+  assert.equal(textRes.status, 200);
+  assert.equal(textBody.selectable, true);
+  assert.equal(textBody.text, 'bold and underline');
+});

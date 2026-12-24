@@ -4027,6 +4027,7 @@ app.get('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, res
 
   const limit = Math.min(100, Math.max(10, Number(req.query.limit ?? 40)));
   const before = req.query.before ? String(req.query.before) : null;
+  const after = req.query.after ? String(req.query.after) : null;
   const focus = req.query.focus ? String(req.query.focus) : null;
   const now = new Date().toISOString();
   const clearedAt = membership.cleared_at ?? null;
@@ -4071,6 +4072,19 @@ app.get('/api/conversations/:id/messages', requireAuth, (req: AuthedRequest, res
       `)
       .all(...visibleParams, focusTarget.created_at, afterLimit) as Array<Record<string, unknown>>;
     descRows = [...keptBefore, ...afterRows].reverse();
+  } else if (after) {
+    const ascRows = db
+      .prepare(`
+        SELECT m.*, u.display_name as sender_name, u.avatar_url as sender_avatar
+        FROM messages m
+        JOIN users u ON u.id = m.sender_id
+        WHERE ${visibleWhere} AND m.created_at > ?
+        ORDER BY m.created_at ASC
+        LIMIT ?
+      `)
+      .all(...visibleParams, after, limit + 1) as Array<Record<string, unknown>>;
+    hasMore = ascRows.length > limit;
+    descRows = ascRows.slice(0, limit).reverse();
   } else if (before) {
     descRows = db
       .prepare(`
