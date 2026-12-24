@@ -1883,7 +1883,23 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         209: 'older message loading; src/lib/routeHarness.test.ts (route harness older message loading).',
         113: 'profile background; src/lib/routeHarness.test.ts (route harness profile background).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum)
+      const PIECE49_TESTED = new Set([
+        109, 105, 113, 127, 117, 118, 149, 159, 195, 206, 116,
+      ]);
+      const PIECE49_EVIDENCE: Record<number, string> = {
+        109: 'username shows on profile screen and account summary; src/components/usernameDisplay.test.tsx (username shows on profile screen and account summary).',
+        105: 'account card shows initials after photo removal; src/components/photoRemoval.test.tsx (account card shows initials after photo removal).',
+        113: 'profile background link comes back; src/lib/routeHarness.test.ts (route harness profile background).',
+        127: 'invite by phone number returns invite link; src/lib/routeHarness.test.ts (route harness invite by phone number).',
+        117: 'profile qr code returns payload; src/lib/routeHarness.test.ts (route harness profile qr code).',
+        118: 'personal qr scanner parses payload; src/lib/routeHarness.test.ts (route harness personal qr scanner).',
+        149: 'contact availability returns current presence; src/lib/routeHarness.test.ts (route harness contact availability).',
+        159: 'user activity indicator returns indicator; src/lib/routeHarness.test.ts (route harness user activity indicator).',
+        195: 'contact list refresh returns contacts; src/lib/routeHarness.test.ts (route harness contact list refresh).',
+        206: 'message persistence; src/lib/routeHarness.test.ts (route harness message persistence).',
+        116: 'profile sharing returns profile link; src/lib/routeHarness.test.ts (route harness profile sharing).',
+      };
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -1956,6 +1972,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE47_EVIDENCE[globalNum]
               : PIECE48_EVIDENCE[globalNum]
                 ? PIECE48_EVIDENCE[globalNum]
+              : PIECE49_EVIDENCE[globalNum]
+                ? PIECE49_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote

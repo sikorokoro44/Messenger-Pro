@@ -2629,7 +2629,109 @@ test('route harness profile background', async () => {
   });
   assert.equal(res.status, 200);
   const body: any = await res.json();
-  assert.equal(body.ok, true);
+  assert.equal(body.profile_background_url, 'ocean');
+});
+
+
+test('route harness invite by phone number', async () => {
+  const res = await fetch(url('/api/contacts/invite'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: '+26870000001', base_url: 'http://example.com' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(typeof body.invite_link === 'string' && body.invite_link.length > 0);
+});
+
+test('route harness profile qr code', async () => {
+  const res = await fetch(url('/api/contacts/qr?base_url=http://example.com'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(body.payload);
+  assert.ok(typeof body.profile_link === 'string');
+});
+
+test('route harness personal qr scanner', async () => {
+  const qrRes = await fetch(url('/api/contacts/qr?base_url=http://example.com'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const qrBody: any = await qrRes.json();
+  const res = await fetch(url('/api/contacts/qr/scan'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ qr: qrBody.payload }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(body.parsed);
+});
+
+test('route harness contact availability', async () => {
+  const res = await fetch(url('/api/presence'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(body.current);
+});
+
+test('route harness user activity indicator', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const res = await fetch(url(`/api/chats/${convId}/activity`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(body.indicator !== undefined);
+});
+
+test('route harness contact list refresh', async () => {
+  const res = await fetch(url('/api/contacts'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.contacts));
+});
+
+test('route harness message persistence', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const bodyText = 'persisted ' + Date.now();
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: bodyText }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  assert.ok((listBody.messages || []).some((m: any) => m.id === msgId && m.body === bodyText));
+});
+
+test('route harness profile sharing', async () => {
+  const res = await fetch(url('/api/contacts/invite'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: '+26870000001', base_url: 'http://example.com' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(typeof body.profile_link === 'string' && body.profile_link.length > 0);
 });
 
 test('route harness logout all revokes sessions', async () => {
