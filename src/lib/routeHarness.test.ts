@@ -491,6 +491,40 @@ mock.module('../../server/db', {
           note TEXT NOT NULL DEFAULT '',
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS group_calls (
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL,
+          host_id TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'voice',
+          status TEXT NOT NULL DEFAULT 'live',
+          capacity INTEGER NOT NULL DEFAULT 32,
+          lobby_enabled INTEGER NOT NULL DEFAULT 1,
+          screen_share_allowed INTEGER NOT NULL DEFAULT 1,
+          screen_share_host_only INTEGER NOT NULL DEFAULT 0,
+          started_at TEXT NOT NULL,
+          ended_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS call_participants (
+          call_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          state TEXT NOT NULL DEFAULT 'joined',
+          role TEXT NOT NULL DEFAULT 'member',
+          muted INTEGER NOT NULL DEFAULT 0,
+          hand_raised INTEGER NOT NULL DEFAULT 0,
+          sharing_screen INTEGER NOT NULL DEFAULT 0,
+          joined_at TEXT NOT NULL,
+          PRIMARY KEY (call_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS call_reports (
+          id TEXT PRIMARY KEY,
+          call_id TEXT,
+          reporter_id TEXT NOT NULL,
+          reported_id TEXT NOT NULL,
+          reason TEXT NOT NULL DEFAULT 'other',
+          details TEXT,
+          status TEXT NOT NULL DEFAULT 'open',
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS platform_announcements (
           id TEXT PRIMARY KEY,
           author_id TEXT NOT NULL,
@@ -522,7 +556,7 @@ mock.module('../../server/db', {
           held INTEGER NOT NULL DEFAULT 0,
           started_at TEXT,
           ended_at TEXT,
-          created_at TEXT NOT NULL
+          created_at TEXT NOT NULL DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS crash_reports (
           id TEXT PRIMARY KEY,
@@ -8520,4 +8554,173 @@ test('route harness admin crash reporting', async () => {
   } finally {
     db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(userId);
   }
+});
+
+test('route harness call abuse reporting', async () => {
+  const createRes = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'voice' }),
+  });
+  const createBody: any = await createRes.json();
+  assert.equal(createRes.status, 201);
+  const reportRes = await fetch(url(`/api/calls/${createBody.callId}/report`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: 'spam', details: 'test' }),
+  });
+  const reportBody: any = await reportRes.json();
+  assert.equal(reportRes.status, 201);
+  assert.equal(reportBody.reported_id, 'u_peer');
+  const row = db.prepare('SELECT * FROM call_reports WHERE call_id = ?').get(createBody.callId) as any;
+  assert.ok(row);
+  assert.equal(row.reason, 'spam');
+});
+
+test('route harness blocked caller protection', async () => {
+  db.prepare('INSERT OR REPLACE INTO contacts (owner_id, contact_user_id, is_blocked, created_at) VALUES (?,?,?,?)').run(userId, 'u_peer', 1, new Date().toISOString());
+  try {
+    const res = await fetch(url('/api/calls'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ peerId: 'u_peer', callType: 'voice' }),
+    });
+    const body: any = await res.json();
+    assert.equal(res.status, 403);
+    assert.equal(body.reason, 'blocked');
+  } finally {
+    db.prepare('UPDATE contacts SET is_blocked = 0 WHERE owner_id = ? AND contact_user_id = ?').run(userId, 'u_peer');
+  }
+});
+
+test('route harness database backup administration', async () => {
+  const createRes = await fetch(url('/api/backups'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label: 'Admin backup' }),
+  });
+  const createBody: any = await createRes.json();
+  assert.equal(createRes.status, 201);
+  assert.ok(createBody.id);
+  const listRes = await fetch(url('/api/backups'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  assert.equal(listRes.status, 200);
+  assert.ok(Array.isArray(listBody.backups));
+  assert.ok(listBody.backups.some((b: any) => b.id === createBody.id));
+});
+
+test('route harness call signalling and records', async () => {
+  const createRes = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'voice' }),
+  });
+  const createBody: any = await createRes.json();
+  assert.equal(createRes.status, 201);
+  const callId = createBody.callId;
+  const listRes = await fetch(url('/api/calls'), { headers: { Authorization: `Bearer ${token}` } });
+  const listBody: any = await listRes.json();
+  assert.equal(listRes.status, 200);
+  assert.ok(listBody.calls.some((c: any) => c.id === callId));
+  const acceptRes = await fetch(url(`/api/calls/${callId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'connected' }),
+  });
+  assert.equal(acceptRes.status, 200);
+  const endRes = await fetch(url(`/api/calls/${callId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'ended', duration_sec: 42 }),
+  });
+  assert.equal(endRes.status, 200);
+  const afterRes = await fetch(url('/api/calls'), { headers: { Authorization: `Bearer ${token}` } });
+  const afterBody: any = await afterRes.json();
+  const ended = afterBody.calls.find((c: any) => c.id === callId);
+  assert.equal(ended.status, 'ended');
+  assert.equal(ended.duration_sec, 42);
+  const missedCreateRes = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'voice' }),
+  });
+  const missedId = (await missedCreateRes.json()).callId;
+  const missedRes = await fetch(url(`/api/calls/${missedId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'missed' }),
+  });
+  assert.equal(missedRes.status, 200);
+  const missedListRes = await fetch(url('/api/calls'), { headers: { Authorization: `Bearer ${token}` } });
+  const missedListBody: any = await missedListRes.json();
+  assert.ok(missedListBody.calls.some((c: any) => c.id === missedId && c.status === 'missed'));
+  const rejectCreateRes = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'voice' }),
+  });
+  const rejectId = (await rejectCreateRes.json()).callId;
+  const rejectRes = await fetch(url(`/api/calls/${rejectId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'rejected' }),
+  });
+  assert.equal(rejectRes.status, 200);
+  const failCreateRes = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'voice' }),
+  });
+  const failId = (await failCreateRes.json()).callId;
+  const failRes = await fetch(url(`/api/calls/${failId}/failure`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: 'timeout' }),
+  });
+  assert.equal(failRes.status, 200);
+  const analyticsRes = await fetch(url('/api/calls/analytics'), { headers: { Authorization: `Bearer ${token}` } });
+  const analyticsBody: any = await analyticsRes.json();
+  assert.equal(analyticsRes.status, 200);
+  assert.ok(analyticsBody.quality);
+  assert.ok(analyticsBody.reliability);
+});
+
+test('route harness group call create join leave', async () => {
+  const convId = 'c_group_call';
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO conversations (id, type, title, created_at) VALUES (?,?,?,?)').run(convId, 'group', 'Call Room', now);
+  db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, last_read_at, joined_at) VALUES (?,?,?,?,?)').run(convId, userId, 'admin', now, now);
+  db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, last_read_at, joined_at) VALUES (?,?,?,?,?)').run(convId, 'u_peer', 'member', now, now);
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', lobby: { lobbyEnabled: false } }),
+  });
+  const createBody: any = await createRes.json();
+  assert.equal(createRes.status, 201);
+  const callId = createBody.id;
+  const peerSession = 's_peer_call';
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)').run(peerSession, 'u_peer', 'peerhash', 'PeerDevice', 'web', '127.0.0.1', future, now);
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: peerSession, role: 'user' }, 900);
+  const joinRes = await fetch(url(`/api/group-calls/${callId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const joinBody: any = await joinRes.json();
+  assert.equal(joinRes.status, 200);
+  assert.equal(joinBody.state, 'joined');
+  const leaveRes = await fetch(url(`/api/group-calls/${callId}/leave`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(leaveRes.status, 200);
+  const detailRes = await fetch(url(`/api/group-calls/${callId}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const detailBody: any = await detailRes.json();
+  assert.equal(detailRes.status, 200);
+  assert.ok(Array.isArray(detailBody.participants));
 });
