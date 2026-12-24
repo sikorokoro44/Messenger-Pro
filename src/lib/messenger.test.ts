@@ -27,6 +27,15 @@ import {
   generateCalendarIcs,
   formatRegistryCsv,
 } from './crypto';
+import {
+  trimDraft,
+  saveDraft,
+  restoreDraft,
+  clearDraft,
+  hasDraft,
+  normalizeDrafts,
+  serializeDrafts,
+} from './messageFormat';
 import { FEATURE_REGISTRY, PHASE_SUMMARIES } from './featureRegistry';
 import {
   isInAudience,
@@ -369,6 +378,7 @@ import {
   dateBucket,
   emptyStateTip,
   filterChats,
+  filterChatsByActivity,
   isArchived,
   isPinned,
   jumpToDateIndex,
@@ -404,6 +414,7 @@ import {
   threadRootId,
   threadSummary,
   threadTitle,
+  shouldNotifyThread,
 } from './threads';
 import {
   STICKER_RECENT_LIMIT,
@@ -6838,4 +6849,54 @@ test('new batch url detection', () => {
   const segments = parseMessageFormatting('see https://example.com');
   assert.ok(segments.some((s: any) => s.type === 'link' && s.value === 'https://example.com'));
   assert.deepEqual(extractUrls('See https://a.test and http://b.test'), ['https://a.test', 'http://b.test']);
+});
+
+test('new batch reply notifications', () => {
+  assert.equal(shouldNotifyThread({ muted: false, created_at: '2026-12-22T10:00:00Z' }, '2026-12-22T11:00:00Z'), true);
+  assert.equal(shouldNotifyThread({ muted: true, created_at: '2026-12-22T10:00:00Z' }, '2026-12-22T11:00:00Z'), false);
+});
+
+test('new batch mention notifications', async () => {
+  const g = await import('./groupExtras');
+  assert.equal(g.mentionNotice('hey @thabo', 'Sipho'), 'Sipho mentioned @thabo');
+});
+
+test('new batch draft synchronization', () => {
+  const drafts = saveDraft({}, 'c1', 'hello');
+  assert.equal(hasDraft(drafts, 'c1'), true);
+  assert.equal(serializeDrafts(drafts), JSON.stringify(drafts));
+});
+
+test('new batch draft recovery', () => {
+  const normalized = normalizeDrafts({ c1: 'hi' });
+  assert.equal(restoreDraft(normalized, 'c1'), 'hi');
+  assert.equal(clearDraft(normalized, 'c1').c1, undefined);
+});
+
+test('new batch chat list search', () => {
+  const chats = [{ id: '1', title: 'Alpha', unread_count: 1, type: 'dm' }, { id: '2', title: 'Beta', unread_count: 0, type: 'group' }];
+  assert.equal(filterChats(chats as any, 'all', 'alp').length, 1);
+});
+
+test('new batch unread chat filter', () => {
+  const chats = [{ id: '1', title: 'Alpha', unread_count: 1, type: 'dm' }, { id: '2', title: 'Beta', unread_count: 0, type: 'group' }];
+  assert.equal(filterChats(chats as any, 'unread').length, 1);
+});
+
+test('new batch today chat filter', () => {
+  const now = new Date('2026-12-22T12:00:00Z');
+  const chats = [{ id: '1', last_message_at: '2026-12-22T10:00:00Z' }, { id: '2', last_message_at: '2026-12-20T10:00:00Z' }];
+  assert.equal(filterChatsByActivity(chats as any, 'today', { now }).length, 1);
+});
+
+test('new batch week chat filter', () => {
+  const now = new Date('2026-12-22T12:00:00Z');
+  const chats = [{ id: '1', last_message_at: '2026-12-22T10:00:00Z' }, { id: '2', last_message_at: '2026-12-01T10:00:00Z' }];
+  assert.equal(filterChatsByActivity(chats as any, 'week', { now }).length, 1);
+});
+
+test('new batch month chat filter', () => {
+  const now = new Date('2026-12-22T12:00:00Z');
+  const chats = [{ id: '1', last_message_at: '2026-12-22T10:00:00Z' }, { id: '2', last_message_at: '2026-11-01T10:00:00Z' }];
+  assert.equal(filterChatsByActivity(chats as any, 'month', { now }).length, 1);
 });
