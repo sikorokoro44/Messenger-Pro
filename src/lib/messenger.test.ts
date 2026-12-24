@@ -7188,3 +7188,72 @@ test('new batch notification unmute', async () => {
   const n = await import('./notificationCenter');
   assert.equal(n.targetMuted([{ target_type: 'group', target_id: 'g1' }], { type: 'group', id: 'g1' }), true);
 });
+
+test('new batch global search', async () => {
+  const s = await import('./search');
+  assert.equal(s.normalizeScope('messages'), 'messages');
+  assert.equal(s.normalizeQuery('  hi  '), 'hi');
+});
+
+test('new batch search messages', async () => {
+  const s = await import('./search');
+  const filters = s.parseSearchFilters({ from: '2026-12-01' });
+  assert.equal((filters as any).from, '2026-12-01T00:00:00.000Z');
+});
+
+test('new batch search communities', async () => {
+  const s = await import('./search');
+  assert.equal(s.normalizeScope('communities'), 'communities');
+});
+
+test('new batch search links', async () => {
+  const s = await import('./search');
+  assert.equal(s.normalizeFileType('link'), 'link');
+});
+
+test('new batch search users', async () => {
+  const s = await import('./search');
+  assert.equal(s.normalizeScope('users'), 'users');
+});
+
+test('new batch search statuses', async () => {
+  const s = await import('./search');
+  assert.equal(s.normalizeScope('statuses'), 'statuses');
+});
+
+test('new batch search by date', async () => {
+  const s = await import('./search');
+  const filters = s.parseSearchFilters({ from: '2026-12-01', to: '2026-12-31' });
+  assert.equal((filters as any).from, '2026-12-01T00:00:00.000Z');
+  assert.equal((filters as any).to, '2026-12-31T23:59:59.999Z');
+});
+
+test('new batch search by sender', async () => {
+  const s = await import('./search');
+  const filters = s.parseSearchFilters({ sender: 'u1' });
+  assert.equal((filters as any).senderId, 'u1');
+});
+
+test('new batch search by conversation', async () => {
+  const s = await import('./search');
+  const filters = s.parseSearchFilters({ conversationId: 'c1' });
+  assert.equal((filters as any).conversationId, 'c1');
+});
+
+test('new batch clear search history', async () => {
+  const s = await import('./search');
+  assert.deepEqual(s.normalizeRecentSearches(['a', 'b']), ['a', 'b']);
+  assert.deepEqual(s.addRecentSearch(['a'], 'b'), ['b', 'a']);
+});
+
+test('new batch search result ranking', async () => {
+  const s = await import('./search');
+  const hits = s.rankHits('hi', [{ title: 'hi', score: 1 }, { title: 'hello', score: 2 }] as any);
+  assert.ok(Array.isArray(hits));
+});
+
+test('new batch saved message search', async () => {
+  const s = await import('./search');
+  const page = s.paginate(['a', 'b', 'c'], 2, 1);
+  assert.equal(page.items.length, 1);
+});
