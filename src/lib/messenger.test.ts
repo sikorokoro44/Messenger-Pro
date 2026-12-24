@@ -7332,326 +7332,436 @@ test('new batch important message collection', async () => {
   assert.equal(saved.saved, false);
 });
 
-test('new batch status privacy', async () => {
+
+test('key 645 status privacy normalizes audience and hides nobody', async () => {
   const s = await import('./security');
-  assert.equal(s.normalizeAudience('everyone'), 'everyone');
-  assert.equal(s.mergePrivacyMatrix({}).phone_number, 'contacts');
+  assert.equal(s.normalizeAudience('nobody'), 'nobody');
+  assert.equal(s.normalizeAudience('bad'), 'contacts');
+  assert.equal(s.maySee('nobody', { isContact: true }), false);
+  assert.equal(s.maySee('contacts', { isContact: true }), true);
 });
 
-test('new batch phone number visibility', async () => {
+test('key 650 phone number visibility labels and defaults phone number', async () => {
   const s = await import('./security');
   assert.equal(s.privacyKeyLabel('phone_number'), 'Phone number');
+  const matrix = s.mergePrivacyMatrix({});
+  assert.equal(matrix.phone_number, 'contacts');
+  assert.equal(s.maySee(matrix.phone_number, { isContact: false }), false);
 });
 
-test('new batch suspicious link warnings', async () => {
+test('key 663 suspicious link warnings flags dangerous attachments', async () => {
   const s = await import('./security');
-  assert.equal(s.dangerousAttachment('evil.exe'), true);
+  assert.equal(s.dangerousAttachment('payload.exe'), true);
+  assert.equal(s.dangerousAttachment('photo.png'), false);
   assert.equal(s.sensitiveWarning('nudity'), 'This media may show adult content. Tap to open.');
 });
 
-test('new batch account takeover detection', async () => {
+test('key 665 account takeover detection reports new ip or device', async () => {
   const s = await import('./security');
-  assert.equal(s.loginAnomaly({ ip: '1.1.1.1', device: 'a' }, { ip: '2.2.2.2', device: 'b' }).suspicious, true);
+  const suspicious = s.loginAnomaly({ ip: '1.1.1.1', device: 'a' }, { ip: '2.2.2.2', device: 'b' });
+  assert.equal(suspicious.suspicious, true);
+  assert.match(suspicious.reason ?? '', /address|device/i);
+  const safe = s.loginAnomaly({ ip: '1.1.1.1', device: 'a' }, { ip: '1.1.1.1', device: 'a' });
+  assert.equal(safe.suspicious, false);
 });
 
-test('new batch brute-force protection', async () => {
+test('key 668 brute-force protection locks after five wrong codes', async () => {
   const s = await import('./security');
-  assert.equal(s.nextUnlockFailure(4, new Date('2026-12-22T12:00:00Z')).locked, true);
+  const locked = s.nextUnlockFailure(4, new Date('2026-12-22T12:00:00Z'));
+  assert.equal(locked.locked, true);
+  assert.equal(locked.fails, 5);
+  assert.ok(locked.lockedUntil);
+  const open = s.nextUnlockFailure(1, new Date('2026-12-22T12:00:00Z'));
+  assert.equal(open.locked, false);
+  const state = s.unlockState(5, '2026-12-22T12:05:00Z', new Date('2026-12-22T12:00:00Z'));
+  assert.equal(state.allowed, false);
 });
 
-test('new batch api authorization', async () => {
+test('key 669 api authorization validates ids and rejects bad input', async () => {
   const s = await import('./security');
   assert.equal(s.isValidId('u_1'), true);
+  assert.equal(s.isValidId(''), false);
+  assert.equal(s.isValidId(null), false);
 });
 
-test('new batch input validation', async () => {
+test('key 673 input validation trims and limits text', async () => {
   const s = await import('./security');
   assert.equal(s.cleanText('  hi  '), 'hi');
+  assert.equal(s.cleanText('x'.repeat(300), 5), 'xxxxx');
+  assert.equal(s.cleanText(null), '');
 });
 
-test('new batch sql injection protection', async () => {
+test('key 675 sql injection protection requires parameters', async () => {
   const s = await import('./security');
   assert.equal(s.sqlUsesParameters(['SELECT * FROM users WHERE id = ?']), true);
+  assert.equal(s.sqlUsesParameters(['SELECT * FROM users WHERE id = ${id}']), false);
 });
 
-test('new batch cross-site scripting protection', async () => {
+test('key 676 cross-site scripting protection escapes html', async () => {
   const s = await import('./security');
-  assert.equal(s.escapeHtml('<b>'), '&lt;b&gt;');
+  assert.equal(s.escapeHtml('<b>"x"</b>'), '&lt;b&gt;&quot;x&quot;&lt;/b&gt;');
+  assert.equal(s.escapeHtml(null), '');
 });
 
-test('new batch message forwarding privacy controls', async () => {
+test('key 681 message forwarding privacy controls lock forwarding', async () => {
   const s = await import('./security');
   assert.equal(s.canForward({ forwarding_locked: 1 }), false);
+  assert.equal(s.canForward({ forwarding_locked: 0 }), true);
+  assert.equal(s.canForward(null), false);
 });
 
-test('new batch sensitive content warnings', async () => {
+test('key 683 sensitive content warnings returns adult and graphic warnings', async () => {
   const s = await import('./security');
-  assert.ok(s.sensitiveWarning('nudity'));
+  assert.match(s.sensitiveWarning('nudity') ?? '', /adult/i);
+  assert.match(s.sensitiveWarning('violence') ?? '', /graphic/i);
+  assert.equal(s.sensitiveWarning('none'), null);
 });
 
-test('new batch view-once expiration', async () => {
+test('key 685 view-once expiration marks opened or expired media', async () => {
   const s = await import('./security');
-  const state = s.viewOnceState({ opened_at: '2026-12-22T11:00:00Z', expires_at: '2026-12-22T11:10:00Z' }, new Date('2026-12-22T12:00:00Z'));
-  assert.equal(state.viewable, false);
+  const opened = s.viewOnceState({ opened_at: '2026-12-22T11:00:00Z', expires_at: '2026-12-22T11:10:00Z' }, new Date('2026-12-22T11:05:00Z'));
+  assert.equal(opened.viewable, false);
+  const fresh = s.viewOnceState({ opened_at: null, expires_at: '2026-12-22T11:10:00Z' }, new Date('2026-12-22T11:05:00Z'));
+  assert.equal(fresh.viewable, true);
 });
 
-test('new batch data retention controls', async () => {
+test('key 689 data retention controls normalize days', async () => {
   const s = await import('./security');
   assert.equal(s.normalizeRetentionDays(30), 30);
+  assert.equal(s.normalizeRetentionDays(999), 0);
 });
 
-test('new batch consent records', async () => {
+test('key 698 consent records normalize and describe consent', async () => {
   const s = await import('./security');
   assert.equal(s.normalizeConsentKind('terms'), 'terms');
+  assert.equal(s.normalizeConsentKind('bad'), null);
   assert.match(s.consentText('terms'), /terms/i);
 });
 
-test('new batch account migration', async () => {
+test('key 38 account migration upgrades old account shapes', async () => {
   const a = await import('./account');
-  const result = a.migrateAccountData({ username: 'sam' });
-  assert.equal(result.version, 2);
-  assert.equal(result.account.username, 'sam');
+  const migrated = a.migrateAccountData({ username: 'sam', version: 1 });
+  assert.equal(migrated.version, 2);
+  assert.equal(migrated.account.username, 'sam');
+  const already = a.migrateAccountData({ version: 2, account: { username: 'sam' } });
+  assert.equal(already.version, 2);
+  assert.equal(already.account.username, 'sam');
+  const bad = a.migrateAccountData('not json');
+  assert.equal(bad.version, 2);
+  assert.deepEqual(bad.account, {});
 });
 
-test('new batch otp abuse detection', async () => {
+test('key 56 otp abuse detection locks after five attempts', async () => {
   const a = await import('./account');
   assert.equal(a.lockoutAfter(5).locked, true);
+  assert.equal(a.lockoutAfter(5).minutes, 15);
   assert.equal(a.lockoutAfter(2).locked, false);
+  assert.equal(a.lockoutAfter(2).minutes, 0);
 });
 
-test('new batch account preferences initialization', async () => {
+test('key 61 account preferences initialization reports complete profile', async () => {
   const a = await import('./account');
-  const summary = a.accountSummary({ id: 'u1', username: 'sam', display_name: 'Sam' });
-  assert.equal(summary.complete, true);
-  assert.equal(summary.role, 'user');
+  const complete = a.accountSummary({ id: 'u1', username: 'sam', display_name: 'Sam' });
+  assert.equal(complete.complete, true);
+  assert.equal(complete.status, 'active');
+  const incomplete = a.accountSummary({ id: 'u2', username: 'sam', display_name: '' });
+  assert.equal(incomplete.complete, false);
 });
 
-test('new batch authentication provider abstraction', async () => {
+test('key 71 authentication provider abstraction ranks roles and checks permissions', async () => {
   const a = await import('./account');
-  assert.equal(a.canDo('admin', 'moderator'), true);
+  assert.equal(a.normalizeRole('admin'), 'admin');
+  assert.equal(a.normalizeRole('bad'), 'user');
   assert.equal(a.roleRank('admin'), 3);
+  assert.equal(a.canDo('moderator', 'admin'), false);
+  assert.equal(a.canDo('admin', 'moderator'), true);
 });
 
-test('new batch account synchronization settings', async () => {
+test('key 92 account synchronization settings lists portable sections', async () => {
   const a = await import('./account');
-  assert.ok(a.portableSections().includes('settings'));
+  const sections = a.portableSections();
+  assert.ok(sections.includes('account'));
+  assert.ok(sections.includes('settings'));
+  assert.ok(!sections.includes('passwords'));
 });
 
-test('new batch account accessibility preferences', async () => {
+test('key 95 account accessibility preferences normalize timezone', async () => {
   const a = await import('./account');
   assert.equal(a.normalizeTimezone('UTC'), 'UTC');
   assert.equal(a.normalizeTimezone('bad'), 'Africa/Mbabane');
+  assert.equal(a.normalizeTimezone(null, 'UTC'), 'UTC');
 });
 
-test('new batch data usage settings', async () => {
+test('key 921 data usage settings reports saver disabled by default', async () => {
   const d = await import('./dataSaver');
   assert.equal(d.defaultDataSaverEnabled('cellular'), false);
   assert.equal(d.defaultDataSaverEnabled('wifi'), false);
+  assert.equal(d.shouldSuggestDataSaver('cellular'), true);
+  assert.equal(d.shouldSuggestDataSaver('wifi'), false);
 });
 
-test('new batch wifi-only downloads', async () => {
+test('key 924 wifi-only downloads allows wifi and blocks cellular', async () => {
   const d = await import('./dataSaver');
   assert.equal(d.shouldAutoDownloadMedia({ connectionType: 'wifi', dataSaverEnabled: false, isWifi: true, autoDownloadOnWifi: true }), true);
   assert.equal(d.shouldAutoDownloadMedia({ connectionType: 'cellular', dataSaverEnabled: false, isWifi: false, autoDownloadOnWifi: true }), false);
+  assert.equal(d.shouldAutoDownloadMedia({ connectionType: 'wifi', dataSaverEnabled: true, isWifi: true, autoDownloadOnWifi: true }), false);
 });
 
-test('new batch mobile-data download controls', async () => {
+test('key 925 mobile-data download controls reduce quality on saver', async () => {
   const d = await import('./dataSaver');
-  assert.equal(d.shouldSuggestDataSaver('cellular'), true);
   assert.equal(d.imageQualityForDataSaver(true), 0.55);
+  assert.equal(d.imageQualityForDataSaver(false, 0.8), 0.8);
+  assert.equal(d.shouldSuggestDataSaver('cellular'), true);
+  assert.equal(d.shouldSuggestDataSaver('ethernet'), false);
 });
 
-test('new batch background data settings', async () => {
+test('key 929 background data settings reduce thumbnails on saver', async () => {
   const d = await import('./dataSaver');
   assert.equal(d.thumbnailLongEdgeForDataSaver(true), 320);
+  assert.equal(d.thumbnailLongEdgeForDataSaver(false), 640);
+  assert.equal(d.formatSavedData(0), '0 B');
   assert.equal(d.formatSavedData(1024), '1.0 KB');
 });
 
-test('new batch offline synchronization queue', async () => {
+test('key 968 offline synchronization queue stores and restores messages', async () => {
   const q = await import('./offlineQueue');
   const queue = q.enqueueOfflineMessage([], { id: 'm1', conversationId: 'c1', body: 'hi', createdAt: '2026-12-22T10:00:00Z' });
+  assert.equal(queue.length, 1);
   assert.equal(q.parseOfflineQueue(q.serializeOfflineQueue(queue)).length, 1);
+  const duplicate = q.enqueueOfflineMessage(queue, { id: 'm1', conversationId: 'c1', body: 'hi', createdAt: '2026-12-22T10:00:00Z' });
+  assert.equal(duplicate.length, 1);
 });
 
-test('new batch manual backup', async () => {
+test('key 952 manual backup validates password', async () => {
   const b = await import('./chatBackup');
   assert.equal(b.validateBackupPassword('secret12', 'secret12').valid, true);
+  assert.equal(b.validateBackupPassword('short', 'short').valid, false);
+  assert.equal(b.validateBackupPassword('secret12', 'other').valid, false);
 });
 
-test('new batch automatic backup', async () => {
+test('key 953 automatic backup previews messages', async () => {
   const b = await import('./chatBackup');
   const preview = b.previewBackup({ messages: [{ id: 'm1' }], contacts: [], conversations: [] });
   assert.equal(preview.messageCount, 1);
+  const empty = b.previewBackup({ messages: [], contacts: [], conversations: [] });
+  assert.equal(empty.messageCount, 0);
 });
 
-test('new batch backup integrity verification', async () => {
+test('key 956 backup integrity verification detects duplicates', async () => {
   const b = await import('./chatBackup');
-  assert.equal(b.isDuplicateBackupMessage({ id: 'm1' }, { id: 'm1' }), true);
+  assert.equal(b.isDuplicateBackupMessage({ id: 'm1', chatId: 'c1', created_at: 't', body: 'hi' }, { id: 'm2', chatId: 'c1', created_at: 't', body: 'hi' }), true);
+  assert.equal(b.isDuplicateBackupMessage({ id: 'm1', chatId: 'c1', created_at: 't', body: 'hi' }, { id: 'm2', chatId: 'c1', created_at: 't', body: 'bye' }), false);
 });
 
-test('new batch selective backup', async () => {
+test('key 958 selective backup removes duplicates', async () => {
   const b = await import('./chatBackup');
-  assert.deepEqual(b.deduplicateBackupMessages([{ id: 'm1' }, { id: 'm1' }]), [{ id: 'm1' }]);
+  const result = b.deduplicateBackupMessages([{ id: 'm1' }, { id: 'm1' }]);
+  assert.equal(result.length, 1);
+  assert.deepEqual(b.deduplicateBackupMessages([]), []);
 });
 
-test('new batch backup history', async () => {
+test('key 959 backup history exposes format and version', async () => {
   const b = await import('./chatBackup');
   assert.equal(b.BACKUP_FORMAT, 'messenger-pro-backup');
   assert.equal(b.BACKUP_VERSION, 1);
+  assert.equal(b.BACKUP_MIN_PASSWORD_LENGTH, 8);
 });
 
-test('new batch accent color selection', async () => {
+test('key 905 accent color selection normalizes and rejects bad color', async () => {
   const a = await import('./appearance');
   assert.equal(a.normalizeAccentColor('#ff0000'), '#ff0000');
   assert.equal(a.normalizeAccentColor('zzz', '#2563eb'), '#2563eb');
+  assert.equal(a.normalizeAccentColor('abc'), '#aabbcc');
 });
 
-test('new batch font style settings', async () => {
+test('key 909 font style settings normalize and fallback', async () => {
   const a = await import('./appearance');
   assert.equal(a.normalizeFontStyle('serif'), 'serif');
   assert.equal(a.normalizeFontStyle('bad'), 'sans');
 });
 
-test('new batch display density settings', async () => {
+test('key 910 display density settings normalize and map gaps', async () => {
   const a = await import('./appearance');
   assert.equal(a.normalizeDensity('compact'), 'compact');
   assert.equal(a.densityGap('compact'), 4);
+  assert.equal(a.normalizeDensity('bad'), 'comfortable');
+  assert.equal(a.densityGap('bad'), 8);
 });
 
-test('new batch accessibility settings', async () => {
+test('key 914 accessibility settings merge appearance', async () => {
   const a = await import('./appearance');
   const merged = a.mergeAppearance({ theme: 'dark', accent_color: '#123456' });
   assert.equal(merged.theme, 'dark');
   assert.equal(merged.accent, '#123456');
+  const empty = a.mergeAppearance({});
+  assert.equal(empty.theme, 'light');
+  assert.equal(empty.accent, '#2563eb');
 });
 
-test('new batch high contrast', async () => {
+test('key 917 high contrast returns readable text', async () => {
   const a = await import('./appearance');
   assert.equal(a.contrastText('#000000'), '#ffffff');
+  assert.equal(a.contrastText('#ffffff'), '#111111');
 });
 
-test('new batch social notifications', async () => {
+test('key 773 social notifications builds title and body', async () => {
   const f = await import('./feed');
   const note = f.socialNotification('follow', 'Sam', 'followed you');
   assert.equal(note.title, 'Sam');
-  assert.match(note.body, /followed you/);
+  assert.equal(note.body, 'Sam followed you');
+  const empty = f.socialNotification('follow', '', undefined);
+  assert.equal(empty.title, 'Someone');
+  assert.equal(empty.body, 'Someone followed you');
 });
 
-test('new batch birthday notifications', async () => {
+test('key 774 birthday notifications lists today and formats reminder', async () => {
   const s = await import('./social');
   const names = s.birthdaysToday([{ display_name: 'Sam', birthday: '2000-12-24' }], new Date('2026-12-24T12:00:00Z'));
   assert.deepEqual(names, ['Sam']);
   assert.equal(s.birthdayReminderText(['Sam']), 'Sam has a birthday today');
+  assert.equal(s.birthdayReminderText([]), null);
 });
 
-test('new batch social profile links', async () => {
+test('key 781 social profile links build profile path', async () => {
   const f = await import('./feed');
   assert.equal(f.socialProfileLink('@sam'), '/u/sam');
+  assert.equal(f.socialProfileLink(''), '/u');
 });
 
-test('new batch social sharing settings', async () => {
+test('key 782 social sharing settings merge and default', async () => {
   const f = await import('./feed');
-  const merged = f.mergeSocialSharingSettings({ activityVisibility: 'public' });
+  const merged = f.mergeSocialSharingSettings({ activityVisibility: 'public', allowMentions: false });
   assert.equal(merged.activityVisibility, 'public');
-  assert.equal(merged.sharePostsToFeed, true);
+  assert.equal(merged.allowMentions, false);
+  const defaults = f.mergeSocialSharingSettings({});
+  assert.equal(defaults.sharePostsToFeed, true);
+  assert.equal(defaults.activityVisibility, 'contacts');
 });
 
-test('new batch user recommendations', async () => {
+test('key 783 user recommendations filter followed users', async () => {
   const f = await import('./feed');
   const users = f.recommendUsers([{ id: 'u1' }, { id: 'u2' }], { following: ['u2'], filters: { hideFollowed: true } });
   assert.deepEqual(users.map((u: any) => u.id), ['u1']);
+  assert.deepEqual(f.recommendUsers([], {}).map((u: any) => u.id), []);
 });
 
-test('new batch suggested communities', async () => {
+test('key 784 suggested communities exclude joined communities', async () => {
   const f = await import('./feed');
   const items = f.suggestCommunities([{ id: 'c1' }, { id: 'c2' }], ['c1'], 5);
   assert.deepEqual(items.map((x: any) => x.id), ['c2']);
+  assert.deepEqual(f.suggestCommunities([], [], 5), []);
 });
 
-test('new batch suggested groups', async () => {
+test('key 785 suggested groups reuse community suggestions', async () => {
   const f = await import('./feed');
   assert.equal(f.suggestGroups, f.suggestCommunities);
+  const items = f.suggestGroups([{ id: 'g1' }, { id: 'g2' }], ['g1'], 5);
+  assert.deepEqual(items.map((x: any) => x.id), ['g2']);
 });
 
-test('new batch suggested contacts', async () => {
+test('key 786 suggested contacts exclude already added contacts', async () => {
   const f = await import('./feed');
   const items = f.suggestContacts([{ id: 'a' }, { id: 'b' }], ['a'], 5);
   assert.deepEqual(items.map((x: any) => x.id), ['b']);
+  assert.deepEqual(f.suggestContacts([], [], 5), []);
 });
 
-test('new batch social discovery filters', async () => {
+test('key 787 social discovery filters merge flags', async () => {
   const f = await import('./feed');
   const filters = f.mergeDiscoveryFilters({ hideContacts: true, publicOnly: 1 });
   assert.equal(filters.hideContacts, true);
   assert.equal(filters.publicOnly, true);
+  const defaults = f.mergeDiscoveryFilters({});
+  assert.equal(defaults.hideFollowed, false);
+  assert.equal(defaults.hideContacts, false);
 });
 
-test('new batch activity visibility', async () => {
+test('key 790 activity visibility normalizes privacy levels', async () => {
   const f = await import('./feed');
   assert.equal(f.normalizeActivityVisibility('private'), 'only_me');
   assert.equal(f.normalizeActivityVisibility('everyone'), 'public');
+  assert.equal(f.normalizeActivityVisibility('bad'), 'contacts');
 });
 
-test('new batch invite by username', async () => {
+test('key 509 invite by username creates and links invite code', async () => {
   const c = await import('./community');
   const code = c.inviteCode('sam', 'c1');
-  assert.equal(typeof code, 'string');
-  assert.match(c.inviteLink('https://example.com', code), /https:\/\/example.com/);
+  assert.match(code, /^c[0-9a-z]+$/);
+  assert.equal(c.inviteLink('https://example.com/', code), `https://example.com/community/join/${code}`);
+  assert.equal(c.inviteLink('', 'bad code'), 'https://messenger-pro-web.onrender.com/community/join/badcode');
 });
 
-test('new batch moderator assignment', async () => {
+test('key 523 moderator assignment normalizes role and ranks it', async () => {
   const c = await import('./community');
   assert.equal(c.normalizeCommunityRole('admin'), 'admin');
+  assert.equal(c.normalizeCommunityRole('bad'), 'member');
   assert.equal(c.roleRank('admin'), 3);
+  assert.equal(c.roleRank('member'), 1);
 });
 
-test('new batch moderator removal', async () => {
+test('key 524 moderator removal checks management permission', async () => {
   const c = await import('./community');
   assert.equal(c.canManageCommunity('owner'), true);
+  assert.equal(c.canManageCommunity('admin'), true);
   assert.equal(c.canManageCommunity('member'), false);
 });
 
-test('new batch moderator permissions', async () => {
+test('key 526 moderator permissions check moderation access', async () => {
   const c = await import('./community');
   assert.equal(c.canModerateCommunity('moderator'), true);
   assert.equal(c.canModerateCommunity('member'), false);
+  assert.deepEqual(c.channelPermissions('announcement'), { post: false, announce: true, react: true });
 });
 
-test('new batch member permissions', async () => {
+test('key 527 member permissions allow posting in discussion only', async () => {
   const c = await import('./community');
   assert.equal(c.canPostInChannel('discussion', 'member'), true);
   assert.equal(c.canPostInChannel('announcement', 'member'), false);
+  assert.equal(c.canPostInChannel('read_only', 'admin'), true);
 });
 
-test('new batch data export scheduling', async () => {
+test('key 897 data export scheduling creates and checks due schedule', async () => {
   const w = await import('./workflow');
-  const schedule = w.normalizeExportSchedule({ frequency: 'weekly', format: 'csv' });
+  const schedule = w.normalizeExportSchedule({ frequency: 'weekly', format: 'csv', enabled: true });
   assert.equal(schedule.ok, true);
-  if (schedule.ok) assert.equal(schedule.value.frequency, 'weekly');
+  if (schedule.ok) {
+    assert.equal(schedule.value.frequency, 'weekly');
+    assert.equal(schedule.value.format, 'csv');
+    assert.equal(schedule.value.enabled, true);
+  }
+  assert.equal(w.exportScheduleDue({ enabled: true, next_run_at: '2020-01-01T00:00:00Z' }, Date.now()), true);
+  assert.equal(w.exportScheduleDue({ enabled: false, next_run_at: '2020-01-01T00:00:00Z' }, Date.now()), false);
 });
 
-test('new batch productivity dashboard', async () => {
+test('key 899 productivity dashboard summarizes tasks and focus', async () => {
   const w = await import('./workflow');
-  const dashboard = w.productivityDashboard({ tasks: { open: 2, done: 3 }, reminders_due: 1 });
-  assert.equal(typeof dashboard, 'object');
-  assert.ok(dashboard);
+  const dashboard = w.productivityDashboard({ tasks: { open: 2, done: 3, overdue: 1 }, reminders_due: 1 });
+  assert.equal(dashboard.tasks.open, 2);
+  assert.equal(dashboard.tasks.done, 3);
+  assert.equal(dashboard.reminders_due, 1);
+  assert.match(dashboard.focus, /overdue/i);
 });
 
-test('new batch personal workflow automation', async () => {
+test('key 900 personal workflow automation validates and matches rules', async () => {
   const w = await import('./workflow');
   const rule = w.validateRule({ name: 'R', trigger_kind: 'keyword', keyword: 'hi', action_kind: 'remind', action_value: 'later' });
   assert.equal(rule.ok, true);
   assert.equal(w.ruleMatches({ trigger_kind: 'keyword', keyword: 'hi' }, { body: 'hi there' }), true);
+  assert.equal(w.ruleMatches({ trigger_kind: 'keyword', keyword: 'bye' }, { body: 'hi there' }), false);
 });
 
-test('new batch attachment cache management', async () => {
+test('key 398 attachment cache management reports totals and frees bytes', async () => {
   const s = await import('./storage');
-  const report = s.cacheReport([{ size: 100 }, { size: 200 }], 1000);
-  assert.equal(typeof report, 'object');
+  const report = s.cacheReport([{ kind: 'photo', size_bytes: 100 }, { kind: 'video', size_bytes: 200 }], 1000);
+  assert.equal(report.total, 300);
+  assert.equal(report.by_kind.photo, 100);
+  assert.equal(report.by_kind.video, 200);
+  assert.equal(report.over_limit, false);
   assert.equal(s.freedBytes([{ size_bytes: 100 }, { size_bytes: 200 }]), 300);
 });
 
-test('new batch battery optimization guidance', async () => {
+test('key 930 battery optimization guidance gives actionable advice', async () => {
   const s = await import('./storage');
-  assert.equal(typeof s.batteryAdvice({ low_data_mode: true, background_data: false, auto_download: 'never' }), 'string');
+  assert.equal(s.batteryAdvice({ background_data: true }), 'Turn off background data to save battery');
+  assert.equal(s.batteryAdvice({ low_data_mode: true, background_data: false, auto_download: 'wifi' }), 'Battery settings already save power');
 });
