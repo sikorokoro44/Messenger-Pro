@@ -970,9 +970,9 @@ function getSettingsForUser(userId: string) {
 
 // ---------- AUTH ROUTES (SMS-verified registration, passkey/trusted-device access) ----------
 
-const registerIpBuckets = new Map<string, number[]>();
+export const registerIpBuckets = new Map<string, number[]>();
 const contactMatchBuckets = new Map<string, number[]>();
-const otpPhoneBuckets = new Map<string, number[]>();
+export const otpPhoneBuckets = new Map<string, number[]>();
 const otpRequestsInFlight = new Set<string>();
 
 const SMS_PROVIDER_CONFIG = resolveSmsProviderConfig(process.env);
@@ -1293,7 +1293,27 @@ function canAccountSignIn(userRow: Record<string, unknown>): { ok: boolean; erro
   if (userRow.account_status && userRow.account_status !== 'active') {
     return { ok: false, error: 'This account is not active. Sign in from an already trusted device to approve access.' };
   }
+  const lockedUntil = userRow.locked_until ? Date.parse(String(userRow.locked_until)) : NaN;
+  if (Number.isFinite(lockedUntil) && lockedUntil > Date.now()) {
+    const wait = Math.ceil((lockedUntil - Date.now()) / 1000);
+    return { ok: false, error: `This account is temporarily locked. Try again in ${wait} seconds.` };
+  }
   return { ok: true };
+}
+
+const LOGIN_LOCKOUT_ATTEMPTS = 5;
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
+function recordFailedLogin(userId: string): void {
+  const row = db.prepare('SELECT failed_login_attempts FROM users WHERE id = ?').get(userId) as { failed_login_attempts: number } | undefined;
+  const next = Number(row?.failed_login_attempts || 0) + 1;
+  if (next >= LOGIN_LOCKOUT_ATTEMPTS) {
+    db.prepare('UPDATE users SET failed_login_attempts = ?, locked_until = ? WHERE id = ?').run(next, new Date(Date.now() + LOGIN_LOCKOUT_MS).toISOString(), userId);
+  } else {
+    db.prepare('UPDATE users SET failed_login_attempts = ? WHERE id = ?').run(next, userId);
+  }
+}
+function clearFailedLogins(userId: string): void {
+  db.prepare('UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?').run(userId);
 }
 
 const VERIFICATION_LIMITATION_NOTICE = PHONE_VERIFICATION_NOTICE;
@@ -1439,6 +1459,13 @@ app.post('/api/auth/otp/request', async (req, res) => {
       { to: phoneE164, code, purpose: otpPurpose },
       process.env
     );
+    if (!dispatch.ok) {
+      // Retry a failed provider call once before failing closed.
+      dispatch = await sendSmsOtp(
+        { to: phoneE164, code, purpose: otpPurpose },
+        process.env
+      );
+    }
   } finally {
     otpRequestsInFlight.delete(phoneE164);
   }
@@ -1533,7 +1560,17 @@ app.post('/api/auth/otp/verify', async (req, res) => {
   }
 
   const attempt = evaluateOtpAttempt(otpChallengeState(row), code, Date.now(), OTP_MAX_ATTEMPTS, process.env);
+  const challengePurposeForFailure = String(row.purpose || 'registration').toLowerCase();
+  const isSignInChallengeForFailure =
+    challengePurposeForFailure === 'signin' ||
+    challengePurposeForFailure === 'login' ||
+    challengePurposeForFailure === 'sms_signin' ||
+    challengePurposeForFailure === 'sms_login';
   if (!attempt.ok) {
+    if (isSignInChallengeForFailure) {
+      const failedAccount = db.prepare('SELECT id FROM users WHERE phone_e164 = ?').get(phone.e164) as { id: string } | undefined;
+      if (failedAccount) recordFailedLogin(failedAccount.id);
+    }
     const nextStatus = attempt.nextStatus ? `'${attempt.nextStatus}'` : 'status';
     db.prepare(`UPDATE otp_challenges SET attempts = ?, status = ${nextStatus} WHERE id = ?`).run(attempt.attemptsUsed, otpId);
     const reasonMessages: Record<string, string> = {
@@ -1582,6 +1619,7 @@ app.post('/api/auth/otp/verify', async (req, res) => {
     }
     const now = new Date().toISOString();
     db.prepare('UPDATE users SET last_login_at = ?, presence_status = ? WHERE id = ?').run(now, 'available', account.id);
+    clearFailedLogins(String(account.id));
     const updatedUser = db.prepare('SELECT * FROM users WHERE id = ?').get(account.id) as Record<string, unknown>;
     const { accessToken, sessionId } = issueSessionAndTokens(
       res,
@@ -1918,6 +1956,23 @@ app.post('/api/auth/registration/verify', async (req, res) => {
   });
 });
 
+app.get('/api/auth/otp/:otpId/status', (req, res) => {
+  const row = db.prepare('SELECT id, phone_e164, status, delivered_via, gateway_message_id, expires_at, created_at FROM otp_challenges WHERE id = ?').get(req.params.otpId) as Record<string, unknown> | undefined;
+  if (!row) {
+    res.status(404).json({ error: 'OTP challenge not found.', code: 'otp_not_found' });
+    return;
+  }
+  res.json({
+    otpId: row.id,
+    phoneE164: row.phone_e164,
+    status: row.status,
+    deliveredVia: row.delivered_via,
+    gatewayMessageId: row.gateway_message_id || null,
+    expiresAt: row.expires_at,
+    createdAt: row.created_at,
+  });
+});
+
 app.post('/api/auth/login/options', (req, res) => {
   const ip = req.ip || '127.0.0.1';
   if (isRateLimited(registerIpBuckets, `loginopts:${ip}`, 30, 10 * 60_000)) {
@@ -1976,6 +2031,10 @@ app.post('/api/auth/login/options', (req, res) => {
 
 app.post('/api/auth/login/passkey', (req, res) => {
   const ip = req.ip || '127.0.0.1';
+  if (isRateLimited(registerIpBuckets, `loginpasskey:${ip}`, 30, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many sign-in attempts from this network. Try again in 10 minutes.' });
+    return;
+  }
   const {
     challengeToken,
     credentialId,
@@ -2035,6 +2094,7 @@ app.post('/api/auth/login/passkey', (req, res) => {
     previousSignCount: cred.sign_count,
   });
   if (!assertion.ok) {
+    recordFailedLogin(String(userRow.id));
     logAuthEvent(String(userRow.id), String(userRow.phone_e164), 'passkey_login_failed', ip, 45, { error: assertion.error });
     res.status(401).json({ error: assertion.error || 'Passkey verification failed.' });
     return;
@@ -2052,6 +2112,7 @@ app.post('/api/auth/login/passkey', (req, res) => {
 
   const now = new Date().toISOString();
   db.prepare('UPDATE users SET last_login_at = ?, presence_status = ? WHERE id = ?').run(now, 'available', userRow.id);
+  clearFailedLogins(String(userRow.id));
   const updatedUser = db.prepare('SELECT * FROM users WHERE id = ?').get(userRow.id) as Record<string, unknown>;
   const { accessToken, sessionId } = issueSessionAndTokens(
     res,
@@ -2072,6 +2133,10 @@ app.post('/api/auth/login/passkey', (req, res) => {
 
 app.post('/api/auth/recovery/verify', (req, res) => {
   const ip = req.ip || '127.0.0.1';
+  if (isRateLimited(registerIpBuckets, `recoveryverify:${ip}`, 30, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many recovery attempts. Try again in 10 minutes.' });
+    return;
+  }
   const body = (req.body ?? {}) as Record<string, unknown>;
   const phone = phoneFromAuthBody(body);
   if (!phone.valid || !phone.e164) {
@@ -2102,6 +2167,7 @@ app.post('/api/auth/recovery/verify', (req, res) => {
   const hash = hashSha256(code);
   const codeIndex = codes.indexOf(hash);
   if (codeIndex < 0) {
+    recordFailedLogin(String(userRow.id));
     logAuthEvent(String(userRow.id), phone.e164, 'recovery_code_failed', ip, 10);
     res.status(401).json({ error: 'That recovery code is not valid.' });
     return;
@@ -3265,7 +3331,7 @@ app.post('/api/import/whatsapp', requireAuth, (req: AuthedRequest, res) => {
     const user = db.prepare('SELECT id FROM users WHERE phone_e164 = ?').get(phone) as { id: string } | undefined;
     if (!user) continue;
     const now = new Date().toISOString();
-    db.prepare(`INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, display_name, created_at) VALUES (?,?,?,?)`).run(req.auth!.userId, user.id, name, now);
+    db.prepare(`INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, local_alias, created_at) VALUES (?,?,?,?)`).run(req.auth!.userId, user.id, name, now);
     created += 1;
   }
   res.json({ created, total: list.length });

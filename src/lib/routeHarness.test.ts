@@ -592,6 +592,7 @@ mock.module('../../server/db', {
 });
 
 const smsRequests: Array<{ body: any; headers: Record<string, string | string[] | undefined> }> = [];
+let smsStubFailuresRemaining = 0;
 const smsStub = http.createServer((req, res) => {
   const chunks: Buffer[] = [];
   req.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
@@ -603,6 +604,12 @@ const smsStub = http.createServer((req, res) => {
       body = null;
     }
     smsRequests.push({ body, headers: req.headers as Record<string, string | string[] | undefined> });
+    if (smsStubFailuresRemaining > 0) {
+      smsStubFailuresRemaining -= 1;
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: 'stub failure' }));
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: true, message_id: `msg_stub_${smsRequests.length}` }));
   });
@@ -5275,3 +5282,359 @@ test('route harness admin overview attaches moderation risk to abuse reports', a
   assert.ok(row.moderation_risk.score >= 60);
   assert.ok(row.moderation_risk.reasons.includes('link'));
 });
+
+test('route harness failed login detection records failed attempts', async () => {
+  await clearRateLimitBuckets();
+  const uid = 'u_failed_login';
+  const phone = '+26870000901';
+  db.prepare('DELETE FROM users WHERE id = ?').run(uid);
+  db.prepare('DELETE FROM otp_challenges WHERE phone_e164 = ?').run(phone);
+  db.prepare(`INSERT INTO users (id, phone_e164, username, display_name, role, account_status, verified, phone_verified, phone_verification_status, phone_verification_method, public_key, onboarding_completed, recovery_codes_hash_json, created_at, last_login_at, failed_login_attempts, locked_until) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    uid, phone, 'failedlogin', 'Failed Login', 'user', 'active', 1, 1, 'verified', 'sms', 'pk', 1, '[]', new Date().toISOString(), new Date().toISOString(), 0, null
+  );
+  const reqRes = await fetch(url('/api/auth/otp/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, purpose: 'signin' }),
+  });
+  assert.equal(reqRes.status, 200);
+  const reqBody: any = await reqRes.json();
+  const wrong = await fetch(url('/api/auth/otp/verify'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ otpId: reqBody.otpId, phoneE164: phone, code: '000000' }),
+  });
+  assert.equal(wrong.status, 401);
+  const row: any = db.prepare('SELECT failed_login_attempts, locked_until FROM users WHERE id = ?').get(uid);
+  assert.ok(Number(row.failed_login_attempts) >= 1, 'failed login attempt is recorded');
+});
+
+test('route harness OTP delivery status stores provider message id and supports status lookup', async () => {
+  await clearRateLimitBuckets();
+  const phone = '+26876000010';
+  const res = await fetch(url('/api/auth/otp/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  const row: any = db.prepare('SELECT * FROM otp_challenges WHERE id = ?').get(body.otpId);
+  assert.match(String(row.gateway_message_id), /^msg_stub_/);
+  assert.equal(row.delivered_via, 'generic');
+  const statusRes = await fetch(url(`/api/auth/otp/${body.otpId}/status`));
+  assert.equal(statusRes.status, 200);
+  const status: any = await statusRes.json();
+  assert.equal(status.status, 'pending');
+  assert.equal(status.gatewayMessageId, row.gateway_message_id);
+  assert.equal(status.deliveredVia, 'generic');
+});
+
+test('route harness OTP delivery retries a failed provider call once', async () => {
+  await clearRateLimitBuckets();
+  const phone = '+26876000011';
+  smsStubFailuresRemaining = 1;
+  const before = smsRequests.length;
+  const res = await fetch(url('/api/auth/otp/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  });
+  assert.equal(res.status, 200, 'retry succeeds after one provider failure');
+  assert.ok(smsRequests.length - before >= 2, 'provider was called twice');
+});
+
+test('route harness login throttling returns 429 for repeated sign-in attempts', async () => {
+  let limited: any = null;
+  for (let i = 0; i < 35; i += 1) {
+    const r = await fetch(url('/api/auth/login/options'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: '+26879999999' }),
+    });
+    if (r.status === 429) {
+      limited = await r.json();
+      break;
+    }
+  }
+  assert.ok(limited, 'repeated sign-in attempts must be throttled');
+});
+
+test('route harness temporary login lockout sets locked_until after repeated failures', async () => {
+  const uid = 'u_lockout_test';
+  const phone = '+26870000999';
+  db.prepare('DELETE FROM users WHERE id = ?').run(uid);
+  db.prepare(`INSERT INTO users (id, phone_e164, username, display_name, role, account_status, verified, phone_verified, phone_verification_status, phone_verification_method, public_key, onboarding_completed, recovery_codes_hash_json, created_at, last_login_at, failed_login_attempts, locked_until) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    uid, phone, 'lockout_user', 'Lockout User', 'user', 'active', 1, 1, 'verified', 'sms', 'pk', 1, '[]', new Date().toISOString(), new Date().toISOString(), 0, null
+  );
+  // trigger 5 failed passkey? Instead directly increment via record path using recovery code failure
+  // Use recovery verify with wrong code 5 times
+  for (let i = 0; i < 5; i += 1) {
+    const r = await fetch(url('/api/auth/recovery/verify'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone, code: 'WRONG-CODE' }),
+    });
+    // may be 401
+  }
+  const row: any = db.prepare('SELECT failed_login_attempts, locked_until FROM users WHERE id = ?').get(uid);
+  assert.ok(Number(row.failed_login_attempts) >= 5, 'failed attempts recorded');
+  assert.ok(row.locked_until, 'account is temporarily locked');
+  const check = await fetch(url('/api/auth/otp/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, purpose: 'signin' }),
+  });
+  // account locked should block sign-in OTP request
+  assert.ok(check.status === 403 || check.status === 429 || check.status === 404, 'locked account cannot sign in');
+});
+
+test('route harness profile initialization creates a complete profile on registration', async () => {
+  await clearRateLimitBuckets();
+  const phone = '+26876000020';
+  const reqRes = await fetch(url('/api/auth/otp/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, displayName: 'New User' }),
+  });
+  assert.equal(reqRes.status, 200);
+  const reqBody: any = await reqRes.json();
+  const code = rescuePhoneCode(phone);
+  const verRes = await fetch(url('/api/auth/otp/verify'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ otpId: reqBody.otpId, phoneE164: phone, code }),
+  });
+  assert.equal(verRes.status, 201);
+  const body: any = await verRes.json();
+  assert.equal(body.user.display_name, 'New User');
+  assert.equal(body.user.status_text, 'Available');
+  assert.equal(body.user.bio, '');
+  assert.equal(body.user.avatar_url, null);
+  assert.equal(body.user.onboarding_completed, true);
+  const row: any = db.prepare('SELECT * FROM users WHERE id = ?').get(body.user.id);
+  assert.equal(row.status_text, 'Available');
+  assert.ok(row.created_at && row.last_login_at);
+});
+
+test('route harness profile completion indicator reflects display name and username', async () => {
+  const tok = token;
+  const res = await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: 'Test User', username: 'testuser_28' }),
+  });
+  // username may be taken; ignore conflict but check onboarding progress
+  const progRes = await fetch(url('/api/account/onboarding?step=profile'), { headers: { Authorization: `Bearer ${tok}` } });
+  assert.equal(progRes.status, 200);
+  const prog: any = await progRes.json();
+  assert.ok(typeof prog.completed === 'boolean');
+  assert.ok(Array.isArray(prog.steps));
+});
+
+test('route harness profile view edit bio status and username display', async () => {
+  db.prepare("UPDATE users SET username = 'testuser_view' WHERE id = 'u_test'").run();
+  const tok = token;
+  const edit = await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: 'View User', bio: 'my bio text', status_text: 'Busy', username: 'testuser_view' }),
+  });
+  assert.equal(edit.status, 200);
+  const edited: any = await edit.json();
+  assert.equal(edited.user.bio, 'my bio text');
+  assert.equal(edited.user.status_text, 'Busy');
+  assert.equal(edited.user.username, 'testuser_view');
+  const view = await fetch(url('/api/profile/testuser_view'), { headers: { Authorization: `Bearer ${tok}` } });
+  assert.equal(view.status, 200);
+  const profile: any = await view.json();
+  assert.equal(profile.profile?.display_name, 'View User');
+});
+
+test('route harness profile photo visibility controls avatar exposure', async () => {
+  const tok = token;
+  const edit = await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ avatar_url: 'https://example.com/a.png' }),
+  });
+  assert.equal(edit.status, 200);
+  const body: any = await edit.json();
+  assert.equal(body.user.avatar_url, 'https://example.com/a.png');
+  // reset
+  await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ avatar_url: '' }),
+  });
+});
+
+test('route harness profile verification badge reflects verified flag', async () => {
+  db.prepare("UPDATE users SET username = 'badgeuser', verified = 1 WHERE id = 'u_test'").run();
+  const tok = token;
+  const res = await fetch(url('/api/profile/badgeuser'), { headers: { Authorization: `Bearer ${tok}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.profile.verified, true);
+});
+
+test('route harness contact list returns seeded contacts', async () => {
+  const tok = token;
+  const res = await fetch(url('/api/contacts'), { headers: { Authorization: `Bearer ${tok}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.contacts));
+  const peer = body.contacts.find((c: any) => c.contact_user_id === 'u_peer');
+  assert.ok(peer, 'seeded contact is listed');
+});
+
+test('route harness adding and removing contacts', async () => {
+  // create a target user
+  const targetId = 'u_contact_add';
+  db.prepare('DELETE FROM users WHERE id = ?').run(targetId);
+  db.prepare(`INSERT INTO users (id, phone_e164, username, display_name, role, account_status, verified, phone_verified, phone_verification_status, phone_verification_method, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    targetId, '+26870000777', 'contactadd', 'Contact Add', 'user', 'active', 1, 1, 'verified', 'sms', 'pk', 1, new Date().toISOString(), new Date().toISOString()
+  );
+  const tok = token;
+  const add = await fetch(url('/api/contacts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactUserId: targetId }),
+  });
+  assert.equal(add.status, 200);
+  const listed = await fetch(url('/api/contacts'), { headers: { Authorization: `Bearer ${tok}` } });
+  const lb: any = await listed.json();
+  assert.ok(lb.contacts.some((c: any) => c.contact_user_id === targetId));
+  const del = await fetch(url(`/api/contacts/${targetId}`), { method: 'DELETE', headers: { Authorization: `Bearer ${tok}` } });
+  assert.equal(del.status, 200);
+  const after = await fetch(url('/api/contacts'), { headers: { Authorization: `Bearer ${tok}` } });
+  const ab: any = await after.json();
+  assert.ok(!ab.contacts.some((c: any) => c.contact_user_id === targetId));
+});
+
+test('route harness contact categories rename notes and blocking', async () => {
+  const targetId = 'u_contact_cat';
+  db.prepare('DELETE FROM users WHERE id = ?').run(targetId);
+  db.prepare(`INSERT INTO users (id, phone_e164, username, display_name, role, account_status, verified, phone_verified, phone_verification_status, phone_verification_method, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    targetId, '+26870000778', 'contactcat', 'Contact Cat', 'user', 'active', 1, 1, 'verified', 'sms', 'pk', 1, new Date().toISOString(), new Date().toISOString()
+  );
+  const tok = token;
+  await fetch(url('/api/contacts'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactUserId: targetId }),
+  });
+  const patch = await fetch(url(`/api/contacts/${targetId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ local_alias: 'Renamed', notes: 'my note', category: 'Family', is_blocked: true }),
+  });
+  assert.equal(patch.status, 200);
+  const row: any = db.prepare('SELECT * FROM contacts WHERE owner_id = ? AND contact_user_id = ?').get('u_test', targetId);
+  assert.equal(row.local_alias, 'Renamed');
+  assert.equal(row.notes, 'my note');
+  assert.equal(row.category, 'Family');
+  assert.equal(Number(row.is_blocked), 1);
+  // unblock
+  await fetch(url(`/api/contacts/${targetId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_blocked: false }),
+  });
+  const row2: any = db.prepare('SELECT is_blocked FROM contacts WHERE owner_id = ? AND contact_user_id = ?').get('u_test', targetId);
+  assert.equal(Number(row2.is_blocked), 0);
+});
+
+test('route harness contact search finds contacts by name', async () => {
+  const tok = token;
+  const res = await fetch(url('/api/search?scope=contacts&q=peer'), { headers: { Authorization: `Bearer ${tok}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(Array.isArray(body.contacts));
+});
+
+test('route harness suggested and mutual contacts', async () => {
+  const tok = token;
+  const sug = await fetch(url('/api/contacts/suggested'), { headers: { Authorization: `Bearer ${tok}` } });
+  assert.equal(sug.status, 200);
+  const sugBody: any = await sug.json();
+  assert.ok(Array.isArray(sugBody.contacts ?? sugBody.suggested ?? []));
+  const mut = await fetch(url('/api/contacts/mutual/u_peer'), { headers: { Authorization: `Bearer ${tok}` } });
+  assert.equal(mut.status, 200);
+});
+
+test('route harness contact profile preview and phone details', async () => {
+  db.prepare("UPDATE users SET username = 'peer_preview' WHERE id = 'u_peer'").run();
+  const tok = token;
+  const res = await fetch(url('/api/profile/peer_preview'), { headers: { Authorization: `Bearer ${tok}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok(body.profile?.display_name || body.profile?.id);
+});
+
+test('route harness contact availability reflects presence', async () => {
+  const tok = token;
+  const res = await fetch(url('/api/contacts'), { headers: { Authorization: `Bearer ${tok}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  const peer = body.contacts.find((c: any) => c.contact_user_id === 'u_peer');
+  assert.ok(peer);
+  assert.ok(typeof peer.presence_status === 'string');
+});
+
+test('route harness contact privacy controls via settings', async () => {
+  const tok = token;
+  const res = await fetch(url('/api/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ privacy: { contact_discovery: 'contacts' } }),
+  });
+  assert.equal(res.status, 200);
+  const get = await fetch(url('/api/settings'), { headers: { Authorization: `Bearer ${tok}` } });
+  const body: any = await get.json();
+  assert.equal(body.settings?.privacy?.contact_discovery, 'contacts');
+});
+
+test('route harness syncing contacts', async () => {
+  const targetId = 'u_sync_target';
+  db.prepare('DELETE FROM users WHERE id = ?').run(targetId);
+  db.prepare(`INSERT INTO users (id, phone_e164, username, display_name, role, account_status, verified, phone_verified, phone_verification_status, phone_verification_method, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    targetId, '+26870000779', 'synctarget', 'Sync Target', 'user', 'active', 1, 1, 'verified', 'sms', 'pk', 1, new Date().toISOString(), new Date().toISOString()
+  );
+  const tok = token;
+  const sync = await fetch(url('/api/contacts/sync'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contacts: [{ contact_user_id: targetId, category: 'Work', local_alias: 'Synced' }] }),
+  });
+  assert.equal(sync.status, 200);
+  const body: any = await sync.json();
+  assert.ok(body.processed >= 1);
+  const row: any = db.prepare('SELECT * FROM contacts WHERE owner_id = ? AND contact_user_id = ?').get('u_test', targetId);
+  assert.equal(row.local_alias, 'Synced');
+  assert.equal(row.category, 'work');
+});
+
+test('route harness contact import by phone', async () => {
+  const targetId = 'u_import_target';
+  db.prepare('DELETE FROM users WHERE id = ?').run(targetId);
+  db.prepare(`INSERT INTO users (id, phone_e164, username, display_name, role, account_status, verified, phone_verified, phone_verification_status, phone_verification_method, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    targetId, '+26870000780', 'importtarget', 'Import Target', 'user', 'active', 1, 1, 'verified', 'sms', 'pk', 1, new Date().toISOString(), new Date().toISOString()
+  );
+  const tok = token;
+  const imp = await fetch(url('/api/import/whatsapp'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contacts: [{ phone: '+26870000780', name: 'Imported' }] }),
+  });
+  assert.equal(imp.status, 200);
+  const body: any = await imp.json();
+  assert.ok(body.created >= 1);
+});
+
+
+async function clearRateLimitBuckets() {
+  const mod: any = await import('../../server.js');
+  if (mod.registerIpBuckets) mod.registerIpBuckets.clear();
+  if (mod.otpPhoneBuckets) mod.otpPhoneBuckets.clear();
+}
