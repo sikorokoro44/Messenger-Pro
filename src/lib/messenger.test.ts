@@ -6901,68 +6901,99 @@ test('new batch month chat filter', () => {
   assert.equal(filterChatsByActivity(chats as any, 'month', { now }).length, 1);
 });
 
-test('new batch call links', async () => {
+test('key 481 call links reject revoked or expired links', async () => {
   const c = await import('./callExtras');
   const now = new Date('2026-12-22T12:00:00.000Z').getTime();
-  assert.equal(c.linkState({ expires_at: '2026-12-23T00:00:00.000Z', revoked: true }, now).usable, false);
-  assert.equal(c.inviteUrl('https://example.test/', 'abc'), 'https://example.test/join/abc');
+  const live = c.linkState({ expires_at: '2026-12-23T00:00:00.000Z', revoked: false }, now);
+  assert.equal(live.usable, true);
+  assert.equal(live.reason, null);
+  const revoked = c.linkState({ expires_at: '2026-12-23T00:00:00.000Z', revoked: true }, now);
+  assert.equal(revoked.usable, false);
+  assert.equal(revoked.reason, 'This link was cancelled');
+  const expired = c.linkState({ expires_at: '2026-12-21T00:00:00.000Z' }, now);
+  assert.equal(expired.usable, false);
+  assert.equal(expired.reason, 'This link has expired');
 });
 
-test('new batch scheduled calls', async () => {
+test('key 482 scheduled calls reject past and far future times', async () => {
   const c = await import('./callExtras');
   const now = new Date('2026-12-22T12:00:00.000Z').getTime();
   assert.equal(c.scheduleError('2026-12-23T11:00:00.000Z', now), null);
+  assert.equal(c.scheduleError('2026-12-22T11:00:00.000Z', now), 'Choose a time in the future');
+  assert.equal(c.scheduleError('bad', now), 'Choose a date and time for the call');
+  assert.equal(c.scheduleError('2027-12-23T11:00:00.000Z', now), 'Pick a time within the next 90 days');
 });
 
-test('new batch call reminders', async () => {
+test('key 483 call reminders compute time before call and reject bad time', async () => {
   const c = await import('./callExtras');
   const when = '2026-12-23T11:00:00.000Z';
   assert.equal(c.reminderTime(when, 10), '2026-12-23T10:50:00.000Z');
+  assert.equal(c.reminderTime('bad', 10), '');
 });
 
-test('new batch call invitation links', async () => {
+test('key 484 call invitation links create clean codes and urls', async () => {
   const c = await import('./callExtras');
-  assert.match(c.inviteCode('invite_ABCdef123456'), /^[a-z0-9]{10}$/);
+  const code = c.inviteCode('invite_ABCdef123456');
+  assert.match(code, /^[a-z0-9]{10}$/);
+  assert.equal(c.inviteUrl('https://example.test/', code), `https://example.test/join/${code}`);
+  assert.equal(c.inviteUrl('https://example.test///', 'abc'), 'https://example.test/join/abc');
 });
 
-test('new batch call history search', async () => {
+test('key 485 call history search filters by name direction and missed state', async () => {
   const c = await import('./callExtras');
   const filter = c.parseHistoryFilter({ q: 'Sam', direction: 'incoming', missed: true });
   assert.equal(filter.missedOnly, true);
   assert.equal(filter.direction, 'incoming');
+  const calls = [
+    { id: 'a', status: 'missed', caller_id: 'u1', peer_name: 'Sam', started_at: '2026-12-22T10:00:00Z' },
+    { id: 'b', status: 'missed', caller_id: 'me', peer_name: 'Sam', started_at: '2026-12-22T10:00:00Z' },
+    { id: 'c', status: 'answered', caller_id: 'u1', peer_name: 'Sam', started_at: '2026-12-22T10:00:00Z' },
+  ];
+  const filtered = c.filterCallHistory(calls, filter, 'me');
+  assert.deepEqual(filtered.map((x: any) => x.id), ['a']);
 });
 
-test('new batch missed call reminders', async () => {
+test('key 486 missed call reminders appear within window and stop after callback', async () => {
   const c = await import('./callExtras');
+  const now = new Date('2026-12-22T12:00:00.000Z').getTime();
   const call = { status: 'missed', started_at: '2026-12-22T11:00:00.000Z' };
-  assert.equal(c.needsMissedReminder(call, new Date('2026-12-22T12:00:00.000Z').getTime()), true);
+  assert.equal(c.needsMissedReminder(call, now), true);
   assert.equal(c.missedReminderText(call), 'You missed a call from Someone. Call back?');
+  assert.equal(c.missedReminderText({ caller_name: 'Sam' }), 'You missed a call from Sam. Call back?');
+  assert.equal(c.needsMissedReminder({ ...call, callback_at: '2026-12-22T11:30:00.000Z' }, now), false);
+  assert.equal(c.needsMissedReminder({ ...call, started_at: '2026-12-20T11:00:00.000Z' }, now), false);
 });
 
-test('new batch call notification preferences', async () => {
+test('key 487 call notification preferences merge and default', async () => {
   const c = await import('./callExtras');
   const prefs = c.mergeCallPreferences({ notifications: false, vibration: false });
   assert.equal(prefs.notifications, false);
   assert.equal(prefs.vibration, false);
+  assert.equal(c.mergeCallPreferences({}).notifications, true);
 });
 
-test('new batch call ringtone settings', async () => {
+test('key 488 call ringtone settings accept valid tone and reject bad tone', async () => {
   const c = await import('./callExtras');
-  const prefs = c.mergeCallPreferences({ ringtone: 'soft' });
-  assert.equal(prefs.ringtone, 'soft');
+  assert.equal(c.mergeCallPreferences({ ringtone: 'soft' }).ringtone, 'soft');
+  assert.equal(c.mergeCallPreferences({ ringtone: 'loud' }).ringtone, 'classic');
+  assert.equal(c.mergeCallPreferences({}).ringtone, 'classic');
 });
 
-test('new batch call vibration settings', async () => {
+test('key 489 call vibration settings merge and default', async () => {
   const c = await import('./callExtras');
-  const prefs = c.mergeCallPreferences({ vibration: false });
-  assert.equal(prefs.vibration, false);
+  assert.equal(c.mergeCallPreferences({ vibration: false }).vibration, false);
+  assert.equal(c.mergeCallPreferences({ vibration: true }).vibration, true);
+  assert.equal(c.mergeCallPreferences({}).vibration, true);
 });
 
-test('new batch call accessibility', async () => {
+test('key 490 call accessibility merges speaker boost and captions', async () => {
   const c = await import('./callExtras');
   const prefs = c.mergeCallPreferences({ speaker_boost: true, captions: true });
   assert.equal(prefs.speakerBoost, true);
   assert.equal(prefs.captions, true);
+  const defaults = c.mergeCallPreferences({});
+  assert.equal(defaults.speakerBoost, false);
+  assert.equal(defaults.captions, false);
 });
 
 test('new batch low-bandwidth calling', async () => {
@@ -7784,4 +7815,55 @@ test('key 930 battery optimization guidance gives actionable advice', async () =
   const s = await import('./storage');
   assert.equal(s.batteryAdvice({ background_data: true }), 'Turn off background data to save battery');
   assert.equal(s.batteryAdvice({ low_data_mode: true, background_data: false, auto_download: 'wifi' }), 'Battery settings already save power');
+});
+
+test('key 177 contact activity history validates date range and rejects bad range', async () => {
+  const c = await import('./contacts');
+  assert.deepEqual(c.activityDateRange('2026-12-01', '2026-12-02'), { from: '2026-12-01', to: '2026-12-02' });
+  assert.equal(c.activityDateRange('2026-12-03', '2026-12-01').error, 'End date is before the start date');
+  assert.equal(c.activityDateRange('bad', '2026-12-02').error, 'Start date is not a date');
+});
+
+test('key 190 today activity filter keeps only chats active today', async () => {
+  const c = await import('./chatTools');
+  const now = new Date('2026-12-22T12:00:00Z');
+  const chats = [
+    { id: 'today', last_message_at: '2026-12-22T08:00:00Z' },
+    { id: 'yesterday', last_message_at: '2026-12-21T08:00:00Z' },
+  ];
+  const result = c.filterChatsByActivity(chats as any, 'today', { now });
+  assert.deepEqual(result.map((x: any) => x.id), ['today']);
+});
+
+test('key 191 week activity filter keeps chats from the last seven days', async () => {
+  const c = await import('./chatTools');
+  const now = new Date('2026-12-22T12:00:00Z');
+  const chats = [
+    { id: 'today', last_message_at: '2026-12-22T08:00:00Z' },
+    { id: 'week', last_message_at: '2026-12-18T08:00:00Z' },
+    { id: 'old', last_message_at: '2026-12-10T08:00:00Z' },
+  ];
+  const result = c.filterChatsByActivity(chats as any, 'week', { now });
+  assert.deepEqual(result.map((x: any) => x.id), ['today', 'week']);
+});
+
+test('key 192 month activity filter keeps chats from this month', async () => {
+  const c = await import('./chatTools');
+  const now = new Date('2026-12-22T12:00:00Z');
+  const chats = [
+    { id: 'today', last_message_at: '2026-12-22T08:00:00Z' },
+    { id: 'month', last_message_at: '2026-12-05T08:00:00Z' },
+    { id: 'old', last_message_at: '2026-11-20T08:00:00Z' },
+  ];
+  const result = c.filterChatsByActivity(chats as any, 'month', { now });
+  assert.deepEqual(result.map((x: any) => x.id), ['today', 'month']);
+});
+
+test('key 212 message grouping buckets messages by day and labels empty dates older', async () => {
+  const c = await import('./chatTools');
+  const now = new Date('2026-12-22T10:00:00Z');
+  assert.equal(c.dateBucket('2026-12-22T08:00:00Z', now), 'Today');
+  assert.equal(c.dateBucket('2026-12-21T08:00:00Z', now), 'Yesterday');
+  assert.equal(c.dateBucket('2019-01-01T08:00:00Z', now), 'January 1, 2019');
+  assert.equal(c.dateBucket('', now), 'Older');
 });
