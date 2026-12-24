@@ -66,6 +66,42 @@ export function filterChats(rows: readonly ChatRow[] | null | undefined, filter:
   });
 }
 
+export function filterChatsByActivity(
+  rows: readonly ChatRow[] | null | undefined,
+  mode: unknown,
+  options: { from?: unknown; to?: unknown; now?: Date | string | number } = {},
+): ChatRow[] {
+  const kind = String(mode ?? 'all').trim().toLowerCase();
+  const nowDate = options.now === undefined ? new Date() : new Date(options.now);
+  const nowMs = nowDate.getTime();
+  const dayStart = new Date(nowDate.toISOString().slice(0, 10) + 'T00:00:00.000Z').getTime();
+  const weekStart = dayStart - 6 * 24 * 3600_000;
+  const monthStart = new Date(nowDate.toISOString().slice(0, 7) + '-01T00:00:00.000Z').getTime();
+  const parseBound = (value: unknown, endOfDay: boolean): number | null => {
+    const raw = String(value ?? '').trim();
+    if (!raw) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      return new Date(`${raw}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`).getTime();
+    }
+    const ms = new Date(raw).getTime();
+    return Number.isFinite(ms) ? ms : null;
+  };
+  const fromMs = parseBound(options.from, false);
+  const toMs = parseBound(options.to, true);
+  return (rows || []).filter((row) => {
+    if (kind === 'muted') return Boolean(row.muted);
+    if (!['today', 'week', 'month', 'range', 'custom'].includes(kind)) return !isArchived(row);
+    const at = new Date(String(row.last_message_at ?? row.created_at ?? '')).getTime();
+    if (!Number.isFinite(at)) return false;
+    if (kind === 'today') return at >= dayStart && at < dayStart + 24 * 3600_000;
+    if (kind === 'week') return at >= weekStart && at <= nowMs;
+    if (kind === 'month') return at >= monthStart && at <= nowMs;
+    if (fromMs !== null && at < fromMs) return false;
+    if (toMs !== null && at > toMs) return false;
+    return fromMs !== null || toMs !== null;
+  });
+}
+
 export function canPin(row: ChatRow, pinnedCount: number): { ok: boolean; reason?: string } {
   if (isPinned(row)) return { ok: true };
   if (Number(pinnedCount) >= PIN_LIMIT) return { ok: false, reason: `You can pin ${PIN_LIMIT} chats` };

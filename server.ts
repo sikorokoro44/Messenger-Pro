@@ -4144,8 +4144,9 @@ app.patch('/api/messages/:id', requireAuth, (req: AuthedRequest, res) => {
     res.status(404).json({ error: 'Message not found or unauthorized' });
     return;
   }
-  if (String(msg.msg_type || 'text') !== 'text') {
-    res.status(400).json({ error: 'Only text messages can be edited' });
+  const editableType = String(msg.msg_type || 'text');
+  if (editableType !== 'text' && !msg.attachment_id) {
+    res.status(400).json({ error: 'Only text messages or media captions can be edited' });
     return;
   }
   if (msg.deleted_for_everyone) {
@@ -5457,6 +5458,9 @@ app.put('/api/presence/alerts', requireAuth, (req: AuthedRequest, res) => {
   }
   if (body.return_online !== undefined) alerts.return_online = body.return_online === true || body.return_online === 1;
   if (body.status_change !== undefined) alerts.status_change = body.status_change === true || body.status_change === 1;
+  if (body.on_online !== undefined) alerts.on_online = body.on_online === true || body.on_online === 1;
+  if (body.on_offline !== undefined) alerts.on_offline = body.on_offline === true || body.on_offline === 1;
+  if (body.favorites_only !== undefined) alerts.favorites_only = body.favorites_only === true || body.favorites_only === 1;
   db.prepare('UPDATE users SET presence_alerts_json = ? WHERE id = ?').run(JSON.stringify(alerts), req.auth!.userId);
   res.json({ ok: true, alerts });
 });
@@ -10283,12 +10287,12 @@ app.post('/api/contacts/sync', requireAuth, (req: AuthedRequest, res) => {
       results.push({ id, action: 'added', conflict: false });
     } else {
       db.prepare('UPDATE contacts SET local_alias = ?, category = ?, is_favorite = ?, is_blocked = ?, birthday = ?, sort_order = ? WHERE owner_id = ? AND contact_user_id = ?').run(
-        String(merged.merged.local_alias ?? existing.local_alias ?? ''),
-        normalizeCategory(merged.merged.category ?? existing.category),
-        Number(merged.merged.is_favorite) === 1 ? 1 : 0,
-        Number(merged.merged.is_blocked) === 1 ? 1 : 0,
-        merged.merged.birthday ?? existing.birthday ?? null,
-        Number(merged.merged.sort_order) || Number(existing.sort_order) || 0,
+        String(item.local_alias !== undefined ? item.local_alias : existing.local_alias ?? ''),
+        normalizeCategory(item.category !== undefined ? item.category : existing.category),
+        Number(item.is_favorite !== undefined ? item.is_favorite : existing.is_favorite) === 1 ? 1 : 0,
+        Number(item.is_blocked !== undefined ? item.is_blocked : existing.is_blocked) === 1 ? 1 : 0,
+        item.birthday !== undefined ? item.birthday ?? null : existing.birthday ?? null,
+        Number(item.sort_order) || Number(existing.sort_order) || 0,
         userId,
         id
       );
@@ -10400,18 +10404,6 @@ app.put('/api/presence', requireAuth, (req: AuthedRequest, res) => {
   db.prepare('UPDATE users SET presence_status = ?, presence_expires_at = ?, custom_presence = ? WHERE id = ?').run(presence, expires, custom, req.auth!.userId);
   res.json({ ok: true, presence, label: presenceLabel(presence), expires_at: expires, custom_text: custom });
 });
-
-app.put('/api/presence/alerts', requireAuth, (req: AuthedRequest, res) => {
-  const body = (req.body ?? {}) as Record<string, unknown>;
-  const alerts = {
-    on_online: body.on_online === true || body.on_online === 1,
-    on_offline: body.on_offline === true || body.on_offline === 1,
-    favorites_only: body.favorites_only === true || body.favorites_only === 1,
-  };
-  db.prepare('UPDATE users SET presence_alerts_json = ? WHERE id = ?').run(JSON.stringify(alerts), req.auth!.userId);
-  res.json({ ok: true, alerts });
-});
-
 
 // ---------- ACCOUNT ----------
 
@@ -11096,6 +11088,11 @@ app.get('/api/conversations/:id/media/export', requireAuth, (req: AuthedRequest,
   const userId = req.auth!.userId;
   if (!isMemberOf(req.params.id, userId)) {
     res.status(403).json({ error: 'Not a member of this conversation' });
+    return;
+  }
+  const exportChat = db.prepare('SELECT forwarding_locked FROM conversations WHERE id = ?').get(req.params.id) as { forwarding_locked?: number } | undefined;
+  if (!canForward(exportChat)) {
+    res.status(403).json({ error: 'Export is locked for this chat' });
     return;
   }
   const rows = db

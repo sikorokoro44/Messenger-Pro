@@ -1990,6 +1990,66 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         618: 'replaySafe refuses a repeated nonce and accepts a new one; src/lib/piece54.test.ts (Piece 54: key rotation, encrypted backup, recovery, forward secrecy and replay).',
       };
       const PIECE55_TESTED = new Set([73, 75, 77, 80, 81, 88, 90, 93, 98, 99, 100, 107, 109, 115, 121, 147, 148, 150, 213, 214, 227, 229, 230, 231, 232, 233, 234, 238, 239, 240, 244, 245, 260, 261, 271, 300, 323, 350, 386, 413, 535, 565, 581, 588, 590, 591, 592, 593, 595, 598, 603, 604, 606, 607, 632, 657, 658, 659, 660, 668, 674, 678, 690, 695, 696, 699, 742, 800, 951]);
+      const PIECE56_TESTED = new Set([84, 97, 101, 102, 103, 122, 171, 172, 175, 177, 218, 262, 264, 268, 269, 270, 283, 284, 285, 286, 290, 292, 293, 294, 295, 296, 298, 301, 309, 312, 314, 321, 328, 331, 332, 333, 352, 361, 393, 395, 572, 574, 575, 587, 601, 602, 608, 609, 612, 613, 614, 619, 620, 667, 670, 672, 687]);
+      const PIECE56_EVIDENCE: Record<number, string> = {
+        84: 'moderator may moderate content but cannot take admin actions; src/lib/piece56.test.ts (Piece 56: moderator may moderate content but cannot take admin account actions) and src/lib/messenger.test.ts (Social profiles, discovery, activity summaries, engagement and moderation).',
+        97: 'account export returns account, settings, contacts, messages and tasks as portable JSON; src/lib/routeHarness.test.ts (route harness account backup rows export portability and privacy read receipts).',
+        101: 'profile photo uploaded, saved on profile and served from /api/avatars/:id; src/lib/routeHarness.test.ts (route harness profile photo upload served from avatar route and privacy alert switches).',
+        102: 'avatar uploaded through /api/attachments/upload and saved by POST /api/auth/profile; src/lib/routeHarness.test.ts (route harness profile photo upload served from avatar route and privacy alert switches).',
+        103: 'prepareProfilePhoto crops the centre square, resizes to 512 and encodes JPEG; src/lib/piece56.test.ts (Piece 56: profile photo is cropped to the centre square at 512 JPEG).',
+        122: 'contact sync adds new contacts and updates changed ones; src/lib/routeHarness.test.ts (route harness contact sync updates contacts and activity counts by date).',
+        171: 'contact online alert switch saved by PUT /api/presence/alerts; src/lib/routeHarness.test.ts (route harness profile photo upload served from avatar route and privacy alert switches).',
+        172: 'contact offline alert switch saved by PUT /api/presence/alerts; src/lib/routeHarness.test.ts (route harness profile photo upload served from avatar route and privacy alert switches).',
+        175: 'favorites_only presence alert switch saved and kept with other switches; src/lib/routeHarness.test.ts (route harness profile photo upload served from avatar route and privacy alert switches).',
+        177: 'contact activity counts peer messages in date range and excludes outside range; src/lib/routeHarness.test.ts (route harness contact sync updates contacts and activity counts by date).',
+        218: 'read receipts turned off in privacy settings and read back; src/lib/routeHarness.test.ts (route harness account backup rows export portability and privacy read receipts).',
+        262: 'chat disappearing timer sets message expires_at and expired messages are withheld; src/lib/routeHarness.test.ts (route harness message expiry and disappearing timer).',
+        264: 'offline queue helpers and flush send queued items; src/lib/messenger.test.ts (offline queue helpers enqueue, remove, and parse safely; Offline queue resend after online sends once; Offline queue keeps insertion order).',
+        268: 'offline queue dedupes duplicate client ids, keeps waiting/failed state; src/lib/messenger.test.ts (offline queue helpers enqueue, remove, and parse safely; Offline queue duplicate client id is dropped by the server path; Offline queue hard failure is marked not sent).',
+        269: 'queue is per conversation, in order and survives reload; src/lib/messenger.test.ts (Offline queue keeps insertion order; Offline queue survives reload).',
+        270: 'queued messages send on flush and retry; src/lib/messenger.test.ts (Offline queue resend after online sends once; Offline queue retry sends again; Offline queue survives reload).',
+        283: 'chat filter today keeps chats with a message today; src/lib/piece56.test.ts (Piece 56: chat list activity filters keep today, week, month, custom range and muted chats).',
+        284: 'chat filter week keeps chats with activity this week; src/lib/piece56.test.ts (Piece 56: chat list activity filters keep today, week, month, custom range and muted chats).',
+        285: 'chat filter month keeps chats with activity this month; src/lib/piece56.test.ts (Piece 56: chat list activity filters keep today, week, month, custom range and muted chats).',
+        286: 'chat filter custom range keeps chats inside chosen dates; src/lib/piece56.test.ts (Piece 56: chat list activity filters keep today, week, month, custom range and muted chats).',
+        290: 'muted chat filter keeps muted conversations only; src/lib/piece56.test.ts (Piece 56: chat list activity filters keep today, week, month, custom range and muted chats).',
+        292: 'in-thread search returns matching message and focus query opens it; src/lib/routeHarness.test.ts (route harness search filters sender date filetype and in-thread focus).',
+        293: 'search sender filter keeps one sender; src/lib/routeHarness.test.ts (route harness search filters sender date filetype and in-thread focus).',
+        294: 'search date from/to filter drops outside messages; src/lib/routeHarness.test.ts (route harness search filters sender date filetype and in-thread focus).',
+        295: 'keyword search finds matching messages; src/lib/routeHarness.test.ts (route harness search filters sender date filetype and in-thread focus).',
+        296: 'file type search keeps images only; src/lib/routeHarness.test.ts (route harness search filters sender date filetype and in-thread focus).',
+        298: 'search result opens conversation and focus query returns the target message; src/lib/routeHarness.test.ts (route harness message search opens conversation; route harness search filters sender date filetype and in-thread focus).',
+        301: 'photo uploads through attachments endpoint and message carries the image attachment; src/lib/routeHarness.test.ts (route harness image video document voice messaging captions forwarding and downloads).',
+        309: 'image downloads from its attachment link; src/lib/routeHarness.test.ts (route harness image preview and download link; route harness image video document voice messaging captions forwarding and downloads).',
+        312: 'attachment text stored as message body caption; src/lib/routeHarness.test.ts (route harness image video document voice messaging captions forwarding and downloads).',
+        314: 'profile photo cropped to centre square before upload; src/lib/piece56.test.ts (Piece 56: profile photo is cropped to the centre square at 512 JPEG).',
+        321: 'video message created from uploaded video with playback info; src/lib/routeHarness.test.ts (route harness image video document voice messaging captions forwarding and downloads).',
+        328: 'poster image saved and returned by video info; src/lib/routeHarness.test.ts (route harness image video document voice messaging captions forwarding and downloads).',
+        331: 'video downloads from its attachment link; src/lib/routeHarness.test.ts (route harness image video document voice messaging captions forwarding and downloads).',
+        332: 'video message forwards with caption and attachment; src/lib/routeHarness.test.ts (route harness image video document voice messaging captions forwarding and downloads).',
+        333: 'photo, video and file message captions edited after sending; src/lib/routeHarness.test.ts (route harness image video document voice messaging captions forwarding and downloads).',
+        352: 'voice message downloads from its attachment link; src/lib/routeHarness.test.ts (route harness image video document voice messaging captions forwarding and downloads).',
+        361: 'document uploads through attachments endpoint with signed link and message; src/lib/routeHarness.test.ts (route harness image video document voice messaging captions forwarding and downloads).',
+        393: 'media library sorts newest message first; src/lib/routeHarness.test.ts (route harness media library sorts newest first filters kind and groups months).',
+        395: 'search filters by date and media library groups by month; src/lib/routeHarness.test.ts (route harness media library sorts newest first filters kind and groups months; route harness search filters sender date filetype and in-thread focus).',
+        572: 'community description stored and found in discovery search; src/lib/routeHarness.test.ts (route harness community description discovery roles moderators and channel subscription).',
+        574: 'community admin may create channels and change roles; src/lib/routeHarness.test.ts (route harness community description discovery roles moderators and channel subscription).',
+        575: 'community moderator may verify members, see requests, invite, see analytics and cannot create channels or change roles; src/lib/routeHarness.test.ts (route harness community description discovery roles moderators and channel subscription).',
+        587: 'channel subscription stored and member joins channel conversation; src/lib/routeHarness.test.ts (route harness community description discovery roles moderators and channel subscription).',
+        601: '1:1 text and attachment bytes encrypt on device with libsodium X25519 + XChaCha20-Poly1305 and store ciphertext only; src/lib/messenger.test.ts (E2EE: X25519 + XChaCha20-Poly1305 round trip, ciphertext only and wrong key failure; E2EE: server only validates and stores public keys, masks ciphertext previews and allows .enc uploads).',
+        602: 'crypto_box_keypair generates identity and device keys stored only locally; src/lib/piece56.test.ts (Piece 56: crypto uses libsodium and device keypairs only publish public keys) and src/lib/messenger.test.ts (E2EE: X25519 + XChaCha20-Poly1305 round trip, ciphertext only and wrong key failure).',
+        608: 'message encrypted with XChaCha20-Poly1305 and key wrapped per device, server stores ciphertext envelope; src/lib/messenger.test.ts (E2EE: X25519 + XChaCha20-Poly1305 round trip, ciphertext only and wrong key failure).',
+        609: 'encrypted bodies stored as ciphertext envelopes with masked previews and no private/plain columns; src/lib/messenger.test.ts (E2EE: server only validates and stores public keys, masks ciphertext previews and allows .enc uploads; E2EE SQL migration is additive, stores public keys only and locks RLS to service_role).',
+        612: 'key change detection warns on changed device or identity keys; src/lib/messenger.test.ts (E2EE: safety number is symmetric and peer key change detection covers changed, added and removed keys).',
+        613: 'new device key detected against snapshot; src/lib/messenger.test.ts (E2EE: safety number is symmetric and peer key change detection covers changed, added and removed keys).',
+        614: 'attachment bytes encrypted with XChaCha20-Poly1305 and wrong key fails; src/lib/messenger.test.ts (E2EE: X25519 + XChaCha20-Poly1305 round trip, ciphertext only and wrong key failure; Group media E2EE: encrypt/decrypt photo and removed member fails after rotation).',
+        619: 'tampered ciphertext and wrong keys fail Poly1305 authentication; src/lib/messenger.test.ts (E2EE: X25519 + XChaCha20-Poly1305 round trip, ciphertext only and wrong key failure).',
+        620: 'audited libsodium-wrappers-sumo functions used with no custom cipher; src/lib/piece56.test.ts (Piece 56: crypto uses libsodium and device keypairs only publish public keys).',
+        667: 'repeated OTP requests are refused with 429 otp_rate_limited; src/lib/routeHarness.test.ts (route harness OTP requests are rate limited for fifteen minutes).',
+        670: 'mirror tables enable row level security and grant only service_role; src/lib/messenger.test.ts (Durable SQL migration creates every mirror table and RLS denies browser roles; Every SQLite application table has a namespaced Supabase mirror definition; E2EE SQL migration is additive, stores public keys only and locks RLS to service_role).',
+        672: 'config check reports only name and boolean set flags, never a value; src/lib/routeHarness.test.ts (route harness security config check reports only set flags and export permission lock).',
+        687: 'locked chat export is refused before files leave the app; src/lib/routeHarness.test.ts (route harness security config check reports only set flags and export permission lock).',
+      };
       const PIECE55_EVIDENCE: Record<number, string> = {
         73: 'bad access token refused with 401; src/lib/routeHarness.test.ts (route harness auth guards and token failures).',
         75: 'failed refresh refused with 401; src/lib/routeHarness.test.ts (route harness auth guards and token failures).',
@@ -2075,7 +2135,7 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
         274: 'conversation member muted set to 1; src/lib/routeHarness.test.ts (route harness conversation muting).',
         275: 'conversation member muted set back to 0; src/lib/routeHarness.test.ts (route harness conversation unmuting).',
       };
-      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum) || PIECE50_TESTED.has(globalNum) || PIECE51_TESTED.has(globalNum) || PIECE52_TESTED.has(globalNum) || PIECE53_TESTED.has(globalNum) || PIECE54_TESTED.has(globalNum) || PIECE55_TESTED.has(globalNum)
+      const state: FeatureRegistryEntry['state'] = REAL_TESTED.has(globalNum) || BATCH2_TESTED.has(globalNum) || PIECE25_TESTED.has(globalNum) || PIECE27_TESTED.has(globalNum) || PIECE28_TESTED.has(globalNum) || PIECE33_TESTED.has(globalNum) || PIECE34_TESTED.has(globalNum) || PIECE35_TESTED.has(globalNum) || PIECE36_TESTED.has(globalNum) || PIECE37_TESTED.has(globalNum) || PIECE38_TESTED.has(globalNum) || PIECE39_TESTED.has(globalNum) || PIECE40_TESTED.has(globalNum) || PIECE41_TESTED.has(globalNum) || PIECE42_TESTED.has(globalNum) || PIECE43_TESTED.has(globalNum) || PIECE44_TESTED.has(globalNum) || PIECE45_TESTED.has(globalNum) || PIECE46_TESTED.has(globalNum) || PIECE47_TESTED.has(globalNum) || PIECE48_TESTED.has(globalNum) || PIECE49_TESTED.has(globalNum) || PIECE50_TESTED.has(globalNum) || PIECE51_TESTED.has(globalNum) || PIECE52_TESTED.has(globalNum) || PIECE53_TESTED.has(globalNum) || PIECE54_TESTED.has(globalNum) || PIECE55_TESTED.has(globalNum) || PIECE56_TESTED.has(globalNum)
         ? 'TESTED'
         : blockedReason
           ? 'MISSING'
@@ -2160,6 +2220,8 @@ export function buildFeatureRegistry(): FeatureRegistryEntry[] {
                 ? PIECE54_EVIDENCE[globalNum]
               : PIECE55_EVIDENCE[globalNum]
                 ? PIECE55_EVIDENCE[globalNum]
+              : PIECE56_EVIDENCE[globalNum]
+                ? PIECE56_EVIDENCE[globalNum]
               : mappedNote
                 ? mappedNote
                 : webAndroidNote

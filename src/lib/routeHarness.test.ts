@@ -13,6 +13,32 @@ mock.module('../../server/db', {
     db,
     initSchema: () => {
       db.exec(`
+        CREATE TABLE IF NOT EXISTS notes (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          content TEXT NOT NULL DEFAULT '',
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS backups (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          label TEXT NOT NULL,
+          encrypted_hash TEXT NOT NULL,
+          item_count INTEGER NOT NULL DEFAULT 0,
+          size_bytes INTEGER NOT NULL DEFAULT 0,
+          payload_json TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS community_requests (
+          id TEXT PRIMARY KEY,
+          community_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          note TEXT NOT NULL DEFAULT '',
+          decided_at TEXT,
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS users (
           id TEXT PRIMARY KEY,
           phone_e164 TEXT NOT NULL UNIQUE,
@@ -109,6 +135,7 @@ mock.module('../../server/db', {
           avatar_url TEXT,
           community_id TEXT,
           disappearing_ttl INTEGER NOT NULL DEFAULT 0,
+          forwarding_locked INTEGER NOT NULL DEFAULT 0,
           created_by TEXT NOT NULL,
           created_at TEXT NOT NULL
         );
@@ -290,6 +317,7 @@ mock.module('../../server/db', {
           last_seen_visibility TEXT NOT NULL DEFAULT 'contacts',
           profile_photo_visibility TEXT NOT NULL DEFAULT 'contacts',
           about_visibility TEXT NOT NULL DEFAULT 'contacts',
+          read_receipts INTEGER NOT NULL DEFAULT 1,
           screenshot_warning INTEGER NOT NULL DEFAULT 1,
           default_disappearing_ttl INTEGER NOT NULL DEFAULT 0,
           translate_incoming INTEGER NOT NULL DEFAULT 0,
@@ -350,7 +378,12 @@ mock.module('../../server/db', {
           expires_at TEXT,
           created_at TEXT NOT NULL,
           scan_status TEXT NOT NULL DEFAULT 'clean',
-          scan_engine TEXT NOT NULL DEFAULT 'builtin_magic_xss_sha256'
+          scan_engine TEXT NOT NULL DEFAULT 'builtin_magic_xss_sha256',
+          captions_url TEXT,
+          poster_url TEXT,
+          edit_json TEXT,
+          metadata_stripped INTEGER NOT NULL DEFAULT 0,
+          download_policy TEXT NOT NULL DEFAULT 'everyone'
         );
         CREATE TABLE IF NOT EXISTS quarantined_hashes (
           sha256 TEXT PRIMARY KEY,
@@ -3761,4 +3794,542 @@ test('route harness logout all revokes sessions', async () => {
   assert.equal(body.ok, true);
   const row: any = db.prepare('SELECT revoked_at FROM sessions WHERE id = ?').get('s_logout');
   assert.ok(row.revoked_at, 'session must be revoked');
+});
+let p56TokenCounter = 0;
+function useFreshToken56(): void {
+  const now = new Date().toISOString();
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  const sid = 's_p56_' + (++p56TokenCounter);
+  db.prepare('INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(sid, userId, 'hash_' + sid, 'P56Dev', 'web', '127.0.0.1', future, now);
+  token = signAccessToken({ sub: userId, sid, role: 'user' }, 900);
+}
+
+async function mkGroup56(title: string): Promise<string> {
+  const res = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, memberIds: ['u_peer'] }),
+  });
+  assert.ok([200, 201].includes(res.status), 'group creation must succeed');
+  return (await res.json()).conversationId;
+}
+
+test('route harness search filters sender date filetype and in-thread focus', async () => {
+  useFreshToken56();
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const stamp = Date.now();
+  const kw = 'kw' + stamp;
+  const now = new Date().toISOString();
+  const today = now.slice(0, 10);
+  const attId = 'att_search_' + stamp;
+  db.prepare('INSERT INTO attachments (id, uploader_id, filename, mime_type, size_bytes, storage_path, sha256, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(attId, userId, 'search.png', 'image/png', 10, 'search.png', 'sha_search', now);
+  const oldId = 'm_old_' + stamp;
+  const newId = 'm_new_' + stamp;
+  const picId = 'm_pic_' + stamp;
+  db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at) VALUES (?,?,?,?,?,?)')
+    .run(oldId, convId, 'u_peer', kw + '_old', 'text', '2020-01-01T00:00:00.000Z');
+  db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at) VALUES (?,?,?,?,?,?)')
+    .run(newId, convId, userId, kw + '_new', 'text', now);
+  db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, attachment_id, created_at) VALUES (?,?,?,?,?,?,?)')
+    .run(picId, convId, userId, kw + '_pic', 'image', attId, now);
+  const search = async (query: string) => {
+    const res = await fetch(url('/api/search?q=' + encodeURIComponent(kw) + query), { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(res.status, 200);
+    return (await res.json()).messages as Array<{ id: string }>;
+  };
+  const all = await search('');
+  const allIds = all.map((m) => m.id);
+  assert.ok(allIds.includes(oldId) && allIds.includes(newId) && allIds.includes(picId), 'keyword search finds every matching message');
+  const bySender = (await search('&senderId=u_peer')).map((m) => m.id);
+  assert.ok(bySender.includes(oldId));
+  assert.ok(!bySender.includes(newId) && !bySender.includes(picId), 'sender filter keeps one sender only');
+  const byDate = (await search(`&from=${today}&to=${today}`)).map((m) => m.id);
+  assert.ok(byDate.includes(newId) && byDate.includes(picId));
+  assert.ok(!byDate.includes(oldId), 'date filter drops messages outside the range');
+  const byType = (await search('&type=image')).map((m) => m.id);
+  assert.ok(byType.includes(picId));
+  assert.ok(!byType.includes(newId) && !byType.includes(oldId), 'file type filter keeps images only');
+
+  const threadRes = await fetch(url(`/api/conversations/${convId}/messages/search?q=${encodeURIComponent(kw)}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(threadRes.status, 200);
+  const threadIds = ((await threadRes.json()).messages || []).map((m: any) => m.id);
+  assert.ok(threadIds.includes(newId), 'in-thread search returns the matched message');
+  const focusRes = await fetch(url(`/api/conversations/${convId}/messages?limit=40&focus=${newId}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(focusRes.status, 200);
+  const focusIds = ((await focusRes.json()).messages || []).map((m: any) => m.id);
+  assert.ok(focusIds.includes(newId), 'focus query opens the target message');
+});
+
+test('route harness message expiry and disappearing timer', async () => {
+  useFreshToken56();
+  const convId = await mkGroup56('Expiry Group 56');
+  const patchRes = await fetch(url(`/api/conversations/${convId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ disappearing_ttl: 2 }),
+  });
+  assert.equal(patchRes.status, 200);
+  const convRow: any = db.prepare('SELECT disappearing_ttl FROM conversations WHERE id = ?').get(convId);
+  assert.equal(convRow.disappearing_ttl, 2, 'chat keeps its disappearing timer');
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'this message expires soon' }),
+  });
+  assert.equal(mRes.status, 201);
+  const msg: any = (await mRes.json()).message;
+  const row: any = db.prepare('SELECT expires_at FROM messages WHERE id = ?').get(msg.id);
+  assert.ok(row.expires_at, 'message carries an expiry time');
+  assert.ok(Date.parse(row.expires_at) > Date.now());
+  assert.ok(Date.parse(row.expires_at) <= Date.now() + 10_000);
+  db.prepare('UPDATE messages SET expires_at = ? WHERE id = ?').run('2020-01-01T00:00:00.000Z', msg.id);
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), { headers: { Authorization: `Bearer ${token}` } });
+  const listIds = ((await listRes.json()).messages || []).map((m: any) => m.id);
+  assert.ok(!listIds.includes(msg.id), 'expired messages are withheld');
+});
+
+test('route harness image video document voice messaging captions forwarding and downloads', async () => {
+  useFreshToken56();
+  const convId = await mkGroup56('Media Group 56');
+  const upload = async (filename: string, mimeType: string, text: string) => {
+    const res = await fetch(url('/api/attachments/upload'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename, mimeType, base64Data: Buffer.from(text).toString('base64') }),
+    });
+    assert.equal(res.status, 201, `${filename} upload must be accepted`);
+    return (await res.json()).attachment;
+  };
+  // Image message and caption.
+  const img = await upload(`pic56_${Date.now()}.png`, 'image/png', 'pngbytes56');
+  const imgRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'old image caption', msg_type: 'image', attachment_id: img.id }),
+  });
+  assert.equal(imgRes.status, 201);
+  const imgMsgId = (await imgRes.json()).message.id;
+  const imgDl = await fetch(url(img.download_url));
+  assert.equal(imgDl.status, 200);
+  assert.equal(await imgDl.text(), 'pngbytes56', 'image downloads from its attachment link');
+  const list1: any = await (await fetch(url(`/api/conversations/${convId}/messages`), { headers: { Authorization: `Bearer ${token}` } })).json();
+  const imgMsg = (list1.messages || []).find((m: any) => m.id === imgMsgId);
+  assert.ok(imgMsg && imgMsg.attachment && imgMsg.attachment.download_url, 'photo message shows image attachment');
+  assert.equal(imgMsg.body, 'old image caption', 'attachment text is stored as message body and caption');
+  const editRes = await fetch(url(`/api/messages/${imgMsgId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'new image caption' }),
+  });
+  assert.equal(editRes.status, 200, 'photo caption can be changed after sending');
+  // Video message, captions, poster, trim, forward and download.
+  const vid = await upload(`clip56_${Date.now()}.mp4`, 'video/mp4', 'videobytes56');
+  const capRes = await fetch(url(`/api/attachments/${vid.id}/captions`), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'en.vtt', url: 'https://example.com/en56.vtt' }),
+  });
+  assert.equal(capRes.status, 200);
+  assert.equal((await capRes.json()).format, 'vtt');
+  const posterRes = await fetch(url(`/api/attachments/${vid.id}/poster`), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: 'https://example.com/poster56.jpg' }),
+  });
+  assert.equal(posterRes.status, 200);
+  const infoRes = await fetch(url(`/api/media/video/info/${vid.id}`), { headers: { Authorization: `Bearer ${token}` } });
+  const info: any = await infoRes.json();
+  assert.equal(info.poster_url, 'https://example.com/poster56.jpg');
+  assert.equal(info.captions, 'https://example.com/en56.vtt');
+  assert.ok(info.playback && Array.isArray(info.speeds));
+  const vidMsgRes = await fetch(url('/api/media/video/message'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversation_id: convId, attachment_id: vid.id, start: 0, end: 5, duration: 10 }),
+  });
+  assert.equal(vidMsgRes.status, 201);
+  const vidMsgId = (await vidMsgRes.json()).message_id;
+  const vidEdit = await fetch(url(`/api/messages/${vidMsgId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'video caption changed' }),
+  });
+  assert.equal(vidEdit.status, 200, 'video caption can be changed after sending');
+  const vidDl = await fetch(url(vid.download_url));
+  assert.equal(vidDl.status, 200);
+  assert.equal(await vidDl.text(), 'videobytes56', 'video downloads from its attachment link');
+  const targetConv = await mkGroup56('Forward Target 56');
+  const fwdRes = await fetch(url('/api/messages/forward'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messageIds: [vidMsgId], targetConversationIds: [targetConv] }),
+  });
+  assert.ok([200, 201].includes(fwdRes.status));
+  const targetList: any = await (await fetch(url(`/api/conversations/${targetConv}/messages`), { headers: { Authorization: `Bearer ${token}` } })).json();
+  const fwd = (targetList.messages || []).find((m: any) => m.forwarded_from_id === vidMsgId);
+  assert.ok(fwd, 'forwarded video message is present');
+  assert.equal(fwd.body, 'video caption changed', 'forwarded video keeps its caption');
+  assert.equal(fwd.attachment_id, vid.id);
+  // Document upload, caption edit and download.
+  const doc = await upload(`report56_${Date.now()}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docxbytes56');
+  const docDl = await fetch(url(doc.download_url));
+  assert.equal(docDl.status, 200);
+  assert.equal(await docDl.text(), 'docxbytes56', 'document upload returns a signed download link');
+  const docRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'doc caption old', msg_type: 'document', attachment_id: doc.id }),
+  });
+  assert.equal(docRes.status, 201);
+  const docMsgId = (await docRes.json()).message.id;
+  const docEdit = await fetch(url(`/api/messages/${docMsgId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'doc caption new' }),
+  });
+  assert.equal(docEdit.status, 200, 'file caption can be changed after sending');
+  // Voice note download.
+  const voice = await upload(`voice56_${Date.now()}.mp3`, 'audio/mpeg', 'voicebytes56');
+  const voiceDl = await fetch(url(voice.download_url));
+  assert.equal(voiceDl.status, 200);
+  assert.equal(await voiceDl.text(), 'voicebytes56', 'voice message downloads from its attachment link');
+});
+
+test('route harness media library sorts newest first filters kind and groups months', async () => {
+  useFreshToken56();
+  const convId = await mkGroup56('Library Group 56');
+  const upload = async (filename: string, mimeType: string, text: string) => {
+    const res = await fetch(url('/api/attachments/upload'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename, mimeType, base64Data: Buffer.from(text).toString('base64') }),
+    });
+    return (await res.json()).attachment;
+  };
+  const img = await upload(`lib56_${Date.now()}.png`, 'image/png', 'libpng56');
+  const doc = await upload(`libdoc56_${Date.now()}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'libdoc56');
+  const send = async (body: string, type: string, attachment_id: string) => {
+    const res = await fetch(url(`/api/conversations/${convId}/messages`), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body, msg_type: type, attachment_id }),
+    });
+    assert.equal(res.status, 201);
+    return (await res.json()).message.id;
+  };
+  const imgMsgId = await send('library image', 'image', img.id);
+  const docMsgId = await send('library doc', 'document', doc.id);
+  db.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run('2026-12-20T10:00:00.000Z', imgMsgId);
+  db.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run('2026-11-15T10:00:00.000Z', docMsgId);
+  const mediaRes = await fetch(url(`/api/conversations/${convId}/media`), { headers: { Authorization: `Bearer ${token}` } });
+  const media: any = await mediaRes.json();
+  const items = media.items || [];
+  assert.equal(items.length, 2);
+  assert.equal(items[0].id, img.id, 'newest media comes first');
+  assert.equal(items[1].id, doc.id);
+  const keys = (media.groups || []).map((g: any) => g.key);
+  assert.ok(keys.includes('2026-12') && keys.includes('2026-11'), 'media is grouped by month');
+  assert.ok((media.groups || []).every((g: any) => typeof g.label === 'string' && g.label.length > 0));
+  const photoRes = await fetch(url(`/api/conversations/${convId}/media?kind=photo`), { headers: { Authorization: `Bearer ${token}` } });
+  const photoBody: any = await photoRes.json();
+  assert.equal(photoBody.kind, 'photo');
+  assert.equal((photoBody.items || []).length, 1);
+  assert.equal(photoBody.items[0].id, img.id, 'media library filters to one kind');
+});
+
+test('route harness contact sync updates contacts and activity counts by date', async () => {
+  useFreshToken56();
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO users (id, phone_e164, role, account_status, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('u_new56', '+26870000056', 'user', 'active', 'pknew', 1, now, now);
+  const sync1 = await fetch(url('/api/contacts/sync'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contacts: [
+      { id: 'u_peer', local_alias: 'Peer Alias', category: 'friends', is_favorite: 1 },
+      { id: 'u_new56', local_alias: 'New Alias', category: 'work' },
+    ] }),
+  });
+  assert.equal(sync1.status, 200);
+  const body1: any = await sync1.json();
+  const actions1 = Object.fromEntries((body1.results || []).map((r: any) => [r.id, r.action]));
+  assert.ok(['added', 'updated'].includes(actions1.u_peer));
+  assert.equal(actions1.u_new56, 'added', 'a new contact is added in the same sync request');
+  const sync2 = await fetch(url('/api/contacts/sync'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contacts: [{ id: 'u_peer', local_alias: 'Peer Alias Updated', category: 'friends', is_favorite: 1 }] }),
+  });
+  const body2: any = await sync2.json();
+  assert.equal(body2.results[0].action, 'updated', 'a changed contact is updated');
+  const peerRow: any = db.prepare('SELECT local_alias FROM contacts WHERE owner_id = ? AND contact_user_id = ?').get(userId, 'u_peer');
+  assert.equal(peerRow.local_alias, 'Peer Alias Updated');
+  // Contact activity from a recent peer message, plus a bounded date range.
+  const convId = await mkGroup56('Activity Group 56');
+  const msgRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'hello from me for activity' }),
+  });
+  assert.equal(msgRes.status, 201);
+  db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at) VALUES (?,?,?,?,?,?)')
+    .run('m_act_peer_56', convId, 'u_peer', 'peer activity message', 'text', now);
+  const actRes = await fetch(url('/api/contacts/activity?from=2020-01-01&to=2030-01-01'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(actRes.status, 200);
+  const act: any = await actRes.json();
+  assert.equal(act.range.from, '2020-01-01');
+  assert.ok(Number(act.frequency.u_peer) >= 1, 'contact activity counts peer messages in range');
+  const emptyRes = await fetch(url('/api/contacts/activity?from=2010-01-01&to=2011-01-01'), { headers: { Authorization: `Bearer ${token}` } });
+  const emptyAct: any = await emptyRes.json();
+  assert.ok(!emptyAct.frequency.u_peer, 'date range excludes messages outside it');
+});
+
+test('route harness account backup rows export portability and privacy read receipts', async () => {
+  useFreshToken56();
+  const bRes = await fetch(url('/api/backups'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label: 'Piece 56 Backup' }),
+  });
+  assert.equal(bRes.status, 201);
+  const bId = (await bRes.json()).id;
+  const listRes = await fetch(url('/api/backups'), { headers: { Authorization: `Bearer ${token}` } });
+  const listBody: any = await listRes.json();
+  assert.ok((listBody.backups || []).some((b: any) => b.id === bId), 'backup rows are listed');
+  const expRes = await fetch(url('/api/auth/export'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(expRes.status, 200);
+  const exp: any = await expRes.json();
+  for (const key of ['account', 'settings', 'contacts', 'messages', 'tasks']) {
+    assert.ok(key in exp, `portable export includes ${key}`);
+  }
+  assert.ok(Array.isArray(exp.messages) && Array.isArray(exp.contacts));
+  const offRes = await fetch(url('/api/privacy'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ read_receipts: false }),
+  });
+  assert.equal(offRes.status, 200);
+  const offBody: any = await offRes.json();
+  assert.equal(offBody.settings.read_receipts, false, 'read receipts can be turned off');
+  const getRes = await fetch(url('/api/privacy'), { headers: { Authorization: `Bearer ${token}` } });
+  const getBody: any = await getRes.json();
+  assert.equal(getBody.settings.read_receipts, false);
+  await fetch(url('/api/privacy'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ read_receipts: true }),
+  });
+});
+
+test('route harness profile photo upload served from avatar route and privacy alert switches', async () => {
+  useFreshToken56();
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: `avatar56_${Date.now()}.jpg`, mimeType: 'image/jpeg', base64Data: Buffer.from('avatarbytes56').toString('base64') }),
+  });
+  assert.equal(upRes.status, 201);
+  const attId = (await upRes.json()).attachment.id;
+  const profileRes = await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: 'Test User', avatar_url: `/api/avatars/${attId}` }),
+  });
+  assert.equal(profileRes.status, 200);
+  assert.equal((await profileRes.json()).user.avatar_url, `/api/avatars/${attId}`, 'avatar is saved through the profile route');
+  const avRes = await fetch(url(`/api/avatars/${attId}`));
+  assert.equal(avRes.status, 200);
+  assert.equal(await avRes.text(), 'avatarbytes56', 'profile photo is served at /api/avatars/:id');
+  // Presence alert switches all round-trip through the reachable route.
+  const alertsRes = await fetch(url('/api/presence/alerts'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ on_online: true, on_offline: true, favorites_only: true }),
+  });
+  assert.equal(alertsRes.status, 200);
+  const alertsBody: any = await alertsRes.json();
+  assert.equal(alertsBody.alerts.on_online, true, 'contact online alert switch is saved');
+  assert.equal(alertsBody.alerts.on_offline, true, 'contact offline alert switch is saved');
+  assert.equal(alertsBody.alerts.favorites_only, true, 'favorite-only presence alerts are saved');
+  const mergedRes = await fetch(url('/api/presence/alerts'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ return_online: true, status_change: true }),
+  });
+  const merged: any = await mergedRes.json();
+  assert.equal(merged.alerts.on_online, true, 'existing alert switches are kept when another switch changes');
+  assert.equal(merged.alerts.return_online, true);
+});
+
+test('route harness community description discovery roles moderators and channel subscription', async () => {
+  useFreshToken56();
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO users (id, phone_e164, role, account_status, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('u_third', '+26870000002', 'user', 'active', 'pk3', 1, now, now);
+  const name = 'RoleComm56_' + Date.now();
+  const descWord = 'discdesc56_' + Date.now();
+  const cRes = await fetch(url('/api/communities'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, description: 'About ' + descWord, is_public: true }),
+  });
+  assert.equal(cRes.status, 201);
+  const communityId = (await cRes.json()).communityId;
+  const searchRes = await fetch(url(`/api/communities/search?q=${encodeURIComponent(descWord)}`), { headers: { Authorization: `Bearer ${token}` } });
+  const searchBody: any = await searchRes.json();
+  assert.ok((searchBody.communities || []).some((c: any) => c.id === communityId && c.description.includes(descWord)), 'community description is shown in discovery');
+  for (const uid of ['u_peer', 'u_third']) {
+    db.prepare("INSERT OR IGNORE INTO community_members (community_id, user_id, role, status, verified, joined_at) VALUES (?,?,?,?,0,?)")
+      .run(communityId, uid, 'member', 'approved', now);
+  }
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  db.prepare('INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('s_peer_56', 'u_peer', 'hash_peer_56', 'PeerDev', 'web', '127.0.0.1', future, now);
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: 's_peer_56', role: 'user' }, 900);
+  const adminRoleRes = await fetch(url(`/api/communities/${communityId}/members/u_peer/role`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'admin' }),
+  });
+  assert.equal(adminRoleRes.status, 200);
+  assert.equal((await adminRoleRes.json()).role, 'admin');
+  const adminChannel = await fetch(url(`/api/communities/${communityId}/channels`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Admin News 56', description: 'made by admin' }),
+  });
+  assert.equal(adminChannel.status, 201, 'community administrator may create channels');
+  const adminChanId = (await adminChannel.json()).channelId;
+  const adminChange = await fetch(url(`/api/communities/${communityId}/members/u_third/role`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'moderator' }),
+  });
+  assert.equal(adminChange.status, 200, 'community administrator may change roles');
+  assert.equal((await adminChange.json()).role, 'moderator');
+  // Channel subscription joins the member to the channel conversation.
+  const subRes = await fetch(url(`/api/communities/${communityId}/channels/${adminChanId}/subscribe`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ level: 'all' }),
+  });
+  assert.equal(subRes.status, 200);
+  assert.equal((await subRes.json()).subscribed, true);
+  const subRow: any = db.prepare('SELECT notify_level FROM community_channel_subs WHERE channel_id = ? AND user_id = ?').get(adminChanId, 'u_peer');
+  assert.equal(subRow.notify_level, 'all');
+  const chanMember: any = db.prepare('SELECT 1 AS ok FROM conversation_members WHERE conversation_id = ? AND user_id = ?').get(adminChanId, 'u_peer');
+  assert.ok(chanMember, 'channel member joins the channel conversation');
+  // Demote peer to moderator and check moderator powers.
+  const demote = await fetch(url(`/api/communities/${communityId}/members/u_peer/role`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'moderator' }),
+  });
+  assert.equal(demote.status, 200);
+  assert.equal((await demote.json()).role, 'moderator');
+  const verifyRes = await fetch(url(`/api/communities/${communityId}/members/u_third/verify`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(verifyRes.status, 200, 'moderator may verify members');
+  assert.equal((await verifyRes.json()).verified, true);
+  const requestsRes = await fetch(url(`/api/communities/${communityId}/requests`), { headers: { Authorization: `Bearer ${peerToken}` } });
+  assert.equal(requestsRes.status, 200, 'moderator may see requests');
+  const inviteRes = await fetch(url(`/api/communities/${communityId}/invites`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ base_url: 'http://example.com' }),
+  });
+  assert.equal(inviteRes.status, 200, 'moderator may invite');
+  const analyticsRes = await fetch(url(`/api/communities/${communityId}/analytics`), { headers: { Authorization: `Bearer ${peerToken}` } });
+  assert.equal(analyticsRes.status, 200, 'moderator may see analytics');
+  const moderatorChannel = await fetch(url(`/api/communities/${communityId}/channels`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Should Fail 56' }),
+  });
+  assert.equal(moderatorChannel.status, 403, 'moderator may not create channels');
+  const moderatorRole = await fetch(url(`/api/communities/${communityId}/members/u_third/role`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'admin' }),
+  });
+  assert.equal(moderatorRole.status, 403, 'moderator may not change roles');
+});
+
+test('route harness security config check reports only set flags and export permission lock', async () => {
+  useFreshToken56();
+  const cfgRes = await fetch(url('/api/security/config-check'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(cfgRes.status, 200);
+  const cfg: any = await cfgRes.json();
+  assert.equal(cfg.secrets_in_repo, false);
+  assert.ok(Array.isArray(cfg.configured) && cfg.configured.length > 0);
+  for (const entry of cfg.configured) {
+    assert.deepEqual(Object.keys(entry).sort(), ['name', 'set'], 'config check reports only the name and a boolean');
+    assert.equal(typeof entry.name, 'string');
+    assert.equal(typeof entry.set, 'boolean');
+  }
+  const cfgText = JSON.stringify(cfg);
+  if (process.env.SESSION_SECRET) {
+    assert.ok(!cfgText.includes(process.env.SESSION_SECRET), 'config check never returns a secret value');
+  }
+  const convId = await mkGroup56('Export Lock Group 56');
+  const upRes = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: `export56_${Date.now()}.png`, mimeType: 'image/png', base64Data: Buffer.from('exportbytes56').toString('base64') }),
+  });
+  const attId = (await upRes.json()).attachment.id;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'export file', msg_type: 'image', attachment_id: attId }),
+  });
+  assert.equal(mRes.status, 201);
+  const lockRes = await fetch(url(`/api/chats/${convId}/forwarding-lock`), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ locked: true }),
+  });
+  assert.equal(lockRes.status, 200);
+  const lockedExport = await fetch(url(`/api/conversations/${convId}/media/export`), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(lockedExport.status, 403, 'locked chat export is refused before the chat leaves the app');
+  await fetch(url(`/api/chats/${convId}/forwarding-lock`), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ locked: false }),
+  });
+  const openExport = await fetch(url(`/api/conversations/${convId}/media/export`), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(openExport.status, 200);
+  const openBody: any = await openExport.json();
+  assert.ok((openBody.files || []).some((f: any) => f.id === attId));
+});
+
+test('route harness OTP requests are rate limited for fifteen minutes', async () => {
+  let limited: any = null;
+  for (let i = 0; i < 12; i += 1) {
+    const res = await fetch(url('/api/auth/otp/request'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: '+26871234567' }),
+    });
+    if (res.status === 429) {
+      limited = await res.json();
+      break;
+    }
+  }
+  assert.ok(limited, 'repeated code requests for one number must be refused');
+  assert.equal(limited.code, 'otp_rate_limited');
 });
