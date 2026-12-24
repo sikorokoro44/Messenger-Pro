@@ -2974,6 +2974,122 @@ test('route harness conversation unmuting', async () => {
   assert.equal(row.muted, 0);
 });
 
+test('route harness suggested contacts', async () => {
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO users (id, phone_e164, display_name, role, account_status, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run('u_sugg', '+26879990001', 'Suggestion Target', 'user', 'active', 'pk9', 1, now, now);
+  db.prepare('INSERT OR IGNORE INTO conversations (id, type, title, created_by, created_at) VALUES (?,?,?,?,?)')
+    .run('c_sugg', 'group', 'Common Group', userId, now);
+  db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, last_read_at, joined_at) VALUES (?,?,?,?,?)')
+    .run('c_sugg', userId, 'owner', now, now);
+  db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, last_read_at, joined_at) VALUES (?,?,?,?,?)')
+    .run('c_sugg', 'u_sugg', 'member', now, now);
+  const res = await fetch(url('/api/contacts/suggested'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  const found = body.suggestions.find((row: any) => row.user_id === 'u_sugg');
+  assert.ok(found, 'shared-group user must be suggested');
+  assert.equal(found.name, 'Suggestion Target');
+  assert.equal(found.score, 3);
+  assert.equal(found.reason, '1 group in common');
+  // Someone with no shared group and no shared contact is not suggested.
+  db.prepare('INSERT OR IGNORE INTO users (id, phone_e164, display_name, role, account_status, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run('u_lonely', '+26879990002', 'Lonely Person', 'user', 'active', 'pk10', 1, now, now);
+  const res2 = await fetch(url('/api/contacts/suggested'), { headers: { Authorization: `Bearer ${token}` } });
+  const body2: any = await res2.json();
+  assert.equal(body2.suggestions.some((row: any) => row.user_id === 'u_lonely'), false);
+});
+
+test('route harness newer message loading', async () => {
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO conversations (id, type, title, created_by, created_at) VALUES (?,?,?,?,?)')
+    .run('c_210', 'group', 'Paging check', userId, now);
+  db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, last_read_at, joined_at) VALUES (?,?,?,?,?)')
+    .run('c_210', userId, 'owner', now, now);
+  const base = Date.now();
+  const insert = db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, created_at) VALUES (?,?,?,?,?,?)');
+  insert.run('m_210_a', 'c_210', 'u_peer', 'older', 'text', new Date(base - 2000).toISOString());
+  insert.run('m_210_b', 'c_210', 'u_peer', 'newer one', 'text', new Date(base - 1000).toISOString());
+  insert.run('m_210_c', 'c_210', 'u_peer', 'newest one', 'text', new Date(base).toISOString());
+  const res = await fetch(url('/api/chats/c_210/messages/after/m_210_a'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.deepEqual(body.messages.map((m: any) => m.id), ['m_210_b', 'm_210_c']);
+  assert.equal(body.messages.some((m: any) => m.id === 'm_210_a'), false);
+});
+
+test('route harness birthday notifications', async () => {
+  const today = new Date();
+  const now = today.toISOString();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  db.prepare('INSERT OR IGNORE INTO users (id, phone_e164, display_name, role, account_status, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run('u_bday', '+26879990003', 'Birthday Friend', 'user', 'active', 'pk11', 1, now, now);
+  db.prepare('INSERT OR REPLACE INTO contacts (owner_id, contact_user_id, birthday, created_at) VALUES (?,?,?,?)')
+    .run(userId, 'u_bday', `1990-${month}-${day}`, now);
+  const res = await fetch(url('/api/birthdays/today'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.deepEqual(body.names, ['Birthday Friend']);
+  assert.match(body.reminder, /birthday today/);
+  const notifyRes = await fetch(url('/api/birthdays/notify'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(notifyRes.status, 200);
+  const notifyBody: any = await notifyRes.json();
+  assert.equal(notifyBody.notified, true);
+  const row: any = db.prepare("SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND category = 'birthday'").get(userId);
+  assert.ok(row.c >= 1, 'a birthday notification must be stored');
+});
+
+test('route harness contact invitation', async () => {
+  const res = await fetch(url('/api/contacts/invite'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: '+26870000001', base_url: 'https://messenger-pro-web.onrender.com' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.phone, '+26870000001');
+  assert.match(body.invite_link, /^https:\/\/messenger-pro-web\.onrender\.com/);
+  assert.match(body.profile_link, /^https:\/\/messenger-pro-web\.onrender\.com/);
+});
+
+test('route harness conversation export', async () => {
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO conversations (id, type, title, created_by, created_at) VALUES (?,?,?,?,?)')
+    .run('c_299', 'group', 'Export check', userId, now);
+  db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, last_read_at, joined_at) VALUES (?,?,?,?,?)')
+    .run('c_299', userId, 'owner', now, now);
+  db.prepare('INSERT INTO attachments (id, uploader_id, filename, mime_type, size_bytes, storage_path, sha256, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('a_299', userId, 'holiday.jpg', 'image/jpeg', 1234, '/tmp/holiday.jpg', 'sha299', now);
+  db.prepare('INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, attachment_id, created_at) VALUES (?,?,?,?,?,?,?)')
+    .run('m_299', 'c_299', userId, 'photo', 'image', 'a_299', now);
+  const res = await fetch(url('/api/conversations/c_299/media/export'), { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.manifest.count, 1);
+  assert.equal(body.files.length, 1);
+  assert.equal(body.files[0].name, 'holiday.jpg');
+  assert.match(body.files[0].url, /^\/api\/attachments\/a_299/);
+});
+
+test('route harness profile customization', async () => {
+  const res = await fetch(url('/api/auth/profile'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: 'Custom Name', bio: 'My new bio' }),
+  });
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.user.display_name, 'Custom Name');
+  const row: any = db.prepare('SELECT display_name, bio FROM users WHERE id = ?').get(userId);
+  assert.equal(row.display_name, 'Custom Name');
+  assert.equal(row.bio, 'My new bio');
+});
+
 test('route harness logout all revokes sessions', async () => {
   // re-create a fresh session so prior revocations do not block this test
   const now = new Date().toISOString();
