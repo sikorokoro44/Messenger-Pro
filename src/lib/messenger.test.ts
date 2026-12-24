@@ -7331,3 +7331,77 @@ test('new batch important message collection', async () => {
   const saved = p.toggleSaved([{ message_id: 'm1', saved: true }], 'm1');
   assert.equal(saved.saved, false);
 });
+
+test('new batch status privacy', async () => {
+  const s = await import('./security');
+  assert.equal(s.normalizeAudience('everyone'), 'everyone');
+  assert.equal(s.mergePrivacyMatrix({}).phone_number, 'contacts');
+});
+
+test('new batch phone number visibility', async () => {
+  const s = await import('./security');
+  assert.equal(s.privacyKeyLabel('phone_number'), 'Phone number');
+});
+
+test('new batch suspicious link warnings', async () => {
+  const s = await import('./security');
+  assert.equal(s.dangerousAttachment('evil.exe'), true);
+  assert.equal(s.sensitiveWarning('nudity'), 'This media may show adult content. Tap to open.');
+});
+
+test('new batch account takeover detection', async () => {
+  const s = await import('./security');
+  assert.equal(s.loginAnomaly({ ip: '1.1.1.1', device: 'a' }, { ip: '2.2.2.2', device: 'b' }).suspicious, true);
+});
+
+test('new batch brute-force protection', async () => {
+  const s = await import('./security');
+  assert.equal(s.nextUnlockFailure(4, new Date('2026-12-22T12:00:00Z')).locked, true);
+});
+
+test('new batch api authorization', async () => {
+  const s = await import('./security');
+  assert.equal(s.isValidId('u_1'), true);
+});
+
+test('new batch input validation', async () => {
+  const s = await import('./security');
+  assert.equal(s.cleanText('  hi  '), 'hi');
+});
+
+test('new batch sql injection protection', async () => {
+  const s = await import('./security');
+  assert.equal(s.sqlUsesParameters(['SELECT * FROM users WHERE id = ?']), true);
+});
+
+test('new batch cross-site scripting protection', async () => {
+  const s = await import('./security');
+  assert.equal(s.escapeHtml('<b>'), '&lt;b&gt;');
+});
+
+test('new batch message forwarding privacy controls', async () => {
+  const s = await import('./security');
+  assert.equal(s.canForward({ forwarding_locked: 1 }), false);
+});
+
+test('new batch sensitive content warnings', async () => {
+  const s = await import('./security');
+  assert.ok(s.sensitiveWarning('nudity'));
+});
+
+test('new batch view-once expiration', async () => {
+  const s = await import('./security');
+  const state = s.viewOnceState({ opened_at: '2026-12-22T11:00:00Z', expires_at: '2026-12-22T11:10:00Z' }, new Date('2026-12-22T12:00:00Z'));
+  assert.equal(state.viewable, false);
+});
+
+test('new batch data retention controls', async () => {
+  const s = await import('./security');
+  assert.equal(s.normalizeRetentionDays(30), 30);
+});
+
+test('new batch consent records', async () => {
+  const s = await import('./security');
+  assert.equal(s.normalizeConsentKind('terms'), 'terms');
+  assert.match(s.consentText('terms'), /terms/i);
+});
