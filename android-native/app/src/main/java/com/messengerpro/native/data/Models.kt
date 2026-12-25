@@ -290,4 +290,15 @@ data class TaskRecord(
 data class TasksResponse(val tasks: List<TaskRecord> = emptyList())
 
 @Serializable
+data class CallRoomSummary(
+    val id: String = "",
+    val hostId: String? = null,
+    val participantCount: Int = 0,
+    val callType: String = "video",
+)
+
+@Serializable
+data class CallRoomsResponse(val rooms: List<CallRoomSummary> = emptyList())
+
+@Serializable
 data class SettingsResponse(val settings: UserSettings)
