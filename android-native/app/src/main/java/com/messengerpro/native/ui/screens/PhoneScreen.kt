@@ -32,6 +32,8 @@ import com.messengerpro.app.data.OtpRequest
 import com.messengerpro.app.data.OtpRequestResponse
 import com.messengerpro.app.data.SessionStore
 import kotlinx.coroutines.delay
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -102,7 +104,7 @@ fun PhoneScreen(session: SessionStore, onOtpSent: (String, String) -> Unit) {
                 loading = true; error = null; waking = false
                 scope.launch {
                     try {
-                        val signInBody = Api.json.encodeToString(OtpRequest(dialCode, national, name.ifBlank { null }, purpose = "signin"))
+                        val signInBody = Api.json.encodeToString(OtpRequest(dialCode, national, name.takeIf { it.isNotBlank() }, purpose = "signin"))
                         val resp = postWithRetry(session, "/api/auth/otp/request", signInBody, onWaking = { waking = true })
                         val parsed = Api.json.decodeFromString<OtpRequestResponse>(resp)
                         onOtpSent(parsed.otpId, parsed.phoneE164)
@@ -110,7 +112,7 @@ fun PhoneScreen(session: SessionStore, onOtpSent: (String, String) -> Unit) {
                         val message = e.message ?: "Request failed"
                         if (message.contains("account_not_found", ignoreCase = true)) {
                             try {
-                                val registerBody = Api.json.encodeToString(OtpRequest(dialCode, national, name.ifBlank { null }))
+                                val registerBody = Api.json.encodeToString(OtpRequest(dialCode, national, name.takeIf { it.isNotBlank() }))
                                 val resp = postWithRetry(session, "/api/auth/otp/request", registerBody, onWaking = { waking = true })
                                 val parsed = Api.json.decodeFromString<OtpRequestResponse>(resp)
                                 onOtpSent(parsed.otpId, parsed.phoneE164)

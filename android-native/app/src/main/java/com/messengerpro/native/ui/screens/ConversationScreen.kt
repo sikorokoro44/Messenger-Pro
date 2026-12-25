@@ -46,6 +46,7 @@ import com.messengerpro.app.data.SessionStore
 import com.messengerpro.app.data.WebSocketClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
