@@ -1,1 +1,105 @@
-cGFja2FnZSBjb20ubWVzc2VuZ2VycHJvLm5hdGl2ZS51aS5zY3JlZW5zCgppbXBvcnQgYW5kcm9pZHguY29tcG9zZS5mb3VuZGF0aW9uLmxheW91dC5BcnJhbmdlbWVudAppbXBvcnQgYW5kcm9pZHguY29tcG9zZS5mb3VuZGF0aW9uLmxheW91dC5Db2x1bW4KaW1wb3J0IGFuZHJvaWR4LmNvbXBvc2UuZm91bmRhdGlvbi5sYXlvdXQuU3BhY2VyCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLmZvdW5kYXRpb24ubGF5b3V0LmZpbGxNYXhTaXplCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLmZvdW5kYXRpb24ubGF5b3V0LmZpbGxNYXhXaWR0aAppbXBvcnQgYW5kcm9pZHguY29tcG9zZS5mb3VuZGF0aW9uLmxheW91dC5oZWlnaHQKaW1wb3J0IGFuZHJvaWR4LmNvbXBvc2UuZm91bmRhdGlvbi5sYXlvdXQucGFkZGluZwppbXBvcnQgYW5kcm9pZHguY29tcG9zZS5tYXRlcmlhbDMuQnV0dG9uCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLm1hdGVyaWFsMy5DaXJjdWxhclByb2dyZXNzSW5kaWNhdG9yCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLm1hdGVyaWFsMy5Ecm9wZG93bk1lbnVJdGVtCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLm1hdGVyaWFsMy5FeHBlcmltZW50YWxNYXRlcmlhbDNBcGkKaW1wb3J0IGFuZHJvaWR4LmNvbXBvc2UubWF0ZXJpYWwzLkRyb3Bkb3duTWVudQppbXBvcnQgYW5kcm9pZHguY29tcG9zZS5tYXRlcmlhbDMuRXhwb3NlZERyb3Bkb3duTWVudUJveAppbXBvcnQgYW5kcm9pZHguY29tcG9zZS5tYXRlcmlhbDMuRXhwb3NlZERyb3Bkb3duTWVudURlZmF1bHRzCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLm1hdGVyaWFsMy5NYXRlcmlhbFRoZW1lCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLm1hdGVyaWFsMy5PdXRsaW5lZFRleHRGaWVsZAppbXBvcnQgYW5kcm9pZHguY29tcG9zZS5tYXRlcmlhbDMuVGV4dAppbXBvcnQgYW5kcm9pZHguY29tcG9zZS5ydW50aW1lLkNvbXBvc2FibGUKaW1wb3J0IGFuZHJvaWR4LmNvbXBvc2UucnVudGltZS5nZXRWYWx1ZQppbXBvcnQgYW5kcm9pZHguY29tcG9zZS5ydW50aW1lLm11dGFibGVTdGF0ZU9mCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLnJ1bnRpbWUucmVtZW1iZXIKaW1wb3J0IGFuZHJvaWR4LmNvbXBvc2UucnVudGltZS5yZW1lbWJlckNvcm91dGluZVNjb3BlCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLnJ1bnRpbWUuc2V0VmFsdWUKaW1wb3J0IGFuZHJvaWR4LmNvbXBvc2UudWkuQWxpZ25tZW50CmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLnVpLk1vZGlmaWVyCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLnVpLnRleHQuaW5wdXQuS2V5Ym9hcmRUeXBlCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLnVpLnVuaXQuZHAKaW1wb3J0IGNvbS5tZXNzZW5nZXJwcm8ubmF0aXZlLmRhdGEuQXBpCmltcG9ydCBjb20ubWVzc2VuZ2VycHJvLm5hdGl2ZS5kYXRhLk90cFJlcXVlc3RSZXNwb25zZQppbXBvcnQgY29tLm1lc3NlbmdlcnByby5uYXRpdmUuZGF0YS5TZXNzaW9uU3RvcmUKaW1wb3J0IGtvdGxpbnguY29yb3V0aW5lcy5sYXVuY2gKaW1wb3J0IGtvdGxpbnguc2VyaWFsaXphdGlvbi5qc29uLkpzb24KaW1wb3J0IGtvdGxpbnguc2VyaWFsaXphdGlvbi5lbmNvZGVUb1N0cmluZwppbXBvcnQga290bGlueC5zZXJpYWxpemF0aW9uLlNlcmlhbGl6YWJsZQoKQFNlcmlhbGl6YWJsZQpwcml2YXRlIGRhdGEgY2xhc3MgT3RwUmVxKHZhbCBkaWFsQ29kZTogU3RyaW5nLCB2YWwgbmF0aW9uYWxOdW1iZXI6IFN0cmluZywgdmFsIGRpc3BsYXlOYW1lOiBTdHJpbmc/ID0gbnVsbCwgdmFsIHRlc3RNb2RlOiBCb29sZWFuID0gZmFsc2UsIHZhbCBwdXJwb3NlOiBTdHJpbmc/ID0gbnVsbCkKCkBPcHRJbihFeHBlcmltZW50YWxNYXRlcmlhbDNBcGk6OmNsYXNzKQpAQ29tcG9zYWJsZQpmdW4gUGhvbmVTY3JlZW4oc2Vzc2lvbjogU2Vzc2lvblN0b3JlLCBvbk90cFNlbnQ6IChTdHJpbmcsIFN0cmluZykgLT4gVW5pdCkgewogICAgdmFyIGRpYWxDb2RlIGJ5IHJlbWVtYmVyIHsgbXV0YWJsZVN0YXRlT2YoIisyNjgiKSB9CiAgICB2YXIgbmF0aW9uYWwgYnkgcmVtZW1iZXIgeyBtdXRhYmxlU3RhdGVPZigiIikgfQogICAgdmFyIG5hbWUgYnkgcmVtZW1iZXIgeyBtdXRhYmxlU3RhdGVPZigiIikgfQogICAgdmFyIGxvYWRpbmcgYnkgcmVtZW1iZXIgeyBtdXRhYmxlU3RhdGVPZihmYWxzZSkgfQogICAgdmFyIGVycm9yIGJ5IHJlbWVtYmVyIHsgbXV0YWJsZVN0YXRlT2Y8U3RyaW5nPz4obnVsbCkgfQogICAgdmFyIGV4cGFuZGVkIGJ5IHJlbWVtYmVyIHsgbXV0YWJsZVN0YXRlT2YoZmFsc2UpIH0KICAgIHZhbCBzY29wZSA9IHJlbWVtYmVyQ29yb3V0aW5lU2NvcGUoKQogICAgdmFsIGNvZGVzID0gbGlzdE9mKCIrMjY4IiwgIisyNyIsICIrMjU0IiwgIisyNTUiLCAiKzI1NiIsICIrMjM0IiwgIisxIiwgIis0NCIpCgogICAgQ29sdW1uKAogICAgICAgIG1vZGlmaWVyID0gTW9kaWZpZXIuZmlsbE1heFNpemUoKS5wYWRkaW5nKDI0LmRwKSwKICAgICAgICB2ZXJ0aWNhbEFycmFuZ2VtZW50ID0gQXJyYW5nZW1lbnQuQ2VudGVyLAogICAgICAgIGhvcml6b250YWxBbGlnbm1lbnQgPSBBbGlnbm1lbnQuQ2VudGVySG9yaXpvbnRhbGx5LAogICAgKSB7CiAgICAgICAgVGV4dCgiTWVzc2VuZ2VyIFBybyIsIHN0eWxlID0gTWF0ZXJpYWxUaGVtZS50eXBvZ3JhcGh5LmhlYWRsaW5lTWVkaXVtLCBjb2xvciA9IE1hdGVyaWFsVGhlbWUuY29sb3JTY2hlbWUucHJpbWFyeSkKICAgICAgICBTcGFjZXIoTW9kaWZpZXIuaGVpZ2h0KDQuZHApKQogICAgICAgIFRleHQoIkNoYXQgZnJlZWx5LiBTdGF5IGNvbm5lY3RlZC4iLCBzdHlsZSA9IE1hdGVyaWFsVGhlbWUudHlwb2dyYXBoeS5ib2R5TWVkaXVtLCBjb2xvciA9IE1hdGVyaWFsVGhlbWUuY29sb3JTY2hlbWUub25TdXJmYWNlVmFyaWFudCkKICAgICAgICBTcGFjZXIoTW9kaWZpZXIuaGVpZ2h0KDguZHApKQogICAgICAgIFRleHQoIkVudGVyIHlvdXIgcGhvbmUgbnVtYmVyIiwgc3R5bGUgPSBNYXRlcmlhbFRoZW1lLnR5cG9ncmFwaHkuYm9keU1lZGl1bSkKICAgICAgICBTcGFjZXIoTW9kaWZpZXIuaGVpZ2h0KDI0LmRwKSkKCiAgICAgICAgRXhwb3NlZERyb3Bkb3duTWVudUJveChleHBhbmRlZCA9IGV4cGFuZGVkLCBvbkV4cGFuZGVkQ2hhbmdlID0geyBleHBhbmRlZCA9IGl0IH0pIHsKICAgICAgICAgICAgT3V0bGluZWRUZXh0RmllbGQoCiAgICAgICAgICAgICAgICB2YWx1ZSA9IGRpYWxDb2RlLAogICAgICAgICAgICAgICAgb25WYWx1ZUNoYW5nZSA9IHt9LAogICAgICAgICAgICAgICAgcmVhZE9ubHkgPSB0cnVlLAogICAgICAgICAgICAgICAgbGFiZWwgPSB7IFRleHQoIkNvdW50cnkgY29kZSIpIH0sCiAgICAgICAgICAgICAgICB0cmFpbGluZ0ljb24gPSB7IEV4cG9zZWREcm9wZG93bk1lbnVEZWZhdWx0cy5UcmFpbGluZ0ljb24oZXhwYW5kZWQpIH0sCiAgICAgICAgICAgICAgICBtb2RpZmllciA9IE1vZGlmaWVyLm1lbnVBbmNob3IoKS5maWxsTWF4V2lkdGgoKSwKICAgICAgICAgICAgKQogICAgICAgICAgICBEcm9wZG93bk1lbnUoZXhwYW5kZWQgPSBleHBhbmRlZCwgb25EaXNtaXNzUmVxdWVzdCA9IHsgZXhwYW5kZWQgPSBmYWxzZSB9KSB7CiAgICAgICAgICAgICAgICBjb2Rlcy5mb3JFYWNoIHsgYyAtPgogICAgICAgICAgICAgICAgICAgIERyb3Bkb3duTWVudUl0ZW0odGV4dCA9IHsgVGV4dChjKSB9LCBvbkNsaWNrID0geyBkaWFsQ29kZSA9IGM7IGV4cGFuZGVkID0gZmFsc2UgfSkKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgfQogICAgICAgIH0KICAgICAgICBTcGFjZXIoTW9kaWZpZXIuaGVpZ2h0KDEyLmRwKSkKICAgICAgICBPdXRsaW5lZFRleHRGaWVsZCgKICAgICAgICAgICAgdmFsdWUgPSBuYXRpb25hbCwKICAgICAgICAgICAgb25WYWx1ZUNoYW5nZSA9IHsgbmF0aW9uYWwgPSBpdC5maWx0ZXIgeyBjaCAtPiBjaC5pc0RpZ2l0KCkgfSB9LAogICAgICAgICAgICBsYWJlbCA9IHsgVGV4dCgiUGhvbmUgbnVtYmVyIikgfSwKICAgICAgICAgICAga2V5Ym9hcmRPcHRpb25zID0gYW5kcm9pZHguY29tcG9zZS5mb3VuZGF0aW9uLnRleHQuS2V5Ym9hcmRPcHRpb25zKGtleWJvYXJkVHlwZSA9IEtleWJvYXJkVHlwZS5QaG9uZSksCiAgICAgICAgICAgIG1vZGlmaWVyID0gTW9kaWZpZXIuZmlsbE1heFdpZHRoKCksCiAgICAgICAgKQogICAgICAgIFNwYWNlcihNb2RpZmllci5oZWlnaHQoMTIuZHApKQogICAgICAgIE91dGxpbmVkVGV4dEZpZWxkKAogICAgICAgICAgICB2YWx1ZSA9IG5hbWUsCiAgICAgICAgICAgIG9uVmFsdWVDaGFuZ2UgPSB7IG5hbWUgPSBpdCB9LAogICAgICAgICAgICBsYWJlbCA9IHsgVGV4dCgiWW91ciBuYW1lIChvcHRpb25hbCkiKSB9LAogICAgICAgICAgICBtb2RpZmllciA9IE1vZGlmaWVyLmZpbGxNYXhXaWR0aCgpLAogICAgICAgICkKICAgICAgICBTcGFjZXIoTW9kaWZpZXIuaGVpZ2h0KDI0LmRwKSkKICAgICAgICBpZiAobG9hZGluZykgewogICAgICAgICAgICBDaXJjdWxhclByb2dyZXNzSW5kaWNhdG9yKCkKICAgICAgICB9IGVsc2UgewogICAgICAgICAgICBCdXR0b24ob25DbGljayA9IHsKICAgICAgICAgICAgICAgIGxvYWRpbmcgPSB0cnVlOyBlcnJvciA9IG51bGwKICAgICAgICAgICAgICAgIHNjb3BlLmxhdW5jaCB7CiAgICAgICAgICAgICAgICAgICAgdHJ5IHsKICAgICAgICAgICAgICAgICAgICAgICAgdmFsIGJvZHkgPSBKc29uLmVuY29kZVRvU3RyaW5nKE90cFJlcShkaWFsQ29kZSwgbmF0aW9uYWwsIG5hbWUuaWZCbGFuayB7IG51bGwgfSwgcHVycG9zZSA9ICJzaWduaW4iKSkKICAgICAgICAgICAgICAgICAgICAgICAgdmFsIHJlc3AgPSB0cnkgewogICAgICAgICAgICAgICAgICAgICAgICAgICAgQXBpLnBvc3Qoc2Vzc2lvbiwgIi9hcGkvYXV0aC9vdHAvcmVxdWVzdCIsIGJvZHkpCiAgICAgICAgICAgICAgICAgICAgICAgIH0gY2F0Y2ggKGU6IEV4Y2VwdGlvbikgewogICAgICAgICAgICAgICAgICAgICAgICAgICAgaWYgKGUubWVzc2FnZT8uY29udGFpbnMoImFjY291bnRfbm90X2ZvdW5kIiwgaWdub3JlQ2FzZSA9IHRydWUpID09IHRydWUpIHsKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICB2YWwgYm9keTIgPSBKc29uLmVuY29kZVRvU3RyaW5nKE90cFJlcShkaWFsQ29kZSwgbmF0aW9uYWwsIG5hbWUuaWZCbGFuayB7IG51bGwgfSkpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgQXBpLnBvc3Qoc2Vzc2lvbiwgIi9hcGkvYXV0aC9vdHAvcmVxdWVzdCIsIGJvZHkyKQogICAgICAgICAgICAgICAgICAgICAgICAgICAgfSBlbHNlIHsKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICB0aHJvdyBlCiAgICAgICAgICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgICAgICAgICAgdmFsIHBhcnNlZCA9IEpzb24uZGVjb2RlRnJvbVN0cmluZzxPdHBSZXF1ZXN0UmVzcG9uc2U+KHJlc3ApCiAgICAgICAgICAgICAgICAgICAgICAgIG9uT3RwU2VudChwYXJzZWQub3RwSWQsIHBhcnNlZC5waG9uZUUxNjQpCiAgICAgICAgICAgICAgICAgICAgfSBjYXRjaCAoZTogRXhjZXB0aW9uKSB7CiAgICAgICAgICAgICAgICAgICAgICAgIGVycm9yID0gZS5tZXNzYWdlCiAgICAgICAgICAgICAgICAgICAgfSBmaW5hbGx5IHsKICAgICAgICAgICAgICAgICAgICAgICAgbG9hZGluZyA9IGZhbHNlCiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgfQogICAgICAgICAgICB9LCBtb2RpZmllciA9IE1vZGlmaWVyLmZpbGxNYXhXaWR0aCgpKSB7CiAgICAgICAgICAgICAgICBUZXh0KCJTZW5kIGNvZGUiKQogICAgICAgICAgICB9CiAgICAgICAgfQogICAgICAgIGVycm9yPy5sZXQgeyBTcGFjZXIoTW9kaWZpZXIuaGVpZ2h0KDguZHApKTsgVGV4dChpdCwgY29sb3IgPSBNYXRlcmlhbFRoZW1lLmNvbG9yU2NoZW1lLmVycm9yKSB9CiAgICB9Cn0K
+package com.messengerpro.native.ui.screens
+
+import android.net.Uri
+import androidx.compose.foundation.Background
+import androidx.compose.foundation.borderArayout
+import androidx.compose.foundation.Column
+import androidx.compose.foundation.FillMaxSize
+import androidx.compose.foundation.Padding
+import androidx.compose.foundation.Size
+import androidx.compose.foundation.Spacer
+import androidx.compose.foundation.Weight
+import androidx.compose.foundation.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.messengerpro.native.data.Api
+import com.messengerpro.native.data.OtpResponse
+import com.messengerpro.native.data.SessionStore
+import com.messengerpro.native.data.VerifyResponse
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+
+@ExperimentalMaterial3Api
+@composable
+fun PhoneScreen(session: SessionStore, onOtpSent: (otpId: String, phone: String) -> Unit) {
+    var phone by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun send(purpose: String) {
+        loading = true
+        error = null
+        scope.launch {
+            try {
+                val body = "{\"phone\":\"$phone\",\"purpose\":\"dpurpose\"}".replace("dpurpose", purpose)
+                val resp = Api.post(session, "/api/otp/request", body)
+                val parsed = Api.json.decodeFromString<OtpResponse>(resp)
+                onOtpSent(parsed.otpId, phone)
+            } catch (e: Exception) {
+                error = e.message ?: "Failed"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun trySignin() {
+        send("signin") { success ->
+            // no-op
+        }
+    }
+
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("Phone") })
+    }) { padding ->
+        Column(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(padding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Spacer(Modifier.fillMaxHeight(0.35f))
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                tonalElevation = 2.dp,
+            ) {
+                Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Enter your phone number", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it },
+                        placeholder = { Text("+1234567890") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { trySignin() }, enabled = !phone.isBlank()&&!hloading, modifier = Modifier.fillMaxWidth()) {
+                        if (loading) {
+                            CircularProgressIndicator()
+                        } else {
+                            Text("Sign in")
+                        }
+                    }
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp)) }
+                }
+            }
+        }
+    }
+}
