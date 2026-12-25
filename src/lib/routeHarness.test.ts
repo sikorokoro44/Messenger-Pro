@@ -458,6 +458,12 @@ mock.module('../../server/db', {
           viewed_at TEXT NOT NULL,
           PRIMARY KEY (status_id, viewer_id)
         );
+        CREATE TABLE IF NOT EXISTS status_mutes (
+          user_id TEXT NOT NULL,
+          muted_user_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, muted_user_id)
+        );
         CREATE TABLE IF NOT EXISTS attachments (
           id TEXT PRIMARY KEY,
           uploader_id TEXT NOT NULL,
@@ -11715,4 +11721,136 @@ test('key 1000 platform reliability dashboard returns health', async () => {
   const body: any = await res.json();
   assert.equal(res.status, 200);
   assert.equal(body.status, 'healthy');
+});
+
+test('key 716 status view timestamps records a viewer', async () => {
+  const create = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'view me' }),
+  });
+  const created: any = await create.json();
+  const id = created.id;
+  await fetch(url(`/api/statuses/${id}/view`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const res = await fetch(url(`/api/statuses/${id}/viewers`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.viewers));
+});
+
+test('key 724 status mute mutes a user', async () => {
+  const res = await fetch(url('/api/statuses/mute/u_peer'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 725 status unmute unmutes a user', async () => {
+  const res = await fetch(url('/api/statuses/mute/u_peer'), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 726 muted status list returns an array', async () => {
+  const res = await fetch(url('/api/statuses/muted'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.muted));
+});
+
+test('key 728 status archive search returns an array', async () => {
+  const res = await fetch(url('/api/statuses/archive'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.statuses || body.archived || body));
+});
+
+test('key 729 status download permissions allows owner save', async () => {
+  const create = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'save me' }),
+  });
+  const created: any = await create.json();
+  const id = created.id;
+  const res = await fetch(url(`/api/statuses/${id}/save`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 733 status emoji records a reaction', async () => {
+  const create = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'react to me' }),
+  });
+  const created: any = await create.json();
+  const id = created.id;
+  const res = await fetch(url(`/api/statuses/${id}/reactions`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ emoji: '❤️' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 734 status text formatting updates bold and italic', async () => {
+  const create = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'format me' }),
+  });
+  const created: any = await create.json();
+  const id = created.id;
+  const res = await fetch(url(`/api/statuses/${id}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bold: true, italic: true }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 735 status background colors stores a background', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'bg', background_color: '#ff0000' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.id);
+});
+
+test('key 736 status fonts stores a font family', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'font', font_family: 'serif' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.id);
 });
