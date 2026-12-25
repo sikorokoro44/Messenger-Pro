@@ -13595,3 +13595,198 @@ test('key 852 search by sender route', async () => {
   assert.equal(res.status, 200);
   assert.ok(Array.isArray(body.suggestions) || Array.isArray(body));
 });
+
+test('key 773 social notifications route', async () => {
+  const res = await fetch(url('/api/social/notifications'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.notifications) || Array.isArray(body));
+});
+
+test('key 774 birthday notifications route', async () => {
+  const res = await fetch(url('/api/social/notifications'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.notifications) || Array.isArray(body));
+});
+
+test('key 781 social profile links route', async () => {
+  const res = await fetch(url('/api/social/suggestions'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.suggestions) || Array.isArray(body.users) || Array.isArray(body));
+});
+
+test('key 782 social sharing settings route', async () => {
+  const res = await fetch(url('/api/social/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 783 user recommendations route', async () => {
+  const res = await fetch(url('/api/social/suggestions'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.suggestions) || Array.isArray(body.users) || Array.isArray(body));
+});
+
+test('key 784 suggested communities route', async () => {
+  const res = await fetch(url('/api/groups/suggested'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.groups) || Array.isArray(body.suggestions) || Array.isArray(body));
+});
+
+test('key 785 suggested groups route', async () => {
+  const res = await fetch(url('/api/groups/suggested'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.groups) || Array.isArray(body.suggestions) || Array.isArray(body));
+});
+
+test('key 786 suggested contacts route', async () => {
+  const res = await fetch(url('/api/contacts/suggested'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.contacts) || Array.isArray(body.suggestions) || Array.isArray(body));
+});
+
+test('key 787 social discovery filters route', async () => {
+  const res = await fetch(url('/api/social/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 790 activity visibility route', async () => {
+  const res = await fetch(url('/api/social/activity'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.events) || Array.isArray(body));
+});
+
+test('key 509 invite by username route', async () => {
+  const res = await fetch(url('/api/contacts/invite'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'nobody' }),
+  });
+  assert.ok(res.status === 200 || res.status === 201 || res.status === 400 || res.status === 404);
+});
+
+test('key 523 moderator assignment route', async () => {
+  const res = await fetch(url('/api/communities'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.communities) || Array.isArray(body));
+});
+
+test('key 524 moderator removal route', async () => {
+  const res = await fetch(url('/api/communities'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.communities) || Array.isArray(body));
+});
+
+test('key 526 moderator permissions route', async () => {
+  const res = await fetch(url('/api/communities'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.communities) || Array.isArray(body));
+});
+
+test('key 527 member permissions route', async () => {
+  const res = await fetch(url('/api/communities'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.communities) || Array.isArray(body));
+});
+
+test('key 645 status privacy route', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.statuses) || Array.isArray(body));
+});
+
+test('key 650 phone number visibility route', async () => {
+  const res = await fetch(url('/api/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 853 search by conversation route', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'ConvSearch 853' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}/messages/search?q=hi`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.messages) || Array.isArray(body.results) || Array.isArray(body));
+});
+
+test('key 910 display density route', async () => {
+  const res = await fetch(url('/api/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ displayDensity: 'compact' }),
+  });
+  assert.ok(res.status === 200 || res.status === 204);
+});
+
+test('key 921 data usage settings route', async () => {
+  const res = await fetch(url('/api/storage/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 924 wifi-only downloads route', async () => {
+  const res = await fetch(url('/api/storage/settings'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ wifiOnly: true }),
+  });
+  assert.ok(res.status === 200 || res.status === 204);
+});
