@@ -896,3 +896,66 @@ export function stickerPlacement(...args: unknown[]): { x: number; y: number } {
   return placeSticker(args[0], args[1], args[2]);
 }
 export const placeStickerOnStatus = placeSticker;
+
+// ---------- Status image crop rectangle ----------
+
+export type StatusCropMode = 'square' | 'phone';
+
+export interface StatusCropRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export function statusCropRect(
+  crop: unknown,
+  width: unknown,
+  height: unknown
+): StatusCropRect | null {
+  const w = Number(width);
+  const h = Number(height);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
+  const mode = String(crop ?? '').trim().toLowerCase();
+  if (mode === 'square') {
+    const s = Math.min(w, h);
+    return { x: (w - s) / 2, y: (h - s) / 2, width: s, height: s };
+  }
+  if (mode === 'phone') {
+    return { x: 8, y: 8, width: Math.max(0, w - 16), height: Math.max(0, h - 16) };
+  }
+  return null;
+}
+
+// ---------- Status location tag with consent ----------
+
+export interface StatusLocationTag {
+  label: string;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export function statusLocationTag(
+  location: unknown,
+  consent: unknown = false
+): StatusLocationTag | null {
+  if (!consent) return null;
+  if (typeof location === 'string') {
+    const label = location.trim();
+    if (!label) return null;
+    return { label, latitude: null, longitude: null };
+  }
+  if (location && typeof location === 'object') {
+    const record = location as Record<string, unknown>;
+    const label = String(record.label ?? record.name ?? record.place ?? '').trim();
+    if (!label) return null;
+    const lat = record.latitude ?? record.lat;
+    const lng = record.longitude ?? record.lng ?? record.lon;
+    return {
+      label,
+      latitude: Number.isFinite(Number(lat)) ? Number(lat) : null,
+      longitude: Number.isFinite(Number(lng)) ? Number(lng) : null,
+    };
+  }
+  return null;
+}

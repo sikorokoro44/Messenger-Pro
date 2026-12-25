@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n';
+import { statusCropRect } from '../lib/status';
 import { X } from 'lucide-react';
 
 interface Props {
@@ -50,10 +51,8 @@ export const StatusImageEditor: React.FC<Props> = ({ imageDataUrl, onExport, onC
     // crop clip
     ctx.beginPath();
     if (crop === 'square') {
-      const s = Math.min(W, H);
-      const x = (W - s) / 2;
-      const y = (H - s) / 2;
-      ctx.rect(x, y, s, s);
+      const rect = statusCropRect('square', W, H);
+      if (rect) ctx.rect(rect.x, rect.y, rect.width, rect.height);
     } else {
       const r = 24;
       ctx.roundRect(8, 8, W - 16, H - 16, r);
@@ -157,10 +156,8 @@ export const StatusImageEditor: React.FC<Props> = ({ imageDataUrl, onExport, onC
     ctx.save();
     ctx.beginPath();
     if (crop === 'square') {
-      const sq = Math.min(outW, outH);
-      const x = (outW - sq) / 2;
-      const y = (outH - sq) / 2;
-      ctx.rect(x, y, sq, sq);
+      const rect = statusCropRect('square', outW, outH);
+      if (rect) ctx.rect(rect.x, rect.y, rect.width, rect.height);
     } else {
       ctx.roundRect(8 * s, 8 * s, outW - 16 * s, outH - 16 * s, 24 * s);
     }

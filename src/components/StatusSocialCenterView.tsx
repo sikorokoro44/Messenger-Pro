@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { statusLocationTag } from '../lib/status';
 import { StatusImageEditor } from './StatusImageEditor';
 import type {
   SocialPostRecord,
@@ -305,7 +306,7 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
           music_artist: statusMusicArtist.trim() || null,
           audience: statusAudience,
           duration_hours: statusDuration,
-          location_tag: statusLocation.trim() || null,
+          location_tag: statusLocationTag(statusLocation, true)?.label ?? null,
           caption: buildCaption(),
           allow_download: statusAllowDownload,
         }),
@@ -376,7 +377,7 @@ export const StatusSocialCenterView: React.FC<StatusSocialCenterViewProps> = ({ 
           music_artist: statusMusicArtist.trim() || null,
           audience: statusAudience,
           duration_hours: statusDuration,
-          location_tag: statusLocation.trim() || null,
+          location_tag: statusLocationTag(statusLocation, true)?.label ?? null,
           caption: buildCaption(),
           allow_download: statusAllowDownload,
         }),
