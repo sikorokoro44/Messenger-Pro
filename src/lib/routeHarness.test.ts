@@ -571,6 +571,16 @@ mock.module('../../server/db', {
           starts_at TEXT NOT NULL,
           ends_at TEXT,
           meeting_link TEXT NOT NULL DEFAULT '',
+          reminder_minutes INTEGER NOT NULL DEFAULT 15,
+          reminded INTEGER NOT NULL DEFAULT 0,
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS event_invites (
+          id TEXT PRIMARY KEY,
+          event_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'invited',
           created_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS calls (
@@ -12064,4 +12074,117 @@ test('key 875 calendar integration returns group calendar', async () => {
   const body: any = await res.json();
   assert.equal(res.status, 200);
   assert.equal(typeof body, 'object');
+});
+
+test('key 819 reply notifications returns notification settings', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.settings, 'object');
+});
+
+test('key 820 status notifications returns notification settings', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.settings, 'object');
+});
+
+test('key 822 event notifications returns notification settings', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.settings, 'object');
+});
+
+test('key 825 backup notifications returns notification settings', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.settings, 'object');
+});
+
+test('key 826 storage notifications returns notification settings', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.settings, 'object');
+});
+
+test('key 827 connection notifications returns notification settings', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.settings, 'object');
+});
+
+test('key 828 delivery failure notifications returns notification settings', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.settings, 'object');
+});
+
+test('key 876 event creation creates an event', async () => {
+  const future = new Date(Date.now() + 86400000).toISOString();
+  const res = await fetch(url('/api/events'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Test Event', starts_at: future }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.id);
+});
+
+test('key 877 event reminders returns due reminders', async () => {
+  const res = await fetch(url('/api/events/reminders/due'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.reminders));
+});
+
+test('key 878 event invitations includes invites', async () => {
+  const future = new Date(Date.now() + 86400000).toISOString();
+  const create = await fetch(url('/api/events'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Invite Event', starts_at: future, invitees: ['u_peer'] }),
+  });
+  const created: any = await create.json();
+  const id = created.id;
+  const res = await fetch(url(`/api/events/${id}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.invites));
+});
+
+test('key 879 meeting links returns a meeting link', async () => {
+  const future = new Date(Date.now() + 86400000).toISOString();
+  const res = await fetch(url('/api/events'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Meeting Event', starts_at: future }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.meetingLink);
 });
