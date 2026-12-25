@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.messengerpro.native"
+    namespace = "com.messengerpro.app"
     compileSdk = 35
 
     defaultConfig {
@@ -18,15 +18,6 @@ android {
 
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
-        }
-    }
-
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("armeabi-v7a", "arm64-v8a")
-            isUniversalApk = true
         }
     }
 
