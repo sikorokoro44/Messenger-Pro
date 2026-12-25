@@ -1,6 +1,7 @@
 name: Android Native CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, 'freebuff/**']
     paths: ['android-native/**']
