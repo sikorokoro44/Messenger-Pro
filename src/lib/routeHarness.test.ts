@@ -665,6 +665,24 @@ mock.module('../../server/db', {
           created_at TEXT NOT NULL,
           expires_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS voice_rooms (
+          id TEXT PRIMARY KEY,
+          code TEXT NOT NULL UNIQUE,
+          title TEXT NOT NULL,
+          host_id TEXT NOT NULL,
+          capacity INTEGER NOT NULL DEFAULT 6,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS voice_room_participants (
+          room_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          name TEXT NOT NULL DEFAULT '',
+          muted INTEGER NOT NULL DEFAULT 0,
+          hand_raised INTEGER NOT NULL DEFAULT 0,
+          joined_at TEXT NOT NULL,
+          PRIMARY KEY (room_id, user_id)
+        );
         CREATE TABLE IF NOT EXISTS call_invites (
           id TEXT PRIMARY KEY,
           code TEXT NOT NULL UNIQUE,
@@ -14584,4 +14602,121 @@ test('key 496 call route', async () => {
   const body: any = await res.json();
   assert.equal(res.status, 200);
   assert.equal(typeof body, 'object');
+});
+
+test('voice room create returns code host and six-person capacity', async () => {
+  const res = await fetch(url('/api/voice-rooms'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Study group' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.equal(body.room.title, 'Study group');
+  assert.equal(body.room.capacity, 6);
+  assert.equal(body.room.participants.length, 1);
+  assert.equal(body.room.participants[0].id, 'u_test');
+  assert.match(body.code, /^[A-Z0-9]{6}$/);
+  assert.match(body.room.joinLink, /\/voice-rooms\//);
+});
+
+test('voice room create rejects a short title', async () => {
+  const res = await fetch(url('/api/voice-rooms'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'ab' }),
+  });
+  assert.equal(res.status, 400);
+});
+
+test('voice room join by link adds a participant', async () => {
+  const createRes = await fetch(url('/api/voice-rooms'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Join room' }),
+  });
+  const createBody: any = await createRes.json();
+  const code = createBody.code;
+  const future = new Date(Date.now() + 3_600_000).toISOString();
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO users (id, phone_e164, role, account_status, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('u_peer', '+26870000001', 'user', 'active', 'pk2', 1, now, now);
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('s_peer_voice', 'u_peer', 'peerhash_voice', 'TestDevice', 'web', '127.0.0.1', future, now);
+  const { signAccessToken } = await import('../../server/authCrypto.js');
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: 's_peer_voice', role: 'user' }, 900);
+  const joinRes = await fetch(url(`/api/voice-rooms/${code}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const joinBody: any = await joinRes.json();
+  assert.equal(joinRes.status, 200);
+  assert.equal(joinBody.joined, true);
+  assert.equal(joinBody.room.participants.length, 2);
+  const getRes = await fetch(url(`/api/voice-rooms/${code}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  assert.equal(getRes.status, 200);
+  assert.equal(getBody.room.code, code);
+});
+
+test('voice room host controls can mute and reject non-host', async () => {
+  const createRes = await fetch(url('/api/voice-rooms'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Host room' }),
+  });
+  const createBody: any = await createRes.json();
+  const code = createBody.code;
+  const future = new Date(Date.now() + 3_600_000).toISOString();
+  const now = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO users (id, phone_e164, role, account_status, public_key, onboarding_completed, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('u_peer', '+26870000001', 'user', 'active', 'pk2', 1, now, now);
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run('s_peer_host', 'u_peer', 'peerhash_host', 'TestDevice', 'web', '127.0.0.1', future, now);
+  const { signAccessToken } = await import('../../server/authCrypto.js');
+  const peerToken = signAccessToken({ sub: 'u_peer', sid: 's_peer_host', role: 'user' }, 900);
+  await fetch(url(`/api/voice-rooms/${code}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const muteRes = await fetch(url(`/api/voice-rooms/${code}/participants/u_peer`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ muted: true }),
+  });
+  const muteBody: any = await muteRes.json();
+  assert.equal(muteRes.status, 200);
+  const peer = muteBody.room.participants.find((p: any) => p.id === 'u_peer');
+  assert.equal(peer.muted, true);
+  const badRes = await fetch(url(`/api/voice-rooms/${code}/participants/u_test`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ muted: true }),
+  });
+  assert.equal(badRes.status, 403);
+});
+
+test('voice room hand raise toggles', async () => {
+  const createRes = await fetch(url('/api/voice-rooms'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Hand room' }),
+  });
+  const createBody: any = await createRes.json();
+  const code = createBody.code;
+  const raiseRes = await fetch(url(`/api/voice-rooms/${code}/hand-raise`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const raiseBody: any = await raiseRes.json();
+  assert.equal(raiseRes.status, 200);
+  assert.equal(raiseBody.handRaised, true);
+  const lowerRes = await fetch(url(`/api/voice-rooms/${code}/hand-raise`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const lowerBody: any = await lowerRes.json();
+  assert.equal(lowerBody.handRaised, false);
 });

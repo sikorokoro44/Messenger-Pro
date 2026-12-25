@@ -69,6 +69,8 @@ DECLARE
     'mp_e2ee_devices',
     'mp_calls',
     'mp_call_links',
+    'mp_voice_rooms',
+    'mp_voice_room_participants',
     'mp_statuses',
     'mp_status_views',
     'mp_status_reactions',

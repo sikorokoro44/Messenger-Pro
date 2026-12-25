@@ -4886,6 +4886,152 @@ app.post('/api/calls/links', requireAuth, (req: AuthedRequest, res) => {
   });
 });
 
+// ---------- VOICE ROOMS (live audio, small rooms) ----------
+
+function makeVoiceRoomCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  // crypto is not imported here; use Math.random with enough entropy for a room code.
+  while (out.length < 6) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+function voiceRoomByCode(code: string): { id: string; code: string; title: string; host_id: string; capacity: number; expires_at: string } | undefined {
+  const now = new Date().toISOString();
+  return db.prepare('SELECT id, code, title, host_id, capacity, expires_at FROM voice_rooms WHERE code = ? AND expires_at > ?').get(String(code || '').trim().toUpperCase(), now) as any;
+}
+
+function voiceRoomPayload(room: { id: string; code: string; title: string; host_id: string; capacity: number }) {
+  const participants = db.prepare('SELECT user_id AS id, name, muted, hand_raised AS handRaised FROM voice_room_participants WHERE room_id = ? ORDER BY joined_at ASC').all(room.id) as Array<{ id: string; name: string; muted: number; handRaised: number }>;
+  return {
+    id: room.id,
+    code: room.code,
+    title: room.title,
+    hostId: room.host_id,
+    capacity: room.capacity,
+    participants: participants.map((p) => ({ id: p.id, name: p.name, muted: Boolean(p.muted), handRaised: Boolean(p.handRaised) })),
+    joinLink: `/voice-rooms/${room.code}`,
+  };
+}
+
+app.post('/api/voice-rooms', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const title = String(body.title ?? '').trim().slice(0, 60);
+  if (title.length < 3) {
+    res.status(400).json({ error: 'Title must be 3 to 60 characters' });
+    return;
+  }
+  const userId = req.auth!.userId;
+  const user = db.prepare('SELECT display_name FROM users WHERE id = ?').get(userId) as { display_name?: string } | undefined;
+  const now = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 24 * 3_600_000).toISOString();
+  let code = makeVoiceRoomCode();
+  let tries = 0;
+  while (db.prepare('SELECT 1 FROM voice_rooms WHERE code = ?').get(code) && tries < 10) {
+    code = makeVoiceRoomCode();
+    tries += 1;
+  }
+  const id = newId('vroom');
+  db.prepare('INSERT INTO voice_rooms (id, code, title, host_id, capacity, created_at, expires_at) VALUES (?,?,?,?,?,?,?)').run(id, code, title, userId, 6, now, expiresAt);
+  db.prepare('INSERT INTO voice_room_participants (room_id, user_id, name, muted, hand_raised, joined_at) VALUES (?,?,?,?,?,?)').run(id, userId, String(user?.display_name || 'Host'), 0, 0, now);
+  const room = db.prepare('SELECT id, code, title, host_id, capacity FROM voice_rooms WHERE id = ?').get(id) as any;
+  res.status(201).json({ room: voiceRoomPayload(room), code, joinLink: `/voice-rooms/${code}` });
+});
+
+app.get('/api/voice-rooms/:code', requireAuth, (req: AuthedRequest, res) => {
+  const room = voiceRoomByCode(req.params.code);
+  if (!room) {
+    res.status(404).json({ error: 'Room not found' });
+    return;
+  }
+  const full = db.prepare('SELECT id, code, title, host_id, capacity FROM voice_rooms WHERE id = ?').get(room.id) as any;
+  res.json({ room: voiceRoomPayload(full) });
+});
+
+app.post('/api/voice-rooms/:code/join', requireAuth, (req: AuthedRequest, res) => {
+  const room = voiceRoomByCode(req.params.code);
+  if (!room) {
+    res.status(404).json({ error: 'Room not found' });
+    return;
+  }
+  const userId = req.auth!.userId;
+  const user = db.prepare('SELECT display_name FROM users WHERE id = ?').get(userId) as { display_name?: string } | undefined;
+  const existing = db.prepare('SELECT 1 FROM voice_room_participants WHERE room_id = ? AND user_id = ?').get(room.id, userId);
+  if (!existing) {
+    const count = (db.prepare('SELECT COUNT(*) AS c FROM voice_room_participants WHERE room_id = ?').get(room.id) as { c: number }).c;
+    if (count >= room.capacity) {
+      res.status(409).json({ error: 'Room is full' });
+      return;
+    }
+    db.prepare('INSERT INTO voice_room_participants (room_id, user_id, name, muted, hand_raised, joined_at) VALUES (?,?,?,?,?,?)').run(room.id, userId, String(user?.display_name || 'Guest'), 0, 0, new Date().toISOString());
+  }
+  const full = db.prepare('SELECT id, code, title, host_id, capacity FROM voice_rooms WHERE id = ?').get(room.id) as any;
+  res.json({ room: voiceRoomPayload(full), joined: true });
+});
+
+app.post('/api/voice-rooms/:code/leave', requireAuth, (req: AuthedRequest, res) => {
+  const room = voiceRoomByCode(req.params.code);
+  if (!room) {
+    res.status(404).json({ error: 'Room not found' });
+    return;
+  }
+  const userId = req.auth!.userId;
+  db.prepare('DELETE FROM voice_room_participants WHERE room_id = ? AND user_id = ?').run(room.id, userId);
+  if (room.host_id === userId) {
+    db.prepare('DELETE FROM voice_room_participants WHERE room_id = ?').run(room.id);
+    db.prepare('DELETE FROM voice_rooms WHERE id = ?').run(room.id);
+  }
+  res.json({ ok: true });
+});
+
+app.patch('/api/voice-rooms/:code/participants/:id', requireAuth, (req: AuthedRequest, res) => {
+  const room = voiceRoomByCode(req.params.code);
+  if (!room) {
+    res.status(404).json({ error: 'Room not found' });
+    return;
+  }
+  const actor = req.auth!.userId;
+  const target = String(req.params.id);
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  if (actor !== target && room.host_id !== actor) {
+    res.status(403).json({ error: 'Only the host can change other participants' });
+    return;
+  }
+  const existing = db.prepare('SELECT 1 FROM voice_room_participants WHERE room_id = ? AND user_id = ?').get(room.id, target);
+  if (!existing) {
+    res.status(404).json({ error: 'Participant not found' });
+    return;
+  }
+  if (body.muted !== undefined) {
+    db.prepare('UPDATE voice_room_participants SET muted = ? WHERE room_id = ? AND user_id = ?').run(body.muted ? 1 : 0, room.id, target);
+  }
+  if (body.handRaised !== undefined) {
+    db.prepare('UPDATE voice_room_participants SET hand_raised = ? WHERE room_id = ? AND user_id = ?').run(body.handRaised ? 1 : 0, room.id, target);
+  }
+  const full = db.prepare('SELECT id, code, title, host_id, capacity FROM voice_rooms WHERE id = ?').get(room.id) as any;
+  res.json({ room: voiceRoomPayload(full) });
+});
+
+app.post('/api/voice-rooms/:code/hand-raise', requireAuth, (req: AuthedRequest, res) => {
+  const room = voiceRoomByCode(req.params.code);
+  if (!room) {
+    res.status(404).json({ error: 'Room not found' });
+    return;
+  }
+  const userId = req.auth!.userId;
+  const existing = db.prepare('SELECT hand_raised FROM voice_room_participants WHERE room_id = ? AND user_id = ?').get(room.id, userId) as { hand_raised: number } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Join the room first' });
+    return;
+  }
+  const next = existing.hand_raised ? 0 : 1;
+  db.prepare('UPDATE voice_room_participants SET hand_raised = ? WHERE room_id = ? AND user_id = ?').run(next, room.id, userId);
+  const full = db.prepare('SELECT id, code, title, host_id, capacity FROM voice_rooms WHERE id = ?').get(room.id) as any;
+  res.json({ room: voiceRoomPayload(full), handRaised: Boolean(next) });
+});
+
 app.get('/api/calls', requireAuth, (req: AuthedRequest, res) => {
   const rows = db
     .prepare(`

@@ -47,6 +47,8 @@ export const APP_TABLES: readonly TableSpec[] = [
   { name: 'e2ee_devices', pk: ['user_id', 'device_id'] },
   { name: 'calls', pk: ['id'] },
   { name: 'call_links', pk: ['id'] },
+  { name: 'voice_rooms', pk: ['id'] },
+  { name: 'voice_room_participants', pk: ['room_id', 'user_id'] },
   { name: 'statuses', pk: ['id'] },
   { name: 'status_views', pk: ['status_id', 'viewer_id'] },
   { name: 'status_reactions', pk: ['status_id', 'user_id'] },

@@ -406,6 +406,26 @@ CREATE TABLE IF NOT EXISTS public.mp_call_links (
   expires_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS public.mp_voice_rooms (
+  id TEXT PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  host_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  capacity INTEGER NOT NULL DEFAULT 6,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.mp_voice_room_participants (
+  room_id TEXT NOT NULL REFERENCES public.mp_voice_rooms(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES public.mp_users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL DEFAULT '',
+  muted INTEGER NOT NULL DEFAULT 0,
+  hand_raised INTEGER NOT NULL DEFAULT 0,
+  joined_at TEXT NOT NULL,
+  PRIMARY KEY (room_id, user_id)
+);
+
 -- ---------------------------------------------------------------------------
 -- Status, social and productivity data
 -- ---------------------------------------------------------------------------
