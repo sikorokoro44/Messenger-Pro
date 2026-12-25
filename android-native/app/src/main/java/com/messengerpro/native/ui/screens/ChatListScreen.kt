@@ -117,7 +117,7 @@ fun ChatListScreen(session: SessionStore, user: UserProfile, onOpenConversation:
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize()) {
-                    items(convs, key = { it.id }) { c ->
+                    Items(convs, key = { it.id }) { c ->
                         Row(
                             Modifier.fillMaxWidth().clickable { onOpenConversation(c.id, c.title) }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
