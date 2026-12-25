@@ -64,6 +64,10 @@ class SessionStore(context: Context) {
             }.apply()
         }
 
+    var notificationsEnabled: Boolean
+        get() = prefs.getBoolean("notifications_enabled", true)
+        set(value) = prefs.edit().putBoolean("notifications_enabled", value).apply()
+
     fun clear() {
         prefs.edit().clear().apply()
     }

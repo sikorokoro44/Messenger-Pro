@@ -63,17 +63,31 @@ fun ChatListScreen(
     user: UserProfile,
     onOpenConversation: (String, String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenCalls: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenContacts: () -> Unit,
     onOpenStatus: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenCreateGroup: () -> Unit,
+    onOpenVoiceRooms: () -> Unit,
+    onOpenCommunities: () -> Unit,
+    onOpenTasks: () -> Unit,
 ) {
     var convs by remember { mutableStateOf<List<ConversationSummary>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var selectedTab by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU && session.notificationsEnabled) {
+            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (session.notificationsEnabled) {
+            context.startForegroundService(android.content.Intent(context, com.messengerpro.app.data.MessageNotificationService::class.java))
+        }
+    }
 
     fun load() {
         scope.launch {
@@ -110,6 +124,9 @@ fun ChatListScreen(
                 TextButton(onClick = onOpenSearch) { Text("Search") }
                 TextButton(onClick = onOpenContacts) { Text("Contacts") }
                 TextButton(onClick = onOpenStatus) { Text("Status") }
+                TextButton(onClick = onOpenVoiceRooms) { Text("Voice rooms") }
+                TextButton(onClick = onOpenCommunities) { Text("Communities") }
+                TextButton(onClick = onOpenTasks) { Text("Tasks") }
                 TextButton(onClick = onOpenCreateGroup) { Text("New group") }
                 TextButton(onClick = onOpenProfile) { Text("Profile") }
                 TextButton(onClick = { load() }) { Text("Refresh") }
@@ -118,7 +135,7 @@ fun ChatListScreen(
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Icon(Icons.Filled.Chat, contentDescription = "Chats") }, label = { Text("Chats") })
-                NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Icon(Icons.Filled.Call, contentDescription = "Calls") }, label = { Text("Calls") })
+                NavigationBarItem(selected = false, onClick = onOpenCalls, icon = { Icon(Icons.Filled.Call, contentDescription = "Calls") }, label = { Text("Calls") })
                 NavigationBarItem(selected = selectedTab == 2, onClick = { onOpenSettings() }, icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") }, label = { Text("Settings") })
             }
         }

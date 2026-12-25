@@ -1,6 +1,11 @@
 package com.messengerpro.app
 
 import com.messengerpro.app.data.Api
+import com.messengerpro.app.data.CallsResponse
+import com.messengerpro.app.data.CommunitiesResponse
+import com.messengerpro.app.data.SettingsResponse
+import com.messengerpro.app.data.TasksResponse
+import com.messengerpro.app.data.VoiceRoomResponse
 import com.messengerpro.app.data.ConversationSummary
 import com.messengerpro.app.data.ConversationsResponse
 import com.messengerpro.app.data.MessageRecord
@@ -97,5 +102,45 @@ class JsonModelsTest {
         val body = Api.json.encodeToString(SendMessageBody(body = "hi", msg_type = "image", attachment_id = "a1"))
         assertTrue(body.contains("\"msg_type\":\"image\""))
         assertTrue(body.contains("\"attachment_id\":\"a1\""))
+    }
+
+    @Test
+    fun callsDecodeWithExtraFields() {
+        val json = """{"calls":[{"id":"call_1","caller_id":"u1","peer_id":"u2","caller_name":"A","peer_name":"B","call_type":"voice","status":"ringing","started_at":"2026-12-25T12:00:00Z","extra":true}]}"""
+        val parsed = Api.json.decodeFromString<CallsResponse>(json)
+        assertEquals(1, parsed.calls.size)
+        assertEquals("call_1", parsed.calls[0].id)
+    }
+
+    @Test
+    fun voiceRoomDecodeWithExtraFields() {
+        val json = """{"room":{"id":"r1","code":"ABC123","title":"Room","hostId":"u1","capacity":6,"participants":[{"id":"u1","name":"Host","muted":false,"handRaised":false,"extra":1}],"joinLink":"/voice-rooms/ABC123","extra":2},"code":"ABC123","joined":true,"handRaised":false,"extra":3}"""
+        val parsed = Api.json.decodeFromString<VoiceRoomResponse>(json)
+        assertEquals("ABC123", parsed.room.code)
+        assertEquals(1, parsed.room.participants.size)
+    }
+
+    @Test
+    fun communitiesDecodeWithExtraFields() {
+        val json = """{"communities":[{"id":"c1","name":"Community","description":"desc","is_public":true,"member_count":2,"is_member":true,"my_role":"owner","extra":1}]}"""
+        val parsed = Api.json.decodeFromString<CommunitiesResponse>(json)
+        assertEquals(1, parsed.communities.size)
+        assertEquals("c1", parsed.communities[0].id)
+    }
+
+    @Test
+    fun tasksDecodeWithExtraFields() {
+        val json = """{"tasks":[{"id":"t1","title":"Task","description":"desc","completed":false,"priority":"high","due_at":"2026-12-25T12:00:00Z","assigned_name":"Me","extra":1}],"stats":{"open":1}}"""
+        val parsed = Api.json.decodeFromString<TasksResponse>(json)
+        assertEquals(1, parsed.tasks.size)
+        assertEquals("t1", parsed.tasks[0].id)
+    }
+
+    @Test
+    fun settingsResponseDecodeWithExtraFields() {
+        val json = """{"settings":{"theme":"dark","accent_color":"#2563eb","font_size":"md","density":"comfortable","language":"en","rtl_enabled":false,"high_contrast":false,"reduced_motion":false,"low_data_mode":false,"auto_download":"wifi","chat_wallpaper":"default","contacts_permission_granted":false,"privacy":{"read_receipts":true,"last_seen":"contacts","extra":1},"notifications":{"sound":true,"extra":2},"extra":3}}"""
+        val parsed = Api.json.decodeFromString<SettingsResponse>(json)
+        assertEquals("dark", parsed.settings.theme)
+        assertEquals("wifi", parsed.settings.auto_download)
     }
 }
