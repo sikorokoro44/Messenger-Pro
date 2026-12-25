@@ -1,0 +1,77 @@
+package com.messengerpro.native.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class UserProfile(
+    val id: String,
+    val display_name: String = "",
+    val avatar_url: String? = null,
+    val phone_e164: String = "",
+)
+
+@Serializable
+data class UserSettings(
+    val theme: String = "system",
+)
+
+@Serializable
+data class OtpRequestResponse(
+    val otpId: String,
+    val phoneE164: String,
+    val maskedPhone: String,
+    val expiresAt: String,
+    val resendAvailableAt: String,
+    val deliveredVia: String,
+    val testCode: String? = null,
+)
+
+@Serializable
+data class OtpVerifyResponse(
+    val accessToken: String,
+    val user: UserProfile,
+    val settings: UserSettings,
+    val phoneVerified: Boolean = false,
+    val passkeyEnrollmentRequired: Boolean = false,
+)
+
+@Serializable
+data class ConversationSummary(
+    val id: String,
+    val title: String = "",
+    val type: String = "direct",
+    val last_message_body: String? = null,
+    val last_message_at: String? = null,
+    val unread_count: Int = 0,
+    val peer_user_id: String? = null,
+)
+
+@Serializable
+data class MessageRecord(
+    val id: String,
+    val conversation_id: String,
+    val sender_id: String,
+    val sender_name: String = "",
+    val body: String = "",
+    val msg_type: String = "text",
+    val created_at: String,
+    val receipt_status: String? = null,
+)
+
+@Serializable
+data class ConversationsResponse(val conversations: List<ConversationSummary> = emptyList())
+
+@Serializable
+data class MessagesResponse(val messages: List<MessageRecord> = emptyList(), val hasMore: Boolean? = null)
+
+@Serializable
+data class RefreshResponse(val accessToken: String, val user: UserProfile, val settings: UserSettings)
+
+@Serializable
+data class SendMessageBody(
+    val body: String,
+    val msg_type: String = "text",
+    val reply_to_id: String? = null,
+    val attachment_id: String? = null,
+    val metadata: Map<String, String> = emptyMap(),
+)
