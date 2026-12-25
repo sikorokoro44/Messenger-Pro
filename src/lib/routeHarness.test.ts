@@ -619,6 +619,36 @@ mock.module('../../server/db', {
           details TEXT,
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS sync_states (
+          user_id TEXT NOT NULL,
+          device_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          last_sync_at TEXT NOT NULL,
+          queue_count INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (user_id, device_id, kind)
+        );
+        CREATE TABLE IF NOT EXISTS sync_conflicts (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          device_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          payload TEXT NOT NULL DEFAULT '{}',
+          status TEXT NOT NULL DEFAULT 'open',
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS group_invites (
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL,
+          code TEXT NOT NULL UNIQUE,
+          created_by TEXT NOT NULL,
+          target TEXT NOT NULL DEFAULT 'link',
+          target_value TEXT NOT NULL DEFAULT '',
+          max_uses INTEGER NOT NULL DEFAULT 0,
+          used_count INTEGER NOT NULL DEFAULT 0,
+          revoked INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS group_profiles (
           conversation_id TEXT PRIMARY KEY,
           photo TEXT NOT NULL DEFAULT '',
@@ -11050,4 +11080,114 @@ test('key 508 only an owner or admin can invite a person to a group', async () =
     body: JSON.stringify({ memberIds: ['u_peer'] }),
   });
   assert.equal(ok.status, 200);
+});
+
+test('key 961 cross-device synchronization keeps separate device state for one user', async () => {
+  const postA = await fetch(url('/api/sync/state'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceId: 'device-a', kinds: { chats: { queue_count: 3 } } }),
+  });
+  assert.equal(postA.status, 200);
+  const getB = await fetch(url('/api/sync/state?deviceId=device-b'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const bodyB: any = await getB.json();
+  assert.equal(getB.status, 200);
+  assert.equal(bodyB.deviceId, 'device-b');
+  assert.equal(bodyB.state?.chats, undefined);
+  const getA = await fetch(url('/api/sync/state?deviceId=device-a'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const bodyA: any = await getA.json();
+  assert.equal(bodyA.state.chats.queue_count, 3);
+});
+
+test('key 962 chat synchronization stores and returns chat queue state', async () => {
+  await fetch(url('/api/sync/state'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceId: 'chat-dev', kinds: { chats: { queue_count: 2 } } }),
+  });
+  const res = await fetch(url('/api/sync/state?deviceId=chat-dev'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.state.chats.queue_count, 2);
+});
+
+test('key 965 draft synchronization stores and returns draft queue state', async () => {
+  await fetch(url('/api/sync/state'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceId: 'draft-dev', kinds: { drafts: { queue_count: 4 } } }),
+  });
+  const res = await fetch(url('/api/sync/state?deviceId=draft-dev'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.state.drafts.queue_count, 4);
+});
+
+test('key 966 media synchronization returns changed attachments since a cursor', async () => {
+  const attId = 'att_sync_966';
+  db.prepare('INSERT OR IGNORE INTO attachments (id, uploader_id, filename, mime_type, size_bytes, storage_path, sha256, created_at) VALUES (?,?,?,?,?,?,?,?)').run(attId, userId, 'x.png', 'image/png', 10, '/tmp/x.png', 'abc', '2026-01-01T00:00:00.000Z');
+  const res = await fetch(url('/api/media/sync'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ since: '' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.changed));
+  assert.ok(body.changed.some((r: any) => r.id === attId));
+  const empty = await fetch(url('/api/media/sync'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ since: '2099-01-01T00:00:00.000Z' }),
+  });
+  const emptyBody: any = await empty.json();
+  assert.equal(emptyBody.changed.length, 0);
+});
+
+test('key 513 invitation revocation marks a group invite revoked', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Invite Revoke 513' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const inviteRes = await fetch(url(`/api/groups/${convId}/invites`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target: 'link' }),
+  });
+  const inviteId = (await inviteRes.json()).invite.id;
+  const revokeRes = await fetch(url(`/api/groups/${convId}/invites/${inviteId}/revoke`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(revokeRes.status, 200);
+  const row: any = db.prepare('SELECT revoked FROM group_invites WHERE id = ?').get(inviteId);
+  assert.equal(row.revoked, 1);
+});
+
+test('key 510 invite by phone number returns an invite link', async () => {
+  const ok = await fetch(url('/api/contacts/invite'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: '+14155550123', base_url: 'https://example.com' }),
+  });
+  const body: any = await ok.json();
+  assert.equal(ok.status, 200);
+  assert.equal(body.ok, true);
+  assert.ok(body.invite_link);
+  const bad = await fetch(url('/api/contacts/invite'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: 'not-a-phone' }),
+  });
+  assert.equal(bad.status, 400);
 });

@@ -12735,52 +12735,6 @@ async function startServer() {
   }
 
 
-  // --- Sync state ---
-  app.get('/api/sync/state', requireAuth, (req: AuthedRequest, res) => {
-    const userId = req.auth!.userId;
-    const deviceId = String(req.query.deviceId ?? 'default');
-    const rows = db.prepare('SELECT kind, last_sync_at, queue_count FROM sync_states WHERE user_id = ? AND device_id = ?').all(userId, deviceId) as Array<Record<string, unknown>>;
-    const state: Record<string, unknown> = {};
-    for (const r of rows) state[String(r.kind)] = { last_sync_at: r.last_sync_at, queue_count: r.queue_count };
-    res.json({ deviceId, state });
-  });
-
-  app.post('/api/sync/state', requireAuth, (req: AuthedRequest, res) => {
-    const userId = req.auth!.userId;
-    const body = (req.body ?? {}) as Record<string, unknown>;
-    const deviceId = String(body.deviceId ?? 'default');
-    const kinds = (body.kinds ?? {}) as Record<string, unknown>;
-    const now = new Date().toISOString();
-    for (const kind of ['chats','contacts','settings','drafts','media']) {
-      const entry = kinds[kind] as Record<string, unknown> | undefined;
-      const last = entry?.last_sync_at ? String(entry.last_sync_at) : now;
-      const queue = Number(entry?.queue_count ?? 0);
-      db.prepare(`INSERT INTO sync_states (user_id, device_id, kind, last_sync_at, queue_count) VALUES (?,?,?,?,?) ON CONFLICT(user_id, device_id, kind) DO UPDATE SET last_sync_at=excluded.last_sync_at, queue_count=excluded.queue_count`).run(userId, deviceId, kind, last, queue);
-    }
-    const totalQueue = Object.values(kinds).reduce((sum: number, v) => sum + Number((v as any)?.queue_count ?? 0), 0);
-    res.json({ ok: true, deviceId, queue_count: totalQueue });
-  });
-
-  app.get('/api/sync/conflicts', requireAuth, (req: AuthedRequest, res) => {
-    const userId = req.auth!.userId;
-    const rows = db.prepare("SELECT id, kind, payload, status, created_at FROM sync_conflicts WHERE user_id = ? AND status = 'open' ORDER BY created_at DESC").all(userId) as Array<Record<string, unknown>>;
-    res.json({ conflicts: rows });
-  });
-
-  app.post('/api/sync/conflicts/:id/resolve', requireAuth, (req: AuthedRequest, res) => {
-    const userId = req.auth!.userId;
-    const choice = String((req.body as Record<string, unknown>)?.choice ?? 'mine');
-    db.prepare("UPDATE sync_conflicts SET status = ? WHERE id = ? AND user_id = ?").run(choice === 'theirs' ? 'resolved_theirs' : 'resolved_mine', req.params.id, userId);
-    res.json({ ok: true, choice });
-  });
-
-  app.post('/api/sync/retry', requireAuth, (req: AuthedRequest, res) => {
-    const userId = req.auth!.userId;
-    const deviceId = String((req.body as Record<string, unknown>)?.deviceId ?? 'default');
-    db.prepare('UPDATE sync_states SET queue_count = 0 WHERE user_id = ? AND device_id = ?').run(userId, deviceId);
-    res.json({ ok: true });
-  });
-
   // --- Diagnostics ---
   app.post('/api/diagnostics/crash', requireAuth, (req: AuthedRequest, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -12876,6 +12830,52 @@ async function shutdown(signal: string): Promise<void> {
 
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
+
+// --- Sync state ---
+app.get('/api/sync/state', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.auth!.userId;
+    const deviceId = String(req.query.deviceId ?? 'default');
+    const rows = db.prepare('SELECT kind, last_sync_at, queue_count FROM sync_states WHERE user_id = ? AND device_id = ?').all(userId, deviceId) as Array<Record<string, unknown>>;
+    const state: Record<string, unknown> = {};
+    for (const r of rows) state[String(r.kind)] = { last_sync_at: r.last_sync_at, queue_count: r.queue_count };
+    res.json({ deviceId, state });
+  });
+
+app.post('/api/sync/state', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.auth!.userId;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const deviceId = String(body.deviceId ?? 'default');
+    const kinds = (body.kinds ?? {}) as Record<string, unknown>;
+    const now = new Date().toISOString();
+    for (const kind of ['chats','contacts','settings','drafts','media']) {
+      const entry = kinds[kind] as Record<string, unknown> | undefined;
+      const last = entry?.last_sync_at ? String(entry.last_sync_at) : now;
+      const queue = Number(entry?.queue_count ?? 0);
+      db.prepare(`INSERT INTO sync_states (user_id, device_id, kind, last_sync_at, queue_count) VALUES (?,?,?,?,?) ON CONFLICT(user_id, device_id, kind) DO UPDATE SET last_sync_at=excluded.last_sync_at, queue_count=excluded.queue_count`).run(userId, deviceId, kind, last, queue);
+    }
+    const totalQueue = Object.values(kinds).reduce((sum: number, v) => sum + Number((v as any)?.queue_count ?? 0), 0);
+    res.json({ ok: true, deviceId, queue_count: totalQueue });
+  });
+
+app.get('/api/sync/conflicts', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.auth!.userId;
+    const rows = db.prepare("SELECT id, kind, payload, status, created_at FROM sync_conflicts WHERE user_id = ? AND status = 'open' ORDER BY created_at DESC").all(userId) as Array<Record<string, unknown>>;
+    res.json({ conflicts: rows });
+  });
+
+app.post('/api/sync/conflicts/:id/resolve', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.auth!.userId;
+    const choice = String((req.body as Record<string, unknown>)?.choice ?? 'mine');
+    db.prepare("UPDATE sync_conflicts SET status = ? WHERE id = ? AND user_id = ?").run(choice === 'theirs' ? 'resolved_theirs' : 'resolved_mine', req.params.id, userId);
+    res.json({ ok: true, choice });
+  });
+
+app.post('/api/sync/retry', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.auth!.userId;
+    const deviceId = String((req.body as Record<string, unknown>)?.deviceId ?? 'default');
+    db.prepare('UPDATE sync_states SET queue_count = 0 WHERE user_id = ? AND device_id = ?').run(userId, deviceId);
+    res.json({ ok: true });
+  });
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   startServer();
