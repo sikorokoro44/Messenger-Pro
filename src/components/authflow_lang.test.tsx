@@ -1,10 +1,10 @@
 import test, { before } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { LanguageProvider, getDeviceLanguage, setDeviceLanguage } from '../i18n';
 import { AuthFlow } from './AuthFlow';
 import assert from 'node:assert/strict';
 import {
+  LanguageProvider,
   getDeviceLanguage,
   setDeviceLanguage,
   SUPPORTED_LANGS,
