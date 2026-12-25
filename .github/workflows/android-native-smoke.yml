@@ -20,7 +20,7 @@ jobs:
         working-directory: android-native
         run: |
           mkdir -p gradle/wrapper
-          curl -sL -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/gradle/gradle/v8.9.0/gradle/wrapper/gradle-wrapper.jar
+          curl -sL -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/gradle/gradle/v8.9.0/gradle-wrapper.jar
       - name: Make gradlew executable
         run: chmod +x android-native/gradlew
       - name: Build debug APK
@@ -36,7 +36,7 @@ jobs:
             for i in 1 2 3; do
               echo "=== Smoke run $i ==="
               adb install -r "$APK"
-              adb shell am start -n com.messengerpro.native/com.messengerpro.app.MainActivity
+              adb shell am start -n com.messengerpro.native/com.messengerpro.native.MainActivity
               sleep 15
               if adb logcat -d | grep -i "FATAL EXCEPTION"; then
                 echo "Crash detected on run $i"
