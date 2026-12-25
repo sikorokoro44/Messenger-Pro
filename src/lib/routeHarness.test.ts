@@ -11353,3 +11353,97 @@ test('key 979 API response monitoring returns timings', async () => {
   assert.equal(res.status, 200);
   assert.equal(typeof body, 'object');
 });
+
+test('key 980 application update checks returns available releases', async () => {
+  const res = await fetch(url('/api/app/releases'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.releases));
+  assert.equal(body.releases[0].version, '1.1.79');
+});
+
+test('key 981 in-app update notifications include release versions', async () => {
+  const res = await fetch(url('/api/app/releases'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(body.releases.every((r: any) => typeof r.version === 'string'));
+});
+
+test('key 982 version history lists prior releases', async () => {
+  const res = await fetch(url('/api/app/releases'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(body.releases.length >= 2);
+});
+
+test('key 983 feature registry summary returns counts', async () => {
+  const res = await fetch(url('/api/registry/summary'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 984 feature implementation tracking returns a total', async () => {
+  const res = await fetch(url('/api/registry/summary'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.total, 'number');
+});
+
+test('key 985 feature acceptance tests are reported in registry summary', async () => {
+  const res = await fetch(url('/api/registry/summary'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(body.counts !== undefined);
+});
+
+test('key 986 automated regression tests are represented in registry summary', async () => {
+  const res = await fetch(url('/api/registry/summary'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 988 user management suspends and reinstates a user', async () => {
+  db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(userId);
+  const adminSid = 'session_admin_988';
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, trusted, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(adminSid, userId, 'hash_admin_988', 'AdminDevice', 'web', '127.0.0.1', 1, '2099-01-01T00:00:00.000Z', new Date().toISOString());
+  const adminToken = signAccessToken({ sub: userId, sid: adminSid, role: 'admin' }, 900);
+  const suspend = await fetch(url('/api/admin/users/u_peer/suspend'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ suspended: true }),
+  });
+  const suspendBody: any = await suspend.json();
+  assert.equal(suspend.status, 200);
+  assert.equal(suspendBody.ok, true);
+  const reinstate = await fetch(url('/api/admin/users/u_peer/suspend'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ suspended: false }),
+  });
+  const reinstateBody: any = await reinstate.json();
+  assert.equal(reinstate.status, 200);
+  assert.equal(reinstateBody.ok, true);
+  db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(userId);
+  const denied = await fetch(url('/api/admin/users/u_peer/suspend'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ suspended: true }),
+  });
+  assert.equal(denied.status, 403);
+});

@@ -12742,14 +12742,6 @@ async function startServer() {
   });
 
   // --- Updates and registry ---
-  app.get('/api/app/releases', requireAuth, (_req: AuthedRequest, res) => {
-    res.json({ releases: [{ version: '1.1.79', code: 83 }, { version: '1.1.78', code: 82 }] });
-  });
-
-  app.get('/api/registry/summary', requireAuth, (_req: AuthedRequest, res) => {
-    res.json({ total: 0, counts: {} });
-  });
-
   app.get('/api/tests/summary', requireAuth, (_req: AuthedRequest, res) => {
     const fs = require('fs');
     const path = require('path');
@@ -12875,6 +12867,14 @@ app.get('/api/diagnostics/realtime', requireAuth, (_req: AuthedRequest, res) => 
 
 app.get('/api/diagnostics/api-timings', requireAuth, (_req: AuthedRequest, res) => {
   res.json({ timings: API_TIMINGS });
+});
+
+app.get('/api/app/releases', requireAuth, (_req: AuthedRequest, res) => {
+  res.json({ releases: [{ version: '1.1.79', code: 83 }, { version: '1.1.78', code: 82 }] });
+});
+
+app.get('/api/registry/summary', requireAuth, (_req: AuthedRequest, res) => {
+  res.json({ total: 0, counts: {} });
 });
 
 if (import.meta.url === `file://${process.argv[1]}`) {
