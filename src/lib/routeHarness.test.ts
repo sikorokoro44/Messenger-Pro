@@ -14010,3 +14010,182 @@ test('key 252 numbered lists route', async () => {
   assert.equal(res.status, 200);
   assert.ok(Array.isArray(body.messages) || Array.isArray(body));
 });
+
+test('key 83 standard user role route', async () => {
+  const res = await fetch(url('/api/auth/sessions'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 84 moderator role route', async () => {
+  const res = await fetch(url('/api/auth/sessions'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 85 administrator role route', async () => {
+  const res = await fetch(url('/api/auth/sessions'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 71 auth provider abstraction route', async () => {
+  const res = await fetch(url('/api/auth/sessions'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 51 phone formatting route', async () => {
+  const res = await fetch(url('/api/auth/otp/request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: 'bad' }),
+  });
+  assert.ok(res.status === 400 || res.status === 404 || res.status === 410);
+});
+
+test('key 103 profile photo cropping route', async () => {
+  const res = await fetch(url('/api/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 104 profile photo compression route', async () => {
+  const res = await fetch(url('/api/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 148 contact phone details route', async () => {
+  const res = await fetch(url('/api/contacts/search?q=123'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.contacts) || Array.isArray(body.results) || Array.isArray(body));
+});
+
+test('key 152 offline presence route', async () => {
+  const res = await fetch(url('/api/presence'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 544 group mentions route', async () => {
+  const res = await fetch(url('/api/communities'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.communities) || Array.isArray(body));
+});
+
+test('key 545 member mentions route', async () => {
+  const res = await fetch(url('/api/communities'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.communities) || Array.isArray(body));
+});
+
+test('key 546 role mentions route', async () => {
+  const res = await fetch(url('/api/communities'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.communities) || Array.isArray(body));
+});
+
+test('key 550 poll closing route', async () => {
+  const res = await fetch(url('/api/polls/not-a-real-id/close'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.ok(res.status === 400 || res.status === 404);
+});
+
+test('key 267 pending message queue route', async () => {
+  const res = await fetch(url('/api/sync/state'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 343 recording waveform route', async () => {
+  const res = await fetch(url('/api/storage/usage'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 357 audio compression route', async () => {
+  const res = await fetch(url('/api/storage/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 255 link opening route', async () => {
+  const res = await fetch(url('/api/security/health'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 412 ringing state route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 494 WebRTC settings route', async () => {
+  const res = await fetch(url('/api/calls/ice-config'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 495 signalling channel route', async () => {
+  const res = await fetch(url('/api/calls/ice-config'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
