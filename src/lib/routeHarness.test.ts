@@ -249,6 +249,7 @@ mock.module('../../server/db', {
         CREATE TABLE IF NOT EXISTS message_hides (
           message_id TEXT NOT NULL,
           user_id TEXT NOT NULL,
+          created_at TEXT NOT NULL DEFAULT '',
           PRIMARY KEY (message_id, user_id)
         );
         CREATE TABLE IF NOT EXISTS message_drafts (
@@ -12187,4 +12188,180 @@ test('key 879 meeting links returns a meeting link', async () => {
   const body: any = await res.json();
   assert.equal(res.status, 201);
   assert.ok(body.meetingLink);
+});
+
+test('key 890 bulk chat actions reads chats', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Bulk Chat 890' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url('/api/conversations/bulk'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'read', conversationIds: [convId] }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 891 bulk message selection reads messages', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Bulk Msg 891' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'bulk msg' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const res = await fetch(url('/api/messages/bulk'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'read', messageIds: [msgId] }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 892 bulk message deletion hides messages', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Bulk Del 892' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'delete me' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const res = await fetch(url('/api/messages/bulk'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'delete', messageIds: [msgId] }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 893 bulk message forwarding forwards messages', async () => {
+  const srcRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Forward Src 893' }),
+  });
+  const srcConvId = (await srcRes.json()).conversationId;
+  const tgtRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Forward Tgt 893' }),
+  });
+  const tgtConvId = (await tgtRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${srcConvId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'forward me' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const res = await fetch(url('/api/messages/forward'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messageIds: [msgId], targetConversationIds: [tgtConvId] }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(typeof body.forwardedCount === 'number');
+});
+
+test('key 894 bulk conversation archiving archives chats', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Archive Chat 894' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url('/api/conversations/bulk'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'archive', conversationIds: [convId] }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 895 bulk conversation muting mutes chats', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Mute Chat 895' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url('/api/conversations/bulk'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'mute', conversationIds: [convId] }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 896 bulk conversation unmuting unmutes chats', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Unmute Chat 896' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url('/api/conversations/bulk'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'unmute', conversationIds: [convId] }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 954 backup scheduling returns a schedule', async () => {
+  const res = await fetch(url('/api/backups'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(body.schedule !== undefined || Array.isArray(body.backups));
+});
+
+test('key 960 backup deletion deletes a backup', async () => {
+  const create = await fetch(url('/api/backups'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label: 'Delete Me' }),
+  });
+  const created: any = await create.json();
+  const id = created.id;
+  const res = await fetch(url(`/api/backups/${id}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.ok(res.status === 200 || res.status === 204);
+});
+
+test('key 974 performance monitoring returns api timings', async () => {
+  const res = await fetch(url('/api/diagnostics/api-timings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
 });
