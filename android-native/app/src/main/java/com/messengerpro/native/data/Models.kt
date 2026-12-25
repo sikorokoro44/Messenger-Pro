@@ -1,6 +1,7 @@
 package com.messengerpro.app.data
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class UserProfile(
@@ -8,6 +9,13 @@ data class UserProfile(
     val display_name: String = "",
     val avatar_url: String? = null,
     val phone_e164: String = "",
+    val username: String? = null,
+    val bio: String? = null,
+    val status_text: String? = null,
+    val presence_status: String? = null,
+    val role: String? = null,
+    val verified: Boolean = false,
+    val phone_verified: Boolean = false,
 )
 
 @Serializable
@@ -67,6 +75,16 @@ data class ConversationSummary(
 )
 
 @Serializable
+data class MessageAttachment(
+    val id: String,
+    val filename: String = "",
+    val mime_type: String = "",
+    val size_bytes: Int = 0,
+    val sha256: String? = null,
+    val download_url: String = "",
+)
+
+@Serializable
 data class MessageRecord(
     val id: String,
     val conversation_id: String,
@@ -76,6 +94,8 @@ data class MessageRecord(
     val msg_type: String = "text",
     val created_at: String,
     val receipt_status: String? = null,
+    val attachment: MessageAttachment? = null,
+    val metadata: Map<String, JsonElement> = emptyMap(),
 )
 
 @Serializable

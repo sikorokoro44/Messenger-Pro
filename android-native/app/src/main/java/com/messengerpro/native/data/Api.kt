@@ -65,6 +65,7 @@ object Api {
         val url = "${session.baseUrl}$path"
         val rb = body?.toRequestBody(jsonMedia)
         val reqBuilder = Request.Builder().url(url)
+        reqBuilder.header("X-Requested-With", "MessengerPro")
         if (session.accessToken != null) reqBuilder.header("Authorization", "Bearer ${session.accessToken}")
         if (rb != null) reqBuilder.method(method, rb) else reqBuilder.method(method, null)
         val req = reqBuilder.build()
