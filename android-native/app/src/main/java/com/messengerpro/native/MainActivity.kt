@@ -1,4 +1,4 @@
-package com.messengerpro.native
+package com.messengerpro.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,17 +16,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.messengerpro.native.data.Api
-import com.messengerpro.native.data.RefreshResponse
-import com.messengerpro.native.data.SessionStore
-import com.messengerpro.native.data.UserProfile
-import com.messengerpro.native.data.UserSettings
-import com.messengerpro.native.ui.screens.ChatListScreen
-import com.messengerpro.native.ui.screens.ConversationScreen
-import com.messengerpro.native.ui.screens.OtpScreen
-import com.messengerpro.native.ui.screens.PhoneScreen
-import com.messengerpro.native.ui.screens.SettingsScreen
-import com.messengerpro.native.ui.theme.MessengerTheme
+import com.messengerpro.app.data.Api
+import com.messengerpro.app.data.RefreshResponse
+import com.messengerpro.app.data.SessionStore
+import com.messengerpro.app.data.UserProfile
+import com.messengerpro.app.data.UserSettings
+import com.messengerpro.app.ui.screens.ChatListScreen
+import com.messengerpro.app.ui.screens.ConversationScreen
+import com.messengerpro.app.ui.screens.OtpScreen
+import com.messengerpro.app.ui.screens.PhoneScreen
+import com.messengerpro.app.ui.screens.SettingsScreen
+import com.messengerpro.app.ui.theme.MessengerTheme
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
