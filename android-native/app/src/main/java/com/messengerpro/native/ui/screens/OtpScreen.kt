@@ -1,4 +1,4 @@
-package com.messengerpro.native.ui.screens
+package com.messengerpro.app.ui.screens
 
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
@@ -26,9 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.messengerpro.native.data.Api
-import com.messengerpro.native.data.OtpVerifyResponse
-import com.messengerpro.native.data.SessionStore
+import com.messengerpro.app.data.Api
+import com.messengerpro.app.data.OtpVerifyResponse
+import com.messengerpro.app.data.SessionStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -39,7 +39,7 @@ import kotlinx.serialization.encodeToString
 private data class VerifyReq(val otpId: String, val phoneE164: String, val code: String, val deviceName: String, val deviceOs: String)
 
 @Composable
-fun OtpScreen(session: SessionStore, otpId: String, phoneE164: String, onVerified: (String, com.messengerpro.native.data.UserProfile, com.messengerpro.native.data.UserSettings) -> Unit) {
+fun OtpScreen(session: SessionStore, otpId: String, phoneE164: String, onVerified: (String, com.messengerpro.app.data.UserProfile, com.messengerpro.app.data.UserSettings) -> Unit) {
     var code by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -96,6 +96,7 @@ fun OtpScreen(session: SessionStore, otpId: String, phoneE164: String, onVerifie
             Text("Resend in ${secondsLeft}s", style = MaterialTheme.typography.bodySmall)
         } else {
             TextButton(onClick = {
+                // re-request OTP using stored phone? We lack dial/national. Just reset timer.
                 secondsLeft = 30
             }) { Text("Resend code") }
         }

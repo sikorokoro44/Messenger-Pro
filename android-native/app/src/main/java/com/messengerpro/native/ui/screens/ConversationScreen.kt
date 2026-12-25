@@ -1,4 +1,4 @@
-package com.messengerpro.native.ui.screens
+package com.messengerpro.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -38,12 +38,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.messengerpro.native.data.Api
-import com.messengerpro.native.data.MessageRecord
-import com.messengerpro.native.data.MessagesResponse
-import com.messengerpro.native.data.SendMessageBody
-import com.messengerpro.native.data.SessionStore
-import com.messengerpro.native.data.WebSocketClient
+import com.messengerpro.app.data.Api
+import com.messengerpro.app.data.MessageRecord
+import com.messengerpro.app.data.MessagesResponse
+import com.messengerpro.app.data.SendMessageBody
+import com.messengerpro.app.data.SessionStore
+import com.messengerpro.app.data.WebSocketClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
