@@ -14,7 +14,11 @@ class WebSocketClient(
     private val token: String,
     private val onEvent: (event: String, payload: String) -> Unit,
 ) {
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .pingInterval(20, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
     private var socket: WebSocket? = null
     private val running = AtomicBoolean(true)
     private val backoff = longArrayOf(3000L, 6000L, 12000L, 30000L)
