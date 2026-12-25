@@ -24,6 +24,12 @@ jobs:
           curl -sL -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/gradle/gradle/v8.9.0/gradle/wrapper/gradle-wrapper.jar
       - name: Make gradlew executable
         run: chmod +x android-native/gradlew
+      - name: Lint
+        working-directory: android-native
+        run: ./gradlew lint --stacktrace
+      - name: Unit tests
+        working-directory: android-native
+        run: ./gradlew test --stacktrace
       - name: Build debug APK
         working-directory: android-native
         run: ./gradlew assembleDebug --stacktrace
