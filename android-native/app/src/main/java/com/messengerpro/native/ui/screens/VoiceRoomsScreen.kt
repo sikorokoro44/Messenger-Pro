@@ -14,6 +14,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.messengerpro.app.data.Api
 import com.messengerpro.app.data.SessionStore
+import com.messengerpro.app.data.CallRoomSummary
+import com.messengerpro.app.data.CallRoomsResponse
 import com.messengerpro.app.data.VoiceRoom
 import com.messengerpro.app.data.VoiceRoomResponse
 import kotlinx.coroutines.launch
@@ -35,7 +38,19 @@ fun VoiceRoomsScreen(session: SessionStore, onBack: () -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var handRaised by remember { mutableStateOf(false) }
+    var activeRooms by remember { mutableStateOf<List<CallRoomSummary>>(emptyList()) }
     val scope = rememberCoroutineScope()
+
+    fun loadActiveRooms() {
+        scope.launch {
+            try {
+                val resp = Api.get(session, "/api/calls/rooms")
+                activeRooms = Api.json.decodeFromString<CallRoomsResponse>(resp).rooms
+            } catch (_: Exception) { }
+        }
+    }
+
+    LaunchedEffect(Unit) { loadActiveRooms() }
 
     fun load(codeValue: String) {
         scope.launch {
@@ -54,6 +69,9 @@ fun VoiceRoomsScreen(session: SessionStore, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text("Audio transport is not wired in this build yet; participant state is live.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
+        Text("Active call rooms", style = MaterialTheme.typography.titleSmall)
+        activeRooms.forEach { r -> Text("${r.id} - ${r.callType} - ${r.participantCount} participants", style = MaterialTheme.typography.bodySmall) }
+        Spacer(Modifier.height(8.dp))
 
         OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("New room title") }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
