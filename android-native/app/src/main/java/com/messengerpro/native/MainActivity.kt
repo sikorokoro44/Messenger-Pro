@@ -1,5 +1,6 @@
 package com.messengerpro.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,8 +22,12 @@ import com.messengerpro.app.data.RefreshResponse
 import com.messengerpro.app.data.SessionStore
 import com.messengerpro.app.data.UserProfile
 import com.messengerpro.app.data.UserSettings
+import com.messengerpro.app.ui.screens.CallsScreen
 import com.messengerpro.app.ui.screens.ChatListScreen
+import com.messengerpro.app.ui.screens.CommunitiesScreen
 import com.messengerpro.app.ui.screens.ContactsScreen
+import com.messengerpro.app.ui.screens.TasksScreen
+import com.messengerpro.app.ui.screens.VoiceRoomsScreen
 import com.messengerpro.app.ui.screens.ConversationScreen
 import com.messengerpro.app.ui.screens.CreateGroupScreen
 import com.messengerpro.app.ui.screens.OtpScreen
@@ -37,9 +42,18 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        var pendingConversationId: String? = null
+        var pendingConversationTitle: String? = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIntent(intent)
         val session = SessionStore(applicationContext)
+        if (session.notificationsEnabled) {
+            startForegroundService(Intent(this, com.messengerpro.app.data.MessageNotificationService::class.java))
+        }
         setContent {
             val systemDark = isSystemInDarkTheme()
             val initialDark = when (session.darkMode) {
@@ -55,6 +69,19 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        val convId = intent?.getStringExtra("convId")
+        if (!convId.isNullOrBlank()) {
+            pendingConversationId = convId
+            pendingConversationTitle = intent.getStringExtra("title") ?: "Chat"
+        }
+    }
 }
 
 @Composable
@@ -64,6 +91,16 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
     var settings by remember { mutableStateOf<UserSettings?>(loadSettings(session)) }
     var token by remember { mutableStateOf(session.accessToken) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        val pid = MainActivity.pendingConversationId
+        if (!pid.isNullOrBlank()) {
+            val title = MainActivity.pendingConversationTitle ?: "Chat"
+            MainActivity.pendingConversationId = null
+            MainActivity.pendingConversationTitle = null
+            nav.navigate("conv/${android.net.Uri.encode(pid)}/${android.net.Uri.encode(title)}")
+        }
+    }
 
     val start = if (token.isNullOrBlank()) "phone" else "chats"
 
@@ -122,11 +159,15 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
                     user = u,
                     onOpenConversation = { convId, title -> nav.navigate("conv/${android.net.Uri.encode(convId)}/${android.net.Uri.encode(title)}") },
                     onOpenSettings = { nav.navigate("settings") },
+                    onOpenCalls = { nav.navigate("calls") },
                     onOpenSearch = { nav.navigate("search") },
                     onOpenContacts = { nav.navigate("contacts") },
                     onOpenStatus = { nav.navigate("status") },
                     onOpenProfile = { nav.navigate("profile") },
                     onOpenCreateGroup = { nav.navigate("createGroup") },
+                    onOpenVoiceRooms = { nav.navigate("voiceRooms") },
+                    onOpenCommunities = { nav.navigate("communities") },
+                    onOpenTasks = { nav.navigate("tasks") },
                 )
             }
         }
@@ -162,6 +203,10 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
         composable("createGroup") {
             CreateGroupScreen(session = session, onCreated = { convId, title -> nav.navigate("conv/${android.net.Uri.encode(convId)}/${android.net.Uri.encode(title)}") { popUpTo("chats") } }, onBack = { nav.popBackStack() })
         }
+        composable("calls") { CallsScreen(session = session, onBack = { nav.popBackStack() }) }
+        composable("voiceRooms") { VoiceRoomsScreen(session = session, onBack = { nav.popBackStack() }) }
+        composable("communities") { CommunitiesScreen(session = session, onBack = { nav.popBackStack() }) }
+        composable("tasks") { TasksScreen(session = session, onBack = { nav.popBackStack() }) }
     }
 }
 
