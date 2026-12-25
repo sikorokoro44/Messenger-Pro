@@ -1,105 +1,128 @@
 package com.messengerpro.native.ui.screens
 
-import android.net.Uri
-import androidx.compose.foundation.Background
-import androidx.compose.foundation.borderArayout
-import androidx.compose.foundation.Column
-import androidx.compose.foundation.FillMaxSize
-import androidx.compose.foundation.Padding
-import androidx.compose.foundation.Size
-import androidx.compose.foundation.Spacer
-import androidx.compose.foundation.Weight
-import androidx.compose.foundation.width
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.messengerpro.native.data.Api
-import com.messengerpro.native.data.OtpResponse
+import com.messengerpro.native.data.OtpRequestResponse
 import com.messengerpro.native.data.SessionStore
-import com.messengerpro.native.data.VerifyResponse
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.Serializable
 
-@ExperimentalMaterial3Api
-@composable
-fun PhoneScreen(session: SessionStore, onOtpSent: (otpId: String, phone: String) -> Unit) {
-    var phone by remember { mutableStateOf("") }
+@Serializable
+private data class OtpReq(val dialCode: String, val nationalNumber: String, val displayName: String? = null, val testMode: Boolean = false, val purpose: String? = null)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PhoneScreen(session: SessionStore, onOtpSent: (String, String) -> Unit) {
+    var dialCode by remember { mutableStateOf("+268") }
+    var national by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val codes = listOf("+268", "+27", "+254", "+255", "+256", "+234", "+1", "+44")
 
-    fun send(purpose: String) {
-        loading = true
-        error = null
-        scope.launch {
-            try {
-                val body = "{\"phone\":\"$phone\",\"purpose\":\"dpurpose\"}".replace("dpurpose", purpose)
-                val resp = Api.post(session, "/api/otp/request", body)
-                val parsed = Api.json.decodeFromString<OtpResponse>(resp)
-                onOtpSent(parsed.otpId, phone)
-            } catch (e: Exception) {
-                error = e.message ?: "Failed"
-            } finally {
-                loading = false
-            }
-        }
-    }
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Messenger Pro", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(4.dp))
+        Text("Chat freely. Stay connected.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        Text("Enter your phone number", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(24.dp))
 
-    fun trySignin() {
-        send("signin") { success ->
-            // no-op
-        }
-    }
-
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("Phone") })
-    }) { padding ->
-        Column(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(padding),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Spacer(Modifier.fillMaxHeight(0.35f))
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                tonalElevation = 2.dp,
-            ) {
-                Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Enter your phone number", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = phone,
-                        onValueChange = { phone = it },
-                        placeholder = { Text("+1234567890") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = { trySignin() }, enabled = !phone.isBlank()&&!hloading, modifier = Modifier.fillMaxWidth()) {
-                        if (loading) {
-                            CircularProgressIndicator()
-                        } else {
-                            Text("Sign in")
-                        }
-                    }
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp)) }
+        ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+            OutlinedTextField(
+                value = dialCode,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Country code") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                modifier = Modifier.menuAnchor().fillMaxWidth(),
+            )
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                codes.forEach { c ->
+                    DropdownMenuItem(text = { Text(c) }, onClick = { dialCode = c; expanded = false })
                 }
             }
         }
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = national,
+            onValueChange = { national = it.filter { ch -> ch.isDigit() } },
+            label = { Text("Phone number") },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Phone),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Your name (optional)") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(24.dp))
+        if (loading) {
+            CircularProgressIndicator()
+        } else {
+            Button(onClick = {
+                loading = true; error = null
+                scope.launch {
+                    try {
+                        val body = Json.encodeToString(OtpReq(dialCode, national, name.ifBlank { null }, purpose = "signin"))
+                        val resp = try {
+                            Api.post(session, "/api/auth/otp/request", body)
+                        } catch (e: Exception) {
+                            if (e.message?.contains("account_not_found", ignoreCase = true) == true) {
+                                val body2 = Json.encodeToString(OtpReq(dialCode, national, name.ifBlank { null }))
+                                Api.post(session, "/api/auth/otp/request", body2)
+                            } else {
+                                throw e
+                            }
+                        }
+                        val parsed = Json.decodeFromString<OtpRequestResponse>(resp)
+                        onOtpSent(parsed.otpId, parsed.phoneE164)
+                    } catch (e: Exception) {
+                        error = e.message
+                    } finally {
+                        loading = false
+                    }
+                }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text("Send code")
+            }
+        }
+        error?.let { Spacer(Modifier.height(8.dp)); Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }

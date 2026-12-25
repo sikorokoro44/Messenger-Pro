@@ -24,7 +24,6 @@ import com.messengerpro.native.data.UserSettings
 import com.messengerpro.native.ui.screens.ChatListScreen
 import com.messengerpro.native.ui.screens.ConversationScreen
 import com.messengerpro.native.ui.screens.OtpScreen
-
 import com.messengerpro.native.ui.screens.PhoneScreen
 import com.messengerpro.native.ui.screens.SettingsScreen
 import com.messengerpro.native.ui.theme.MessengerTheme
@@ -55,8 +54,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
     val nav = rememberNavController()
-    var user by remember { mutableStateOf<UserProfile?>(loadUser(session)) {}
-    var settings by remember { mutableStateOf<UserSettings?>(loadSettings(session)) {}
+    var user by remember { mutableStateOf<UserProfile?>(loadUser(session)) }
+    var settings by remember { mutableStateOf<UserSettings?>(loadSettings(session)) }
     var token by remember { mutableStateOf(session.accessToken) }
     val scope = rememberCoroutineScope()
 

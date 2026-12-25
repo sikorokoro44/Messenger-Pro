@@ -117,7 +117,7 @@ fun ChatListScreen(session: SessionStore, user: UserProfile, onOpenConversation:
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize()) {
-                    Items(convs, key = { it.id }) { c ->
+                    items(convs, key = { it.id }) { c ->
                         Row(
                             Modifier.fillMaxWidth().clickable { onOpenConversation(c.id, c.title) }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -127,7 +127,7 @@ fun ChatListScreen(session: SessionStore, user: UserProfile, onOpenConversation:
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(initials(c.title), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
-                                }
+                            }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -154,7 +154,7 @@ fun ChatListScreen(session: SessionStore, user: UserProfile, onOpenConversation:
 }
 
 private fun initials(name: String): String {
-    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    val parts = name.trim().split(Regex("\\s+"))
     if (parts.isEmpty()) return "?"
     if (parts.size == 1) return parts[0].take(2).uppercase()
     return (parts[0].take(1) + parts.last().take(1)).uppercase()
