@@ -55,12 +55,20 @@ import com.messengerpro.app.data.UserProfile
 import com.messengerpro.app.data.WebSocketClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.json.Json
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatListScreen(session: SessionStore, user: UserProfile, onOpenConversation: (String, String) -> Unit, onOpenSettings: () -> Unit) {
+fun ChatListScreen(
+    session: SessionStore,
+    user: UserProfile,
+    onOpenConversation: (String, String) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenContacts: () -> Unit,
+    onOpenStatus: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenCreateGroup: () -> Unit,
+) {
     var convs by remember { mutableStateOf<List<ConversationSummary>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -99,6 +107,11 @@ fun ChatListScreen(session: SessionStore, user: UserProfile, onOpenConversation:
     Scaffold(
         topBar = {
             TopAppBar(title = { Text("Chats") }, actions = {
+                TextButton(onClick = onOpenSearch) { Text("Search") }
+                TextButton(onClick = onOpenContacts) { Text("Contacts") }
+                TextButton(onClick = onOpenStatus) { Text("Status") }
+                TextButton(onClick = onOpenCreateGroup) { Text("New group") }
+                TextButton(onClick = onOpenProfile) { Text("Profile") }
                 TextButton(onClick = { load() }) { Text("Refresh") }
             })
         },

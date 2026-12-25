@@ -28,14 +28,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.messengerpro.app.data.Api
-import com.messengerpro.app.data.OtpRequest
 import com.messengerpro.app.data.OtpRequestResponse
 import com.messengerpro.app.data.SessionStore
-import kotlinx.coroutines.delay
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.launch
-import java.io.IOException
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.Serializable
+
+@Serializable
+private data class OtpReq(val dialCode: String, val nationalNumber: String, val displayName: String? = null, val testMode: Boolean = false, val purpose: String? = null)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,8 +44,8 @@ fun PhoneScreen(session: SessionStore, onOtpSent: (String, String) -> Unit) {
     var national by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
-    var waking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val codes = listOf("+268", "+27", "+254", "+255", "+256", "+234", "+1", "+44")
@@ -95,36 +95,43 @@ fun PhoneScreen(session: SessionStore, onOtpSent: (String, String) -> Unit) {
         Spacer(Modifier.height(24.dp))
         if (loading) {
             CircularProgressIndicator()
-            if (waking) {
-                Spacer(Modifier.height(8.dp))
-                Text("Waking the server, please wait...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
         } else {
             Button(onClick = {
-                loading = true; error = null; waking = false
+                loading = true; error = null; status = null
                 scope.launch {
                     try {
-                        val signInBody = Api.json.encodeToString(OtpRequest(dialCode, national, name.takeIf { it.isNotBlank() }, purpose = "signin"))
-                        val resp = postWithRetry(session, "/api/auth/otp/request", signInBody, onWaking = { waking = true })
+                        suspend fun requestOtp(): String {
+                            val body = Api.json.encodeToString(OtpReq(dialCode, national, name.takeIf { it.isNotBlank() }, purpose = "signin"))
+                            return try {
+                                Api.post(session, "/api/auth/otp/request", body)
+                            } catch (e: Exception) {
+                                if (e.message?.contains("account_not_found", ignoreCase = true) == true) {
+                                    val body2 = Api.json.encodeToString(OtpReq(dialCode, national, name.takeIf { it.isNotBlank() }))
+                                    Api.post(session, "/api/auth/otp/request", body2)
+                                } else {
+                                    throw e
+                                }
+                            }
+                        }
+                        val resp = try {
+                            requestOtp()
+                        } catch (e: Exception) {
+                            val msg = e.message.orEmpty()
+                            if (!msg.startsWith("HTTP")) {
+                                status = "Waking the server, please wait..."
+                                kotlinx.coroutines.delay(1000)
+                                requestOtp()
+                            } else {
+                                throw e
+                            }
+                        }
                         val parsed = Api.json.decodeFromString<OtpRequestResponse>(resp)
                         onOtpSent(parsed.otpId, parsed.phoneE164)
                     } catch (e: Exception) {
-                        val message = e.message ?: "Request failed"
-                        if (message.contains("account_not_found", ignoreCase = true)) {
-                            try {
-                                val registerBody = Api.json.encodeToString(OtpRequest(dialCode, national, name.takeIf { it.isNotBlank() }))
-                                val resp = postWithRetry(session, "/api/auth/otp/request", registerBody, onWaking = { waking = true })
-                                val parsed = Api.json.decodeFromString<OtpRequestResponse>(resp)
-                                onOtpSent(parsed.otpId, parsed.phoneE164)
-                            } catch (e2: Exception) {
-                                error = e2.message ?: "Request failed"
-                            }
-                        } else {
-                            error = message
-                        }
+                        error = e.message
                     } finally {
                         loading = false
-                        waking = false
+                        status = null
                     }
                 }
             }, modifier = Modifier.fillMaxWidth()) {
@@ -132,32 +139,6 @@ fun PhoneScreen(session: SessionStore, onOtpSent: (String, String) -> Unit) {
             }
         }
         error?.let { Spacer(Modifier.height(8.dp)); Text(it, color = MaterialTheme.colorScheme.error) }
+        status?.let { Spacer(Modifier.height(8.dp)); Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
-}
-
-private suspend fun postWithRetry(
-    session: SessionStore,
-    path: String,
-    body: String,
-    onWaking: () -> Unit,
-): String {
-    var last: Exception? = null
-    for (attempt in 0..1) {
-        try {
-            if (attempt > 0) {
-                onWaking()
-                kotlinx.coroutines.delay(1000)
-            }
-            return Api.post(session, path, body)
-        } catch (e: Exception) {
-            last = e
-            val isTimeoutOrConnect = e is IOException ||
-                e is java.net.SocketTimeoutException ||
-                e is java.net.ConnectException ||
-                (e.message?.contains("timeout", ignoreCase = true) == true) ||
-                (e.message?.contains("failed to connect", ignoreCase = true) == true)
-            if (!isTimeoutOrConnect || attempt == 1) throw e
-        }
-    }
-    throw last ?: IOException("Request failed")
 }
