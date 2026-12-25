@@ -1,1 +1,1 @@
-the base64 string for conversationscreen
+REPLACE_WITH_TRIMMED_BASE64
