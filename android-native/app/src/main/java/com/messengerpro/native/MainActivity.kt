@@ -29,6 +29,7 @@ import com.messengerpro.native.ui.screens.SettingsScreen
 import com.messengerpro.native.ui.theme.MessengerTheme
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
