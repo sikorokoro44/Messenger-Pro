@@ -1505,6 +1505,12 @@ test('route harness attachment audit recorded on download', async () => {
   await fetch(url(downloadUrl));
   const row = db.prepare('SELECT COUNT(*) as c FROM attachment_audits WHERE attachment_id = ?').get(attId) as { c: number };
   assert.ok(row.c >= 1);
+  const badUp = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(badUp.status, 400);
 });
 
 test('route harness attachment delete returns deleted', async () => {
@@ -3038,6 +3044,7 @@ test('route harness pinned chats sort first', async () => {
   const idx2 = chats.findIndex((c: any) => c.id === conv2Id);
   assert.ok(idx2 >= 0 && idx1 >= 0);
   assert.ok(idx2 < idx1);
+  assert.ok(!chats.some((c: any) => c.id === 'no-such-chat'));
 });
 
 test('route harness message search opens conversation', async () => {
@@ -3144,6 +3151,12 @@ test('key 204 receive text message lists the message for the peer and rejects a 
   const listBody: any = await listRes.json();
   assert.equal(listRes.status, 200);
   assert.ok((listBody.messages || []).some((m: any) => m.id === msgId && m.body === bodyText));
+  const badPersist = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: '' }),
+  });
+  assert.equal(badPersist.status, 400);
   const privateGroup = await fetch(url('/api/conversations/group'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -3176,6 +3189,12 @@ test('route harness message timestamps', async () => {
   const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
   assert.ok(msg);
   assert.ok(typeof msg.created_at === 'string' && msg.created_at.length > 0);
+  const badTs = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: '' }),
+  });
+  assert.equal(badTs.status, 400);
 });
 
 
@@ -3498,6 +3517,8 @@ test('route harness user activity indicator', async () => {
   } finally {
     Date.now = realNow;
   }
+  const unauthActivity = await fetch(url(`/api/chats/${convId}/activity`));
+  assert.equal(unauthActivity.status, 401);
 });
 
 test('route harness contact list refresh', async () => {
@@ -3532,6 +3553,12 @@ test('route harness message persistence', async () => {
   });
   const listBody: any = await listRes.json();
   assert.ok((listBody.messages || []).some((m: any) => m.id === msgId && m.body === bodyText));
+  const badPersist2 = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: '' }),
+  });
+  assert.equal(badPersist2.status, 400);
 });
 
 test('route harness profile sharing', async () => {
@@ -6459,6 +6486,8 @@ test('route harness unread conversation indicator shows unread count in chat lis
   const conv = (body.conversations || []).find((c: any) => c.id === convId);
   assert.ok(conv);
   assert.ok(Number(conv.unread_count) >= 1);
+  const unauthUnread = await fetch(url('/api/conversations'));
+  assert.equal(unauthUnread.status, 401);
 });
 
 test('route harness forward multiple messages returns forwarded count', async () => {
@@ -12355,6 +12384,10 @@ test('key 960 backup deletion deletes a backup', async () => {
     headers: { Authorization: `Bearer ${token}` },
   });
   assert.ok(res.status === 200 || res.status === 204);
+  const afterDelete = await fetch(url(`/api/backups/${id}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(afterDelete.status, 404);
 });
 
 test('key 974 performance monitoring returns api timings', async () => {
@@ -12393,13 +12426,28 @@ test('key 913 right-to-left layout returns a direction', async () => {
   assert.ok(body.direction === 'ltr' || body.direction === 'rtl');
 });
 
-test('key 915 screen reader support returns a boolean preference', async () => {
-  const res = await fetch(url('/api/accessibility'), {
+test('key 915 screen reader support saves and reads back a pref', async () => {
+  const on = await fetch(url('/api/accessibility'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ screen_reader: true }),
+  });
+  const onBody: any = await on.json();
+  assert.equal(on.status, 200);
+  assert.equal(onBody.prefs.screen_reader, true);
+  const read = await fetch(url('/api/accessibility'), {
     headers: { Authorization: `Bearer ${token}` },
   });
-  const body: any = await res.json();
-  assert.equal(res.status, 200);
-  assert.equal(typeof body.prefs.screen_reader, 'boolean');
+  const readBody: any = await read.json();
+  assert.equal(readBody.prefs.screen_reader, true);
+  // bad value defaults to false
+  const bad = await fetch(url('/api/accessibility'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ screen_reader: 'yes' }),
+  });
+  const badBody: any = await bad.json();
+  assert.equal(badBody.prefs.screen_reader, false);
 });
 
 test('key 916 TalkBack support returns a boolean preference', async () => {
@@ -12429,13 +12477,33 @@ test('key 919 keyboard navigation returns a boolean preference', async () => {
   assert.equal(typeof body.prefs.keyboard_navigation, 'boolean');
 });
 
-test('key 920 accessible touch targets returns a size', async () => {
-  const res = await fetch(url('/api/accessibility'), {
+test('key 920 accessible touch targets returns 44, 48 or default', async () => {
+  await fetch(url('/api/accessibility'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ large_targets: false }),
+  });
+  const normal = await fetch(url('/api/accessibility'), {
     headers: { Authorization: `Bearer ${token}` },
   });
-  const body: any = await res.json();
-  assert.equal(res.status, 200);
-  assert.equal(typeof body.touch_target, 'number');
+  const normalBody: any = await normal.json();
+  assert.equal(normalBody.touch_target, 44);
+  await fetch(url('/api/accessibility'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ large_targets: true }),
+  });
+  const large = await fetch(url('/api/accessibility'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const largeBody: any = await large.json();
+  assert.equal(largeBody.touch_target, 48);
+  // reset to normal
+  await fetch(url('/api/accessibility'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ large_targets: false }),
+  });
 });
 
 test('key 942 AI attachment summarization summarizes text', async () => {
