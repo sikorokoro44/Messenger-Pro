@@ -45,6 +45,10 @@ class MainActivity : ComponentActivity() {
     companion object {
         var pendingConversationId: String? = null
         var pendingConversationTitle: String? = null
+        var pendingIncomingCallId: String? = null
+        var pendingIncomingCallerId: String? = null
+        var pendingIncomingCallerName: String? = null
+        var pendingIncomingCallType: String? = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,6 +57,7 @@ class MainActivity : ComponentActivity() {
         val session = SessionStore(applicationContext)
         if (session.notificationsEnabled) {
             startForegroundService(Intent(this, com.messengerpro.app.data.MessageNotificationService::class.java))
+            startForegroundService(Intent(this, com.messengerpro.app.data.CallNotificationService::class.java))
         }
         setContent {
             val systemDark = isSystemInDarkTheme()
@@ -81,6 +86,13 @@ class MainActivity : ComponentActivity() {
             pendingConversationId = convId
             pendingConversationTitle = intent.getStringExtra("title") ?: "Chat"
         }
+        val callId = intent?.getStringExtra("incomingCallId")
+        if (!callId.isNullOrBlank()) {
+            pendingIncomingCallId = callId
+            pendingIncomingCallerId = intent.getStringExtra("incomingCallerId") ?: ""
+            pendingIncomingCallerName = intent.getStringExtra("incomingCallerName") ?: "Caller"
+            pendingIncomingCallType = intent.getStringExtra("incomingCallType") ?: "voice"
+        }
     }
 }
 
@@ -99,6 +111,11 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
             MainActivity.pendingConversationId = null
             MainActivity.pendingConversationTitle = null
             nav.navigate("conv/${android.net.Uri.encode(pid)}/${android.net.Uri.encode(title)}")
+        }
+        val callId = MainActivity.pendingIncomingCallId
+        if (!callId.isNullOrBlank()) {
+            MainActivity.pendingIncomingCallId = null
+            nav.navigate("calls")
         }
     }
 
