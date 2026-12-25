@@ -203,7 +203,7 @@ data class SearchContact(
 
 @Serializable
 data class SearchGroup(
-    val id: String? = null,
+    val id: String = "",
     val name: String? = null,
     val title: String? = null,
     val description: String? = null,
