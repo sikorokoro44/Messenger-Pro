@@ -144,7 +144,7 @@ fun ChatListScreen(session: SessionStore, user: UserProfile, onOpenConversation:
 }
 
 private fun initials(name: String): String {
-    val parts = name.trim().split(Regex("\\s+" )).filter { it.isNotBlank() }
+    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
     if (parts.isEmpty()) return "?"
     if (parts.size == 1) return parts[0].take(2).uppercase()
     return (parts[0].take(1) + parts.last().take(1)).uppercase()
