@@ -46,6 +46,7 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
     var settings by remember { mutableStateOf<UserSettings?>(null) }
     var token by remember { mutableStateOf(session.accessToken) }
 
+    // Determine start destination
     val start = "phone"
 
     NavHost(navController = nav, startDestination = start) {
@@ -68,6 +69,9 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
             })
         }
         composable("chats") {
+            if (user == null) {
+                // Should not happen; fallback
+            }
             ChatListScreen(
                 session = session,
                 user = user!!,
