@@ -9766,3 +9766,553 @@ test('key 466 group call participant list returns host and invited member and re
   const deniedBody: any = await denied.json();
   assert.equal(deniedBody.error, 'Call not found');
 });
+
+
+test('message edge sending to a blocked user is refused', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const now = new Date().toISOString();
+  const hadContact = Boolean(db.prepare('SELECT 1 FROM contacts WHERE owner_id = ? AND contact_user_id = ?').get(userId, 'u_peer'));
+  db.prepare('INSERT OR REPLACE INTO contacts (owner_id, contact_user_id, is_blocked, created_at) VALUES (?,?,?,?)').run(userId, 'u_peer', 1, now);
+  const res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'blocked edge message' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 403);
+  assert.match(body.error, /blocked/);
+  if (hadContact) db.prepare('UPDATE contacts SET is_blocked = 0 WHERE owner_id = ? AND contact_user_id = ?').run(userId, 'u_peer');
+  else db.prepare('DELETE FROM contacts WHERE owner_id = ? AND contact_user_id = ?').run(userId, 'u_peer');
+});
+
+test('message edge direct chat with a user who does not exist returns 404', async () => {
+  const res = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_does_not_exist' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 404);
+  assert.equal(body.error, 'This user account is not available for chat.');
+});
+
+test('message edge editing a message twice keeps both edits', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'edit twice original' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const first = await fetch(url(`/api/messages/${msgId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'edit twice first' }),
+  });
+  assert.equal(first.status, 200);
+  const second = await fetch(url(`/api/messages/${msgId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'edit twice second' }),
+  });
+  assert.equal(second.status, 200);
+  const editsRes = await fetch(url(`/api/messages/${msgId}/edits`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const editsBody: any = await editsRes.json();
+  assert.equal(editsRes.status, 200);
+  assert.equal(editsBody.body, 'edit twice second');
+  assert.equal(editsBody.edits.length, 2);
+  assert.equal(editsBody.edits[0].body, 'edit twice original');
+  assert.equal(editsBody.edits[1].body, 'edit twice first');
+});
+
+test('message edge deleting an already deleted message stays deleted', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'delete twice original' }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const first = await fetch(url(`/api/messages/${msgId}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(first.status, 200);
+  const second = await fetch(url(`/api/messages/${msgId}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const secondBody: any = await second.json();
+  assert.equal(second.status, 200);
+  assert.equal(secondBody.ok, true);
+  assert.equal(secondBody.scope, 'everyone');
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
+  assert.ok(msg);
+  assert.equal(msg.body, 'This message was deleted.');
+  assert.equal(msg.deleted_for_everyone, true);
+});
+
+test('message edge reply to a deleted parent does not leak the original body', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const parentSecret = 'secret parent body ' + Date.now();
+  const pRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: parentSecret }),
+  });
+  const parentId = (await pRes.json()).message.id;
+  const del = await fetch(url(`/api/messages/${parentId}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(del.status, 200);
+  const replyRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'reply to deleted parent', reply_to_id: parentId }),
+  });
+  assert.equal(replyRes.status, 201);
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const reply = (listBody.messages || []).find((m: any) => m.reply_to_id === parentId);
+  assert.ok(reply, 'reply to deleted parent present');
+  assert.ok(reply.reply_preview, 'reply preview present');
+  assert.equal(reply.reply_preview.body, 'This message was deleted.');
+  assert.ok(!String(reply.reply_preview.body).includes(parentSecret));
+});
+
+test('key 469 mute controls let a host mute another person and mute all except themselves', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Mute Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', lobby: { lobbyEnabled: false } }),
+  });
+  const callId = (await createRes.json()).id;
+  const peerToken = harnessPeerToken('peer_mute_469');
+  await fetch(url(`/api/group-calls/${callId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const denied = await fetch(url(`/api/group-calls/${callId}/mute/${userId}`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ muted: true }),
+  });
+  assert.equal(denied.status, 403);
+  const muteRes = await fetch(url(`/api/group-calls/${callId}/mute/u_peer`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ muted: true }),
+  });
+  const muteBody: any = await muteRes.json();
+  assert.equal(muteRes.status, 200);
+  assert.equal(muteBody.muted, true);
+  const row: any = db.prepare('SELECT muted FROM call_participants WHERE call_id = ? AND user_id = ?').get(callId, 'u_peer');
+  assert.equal(row.muted, 1);
+  const g = await import('./groupCall');
+  const all = g.muteAllExcept([{ user_id: userId, muted: false }, { user_id: 'u_peer', muted: false }], userId);
+  assert.equal(all.find((x: any) => x.user_id === userId).muted, false);
+  assert.equal(all.find((x: any) => x.user_id === 'u_peer').muted, true);
+});
+
+test('key 470 moderator call controls cover muting removing and ending the call', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Moderator Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', lobby: { lobbyEnabled: false } }),
+  });
+  const callId = (await createRes.json()).id;
+  const peerToken = harnessPeerToken('peer_mod_470');
+  await fetch(url(`/api/group-calls/${callId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const memberDenied = await fetch(url(`/api/group-calls/${callId}/end`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(memberDenied.status, 403);
+  db.prepare("UPDATE call_participants SET role = 'moderator' WHERE call_id = ? AND user_id = 'u_peer'").run(callId);
+  const muteRes = await fetch(url(`/api/group-calls/${callId}/mute/${userId}`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ muted: true }),
+  });
+  assert.equal(muteRes.status, 200);
+  const removeRes = await fetch(url(`/api/group-calls/${callId}/remove/${userId}`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(removeRes.status, 200);
+  const removed: any = db.prepare('SELECT state FROM call_participants WHERE call_id = ? AND user_id = ?').get(callId, userId);
+  assert.equal(removed.state, 'removed');
+  const endRes = await fetch(url(`/api/group-calls/${callId}/end`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(endRes.status, 200);
+  const ended: any = db.prepare('SELECT status FROM group_calls WHERE id = ?').get(callId);
+  assert.equal(ended.status, 'ended');
+});
+
+test('key 471 capacity is capped and a full call refuses joins', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Capacity Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const lowRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', capacity: 1, lobby: { lobbyEnabled: false } }),
+  });
+  const lowBody: any = await lowRes.json();
+  assert.equal(lowBody.capacity, 2);
+  const highRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', capacity: 500, lobby: { lobbyEnabled: false } }),
+  });
+  const highBody: any = await highRes.json();
+  assert.equal(highBody.capacity, 100);
+  const fullRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', capacity: 2, lobby: { lobbyEnabled: false } }),
+  });
+  const fullCallId = (await fullRes.json()).id;
+  const now = new Date().toISOString();
+  db.prepare("INSERT OR IGNORE INTO users (id, phone_e164, username, display_name, created_at, last_login_at) VALUES ('u_full','+15559990001','u_full','Full User',?,?)").run(now, now);
+  db.prepare("INSERT INTO call_participants (call_id, user_id, state, role, joined_at) VALUES (?, ?, 'joined', 'member', ?)").run(fullCallId, 'u_full', now);
+  const peerToken = harnessPeerToken('peer_capacity_471');
+  const denied = await fetch(url(`/api/group-calls/${fullCallId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(denied.status, 403);
+  const deniedBody: any = await denied.json();
+  assert.match(deniedBody.error, /full or has ended/);
+});
+
+test('key 472 only chat members may start or join a group call', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Private Members Group' }),
+  });
+  const convId = (await group.json()).conversationId;
+  const outsiderToken = harnessPeerToken('peer_outsider_472');
+  const startDenied = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${outsiderToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice' }),
+  });
+  assert.equal(startDenied.status, 403);
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', lobby: { lobbyEnabled: false } }),
+  });
+  const callId = (await createRes.json()).id;
+  const joinDenied = await fetch(url(`/api/group-calls/${callId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(joinDenied.status, 403);
+});
+
+test('key 473 lobby holds waiting people until a host lets them in', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Lobby Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', lobby: { lobbyEnabled: true } }),
+  });
+  const callId = (await createRes.json()).id;
+  const peerToken = harnessPeerToken('peer_lobby_473');
+  const joinRes = await fetch(url(`/api/group-calls/${callId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const joinBody: any = await joinRes.json();
+  assert.equal(joinRes.status, 200);
+  assert.equal(joinBody.state, 'waiting');
+  assert.equal(joinBody.lobby, true);
+  const selfAdmit = await fetch(url(`/api/group-calls/${callId}/admit/u_peer`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(selfAdmit.status, 403);
+  const admitRes = await fetch(url(`/api/group-calls/${callId}/admit/u_peer`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const admitBody: any = await admitRes.json();
+  assert.equal(admitRes.status, 200);
+  assert.equal(admitBody.state, 'joined');
+});
+
+test('key 474 host admission moves a waiting person in when there is room and refuses when full', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Admit Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const peerToken = harnessPeerToken('peer_admit_474');
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', capacity: 2, lobby: { lobbyEnabled: true } }),
+  });
+  const callId = (await createRes.json()).id;
+  await fetch(url(`/api/group-calls/${callId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const admitRes = await fetch(url(`/api/group-calls/${callId}/admit/u_peer`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(admitRes.status, 200);
+  const createFull = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', capacity: 2, lobby: { lobbyEnabled: true } }),
+  });
+  const fullCallId = (await createFull.json()).id;
+  await fetch(url(`/api/group-calls/${fullCallId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const now = new Date().toISOString();
+  db.prepare("INSERT OR IGNORE INTO users (id, phone_e164, username, display_name, created_at, last_login_at) VALUES ('u_full','+15559990001','u_full','Full User',?,?)").run(now, now);
+  db.prepare("INSERT INTO call_participants (call_id, user_id, state, role, joined_at) VALUES (?, ?, 'joined', 'member', ?)").run(fullCallId, 'u_full', now);
+  const fullAdmit = await fetch(url(`/api/group-calls/${fullCallId}/admit/u_peer`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(fullAdmit.status, 409);
+  const fullBody: any = await fullAdmit.json();
+  assert.equal(fullBody.error, 'This call is full');
+});
+
+test('key 475 host or moderator can remove a participant but cannot remove themselves', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Remove Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', lobby: { lobbyEnabled: false } }),
+  });
+  const callId = (await createRes.json()).id;
+  const peerToken = harnessPeerToken('peer_remove_475');
+  await fetch(url(`/api/group-calls/${callId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const selfRemove = await fetch(url(`/api/group-calls/${callId}/remove/${userId}`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(selfRemove.status, 403);
+  const memberDenied = await fetch(url(`/api/group-calls/${callId}/remove/${userId}`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(memberDenied.status, 403);
+  const removeRes = await fetch(url(`/api/group-calls/${callId}/remove/u_peer`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const removeBody: any = await removeRes.json();
+  assert.equal(removeRes.status, 200);
+  assert.equal(removeBody.removed, true);
+  const row: any = db.prepare('SELECT state FROM call_participants WHERE call_id = ? AND user_id = ?').get(callId, 'u_peer');
+  assert.equal(row.state, 'removed');
+});
+
+test('key 476 raising and lowering a hand is stored per participant and listed for the host', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Hand Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', lobby: { lobbyEnabled: false } }),
+  });
+  const callId = (await createRes.json()).id;
+  const peerToken = harnessPeerToken('peer_hand_476');
+  await fetch(url(`/api/group-calls/${callId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const raise = await fetch(url(`/api/group-calls/${callId}/hand`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const raiseBody: any = await raise.json();
+  assert.equal(raise.status, 200);
+  assert.equal(raiseBody.hand_raised, true);
+  const detail = await fetch(url(`/api/group-calls/${callId}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const detailBody: any = await detail.json();
+  assert.ok(detailBody.raised_hands.includes('u_peer'));
+  const lower = await fetch(url(`/api/group-calls/${callId}/hand`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const lowerBody: any = await lower.json();
+  assert.equal(lower.status, 200);
+  assert.equal(lowerBody.hand_raised, false);
+  const detail2 = await fetch(url(`/api/group-calls/${callId}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const detail2Body: any = await detail2.json();
+  assert.ok(!detail2Body.raised_hands.includes('u_peer'));
+  const denied = await fetch(url(`/api/group-calls/${callId}/hand`), { method: 'POST' });
+  assert.equal(denied.status, 401);
+});
+
+test('key 477 screen sharing starts for one person at a time', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Share Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'video', lobby: { lobbyEnabled: false } }),
+  });
+  const callId = (await createRes.json()).id;
+  const peerToken = harnessPeerToken('peer_share_477');
+  await fetch(url(`/api/group-calls/${callId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const hostShare = await fetch(url(`/api/group-calls/${callId}/screen-share`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'start', width: 1280, height: 720, fps: 30 }),
+  });
+  const hostBody: any = await hostShare.json();
+  assert.equal(hostShare.status, 200);
+  assert.equal(hostBody.sharing, true);
+  assert.equal(hostBody.quality, 'high');
+  const peerShare = await fetch(url(`/api/group-calls/${callId}/screen-share`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'start' }),
+  });
+  assert.equal(peerShare.status, 200);
+  const hostRow: any = db.prepare('SELECT sharing_screen FROM call_participants WHERE call_id = ? AND user_id = ?').get(callId, userId);
+  const peerRow: any = db.prepare('SELECT sharing_screen FROM call_participants WHERE call_id = ? AND user_id = ?').get(callId, 'u_peer');
+  assert.equal(hostRow.sharing_screen, 0);
+  assert.equal(peerRow.sharing_screen, 1);
+  const missing = await fetch(url('/api/group-calls/gcall_missing/screen-share'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'start' }),
+  });
+  assert.equal(missing.status, 404);
+});
+
+test('key 478 screen share permission can be off or host only', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Permission Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const offRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'video', lobby: { lobbyEnabled: false }, screenShare: { allowed: false } }),
+  });
+  const offCallId = (await offRes.json()).id;
+  const offHost = await fetch(url(`/api/group-calls/${offCallId}/screen-share`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'start' }),
+  });
+  assert.equal(offHost.status, 403);
+  const hostOnlyRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'video', lobby: { lobbyEnabled: false }, screenShare: { allowed: true, hostOnly: true } }),
+  });
+  const hostOnlyCallId = (await hostOnlyRes.json()).id;
+  const peerToken = harnessPeerToken('peer_share_478');
+  await fetch(url(`/api/group-calls/${hostOnlyCallId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const peerDenied = await fetch(url(`/api/group-calls/${hostOnlyCallId}/screen-share`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'start' }),
+  });
+  assert.equal(peerDenied.status, 403);
+  const hostAllowed = await fetch(url(`/api/group-calls/${hostOnlyCallId}/screen-share`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'start' }),
+  });
+  assert.equal(hostAllowed.status, 200);
+});
