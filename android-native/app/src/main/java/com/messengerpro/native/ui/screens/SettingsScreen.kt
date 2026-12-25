@@ -98,8 +98,19 @@ fun SettingsScreen(session: SessionStore, user: UserProfile?, settings: UserSett
         Spacer(Modifier.height(8.dp))
         RowSwitch("Notifications", notificationsEnabled) { notificationsEnabled = it; session.notificationsEnabled = it }
         Spacer(Modifier.height(8.dp))
-        Text("Last seen: $lastSeen", style = MaterialTheme.typography.bodySmall)
-        Text("Media download: $autoDownload", style = MaterialTheme.typography.bodySmall)
+        Text("Last seen", style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            listOf("everyone", "contacts", "nobody").forEach { opt ->
+                Button(onClick = { lastSeen = opt }) { Text(if (lastSeen == opt) opt.uppercase() else opt) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Media download", style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            listOf("wifi", "always", "never").forEach { opt ->
+                Button(onClick = { autoDownload = opt }) { Text(if (autoDownload == opt) opt.uppercase() else opt) }
+            }
+        }
         Spacer(Modifier.height(16.dp))
         Button(onClick = { save() }, enabled = !saving, modifier = Modifier.fillMaxWidth()) { Text(if (saving) "Saving..." else "Save settings") }
         error?.let { Spacer(Modifier.height(8.dp)); Text(it, color = MaterialTheme.colorScheme.error) }
