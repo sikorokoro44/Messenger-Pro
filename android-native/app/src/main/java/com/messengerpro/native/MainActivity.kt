@@ -30,6 +30,7 @@ import com.messengerpro.app.ui.screens.TasksScreen
 import com.messengerpro.app.ui.screens.VoiceRoomsScreen
 import com.messengerpro.app.ui.screens.ConversationScreen
 import com.messengerpro.app.ui.screens.CreateGroupScreen
+import com.messengerpro.app.ui.screens.NearbyScreen
 import com.messengerpro.app.ui.screens.OtpScreen
 import com.messengerpro.app.ui.screens.PhoneScreen
 import com.messengerpro.app.ui.screens.ProfileScreen
@@ -185,6 +186,7 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
                     onOpenVoiceRooms = { nav.navigate("voiceRooms") },
                     onOpenCommunities = { nav.navigate("communities") },
                     onOpenTasks = { nav.navigate("tasks") },
+                    onOpenNearby = { nav.navigate("nearby") },
                 )
             }
         }
@@ -195,6 +197,28 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
             val convId = android.net.Uri.decode(back.arguments?.getString("convId") ?: "")
             val title = android.net.Uri.decode(back.arguments?.getString("title") ?: "")
             ConversationScreen(session = session, conversationId = convId, title = title, onBack = { nav.popBackStack() })
+        }
+        composable("nearby") {
+            NearbyScreen(
+                onOpenNearbyChat = { address, name ->
+                    nav.navigate("nearbyChat/${android.net.Uri.encode(address)}/${android.net.Uri.encode(name)}")
+                },
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable("nearbyChat/{address}/{title}", arguments = listOf(
+            navArgument("address") { type = NavType.StringType },
+            navArgument("title") { type = NavType.StringType },
+        )) { back ->
+            val address = android.net.Uri.decode(back.arguments?.getString("address") ?: "")
+            val title = android.net.Uri.decode(back.arguments?.getString("title") ?: "Nearby phone")
+            ConversationScreen(
+                session = session,
+                conversationId = "nearby:$address",
+                title = title,
+                onBack = { nav.popBackStack() },
+                nearbyAddress = address,
+            )
         }
         composable("settings") {
             SettingsScreen(session = session, user = user, settings = settings, onDarkChange = onDarkChange, onSignOut = {

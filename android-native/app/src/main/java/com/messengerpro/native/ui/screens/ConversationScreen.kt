@@ -61,7 +61,17 @@ import kotlinx.serialization.encodeToString
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConversationScreen(session: SessionStore, conversationId: String, title: String, onBack: () -> Unit) {
+fun ConversationScreen(
+    session: SessionStore,
+    conversationId: String,
+    title: String,
+    onBack: () -> Unit,
+    nearbyAddress: String? = null,
+) {
+    if (nearbyAddress != null) {
+        NearbyChatScreen(address = nearbyAddress, title = title, onBack = onBack)
+        return
+    }
     val context = LocalContext.current
     var messages by remember { mutableStateOf<List<MessageRecord>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
