@@ -20,7 +20,7 @@ jobs:
         working-directory: android-native
         run: |
           mkdir -p gradle/wrapper
-          curl -fL -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/gradle/gradle/v8.9.0/gradle/wrapper/gradle-wrapper.jar
+          for i in 1 2 3; do curl -fL -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/gradle/gradle/v8.9.0/gradle/wrapper/gradle-wrapper.jar && break; sleep 5; done
           ls -la gradle/wrapper/gradle-wrapper.jar
           test -s gradle/wrapper/gradle-wrapper.jar
       - name: Make gradlew executable
