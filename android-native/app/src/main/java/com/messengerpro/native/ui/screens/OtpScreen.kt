@@ -28,15 +28,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.messengerpro.app.data.Api
 import com.messengerpro.app.data.OtpVerifyResponse
+import com.messengerpro.app.data.Api
+import com.messengerpro.app.data.OtpVerifyRequest
 import com.messengerpro.app.data.SessionStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
-
-@Serializable
-private data class VerifyReq(val otpId: String, val phoneE164: String, val code: String, val deviceName: String, val deviceOs: String)
 
 @Composable
 fun OtpScreen(session: SessionStore, otpId: String, phoneE164: String, onVerified: (String, com.messengerpro.app.data.UserProfile, com.messengerpro.app.data.UserSettings) -> Unit) {
@@ -77,9 +76,9 @@ fun OtpScreen(session: SessionStore, otpId: String, phoneE164: String, onVerifie
                 loading = true; error = null
                 scope.launch {
                     try {
-                        val body = Json.encodeToString(VerifyReq(otpId, phoneE164, code, Build.MODEL, "Android ${Build.VERSION.RELEASE}"))
+                        val body = Api.json.encodeToString(OtpVerifyRequest(otpId, phoneE164, code, Build.MODEL, "Android ${Build.VERSION.RELEASE}"))
                         val resp = Api.post(session, "/api/auth/otp/verify", body)
-                        val parsed = Json.decodeFromString<OtpVerifyResponse>(resp)
+                        val parsed = Api.json.decodeFromString<OtpVerifyResponse>(resp)
                         onVerified(parsed.accessToken, parsed.user, parsed.settings)
                     } catch (e: Exception) {
                         error = e.message
