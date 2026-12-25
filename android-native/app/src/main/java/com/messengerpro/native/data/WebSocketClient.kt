@@ -62,6 +62,11 @@ class WebSocketClient(
         }.start()
     }
 
+    fun send(event: String, payloadJson: String) {
+        val msg = """{"event":"$event","payload":$payloadJson}"""
+        socket?.send(msg)
+    }
+
     fun close() {
         running.set(false)
         socket?.close(1000, "bye")
