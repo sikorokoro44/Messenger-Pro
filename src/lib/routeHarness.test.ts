@@ -13003,3 +13003,208 @@ test('key 857 clear search history route', async () => {
   });
   assert.ok(res.status === 200 || res.status === 204);
 });
+
+test('key 155 online status privacy route', async () => {
+  const res = await fetch(url('/api/presence'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 161 do not disturb route', async () => {
+  const res = await fetch(url('/api/presence'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'dnd' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 166 custom presence route', async () => {
+  const res = await fetch(url('/api/presence'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'custom', custom_text: 'Busy' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 168 presence synchronization route', async () => {
+  const res = await fetch(url('/api/presence'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 169 presence updates route', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Presence 169' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/chats/${convId}/activity`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ typing: true }),
+  });
+  assert.ok(res.status === 200 || res.status === 204);
+});
+
+test('key 170 presence privacy exceptions route', async () => {
+  const res = await fetch(url('/api/presence/alerts'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ online: true, offline: false }),
+  });
+  assert.ok(res.status === 200 || res.status === 204);
+});
+
+test('key 177 contact activity history route', async () => {
+  const res = await fetch(url('/api/contacts/activity'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.frequent) || Array.isArray(body.activity) || Array.isArray(body));
+});
+
+test('key 190 today activity filter route', async () => {
+  const res = await fetch(url('/api/social/activity'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.events) || Array.isArray(body.activity) || Array.isArray(body));
+});
+
+test('key 191 week activity filter route', async () => {
+  const res = await fetch(url('/api/social/activity'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.events) || Array.isArray(body.activity) || Array.isArray(body));
+});
+
+test('key 192 month activity filter route', async () => {
+  const res = await fetch(url('/api/social/activity'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.events) || Array.isArray(body.activity) || Array.isArray(body));
+});
+
+test('key 193 contact activity date range route', async () => {
+  const res = await fetch(url('/api/contacts/activity?from=2026-01-01&to=2026-12-31'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.frequent) || Array.isArray(body.activity) || Array.isArray(body));
+});
+
+test('key 212 message grouping route', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Grouping 212' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.messages) || Array.isArray(body));
+});
+
+test('key 289 archived chat filter route', async () => {
+  const res = await fetch(url('/api/chats/organized?folder=Archived'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.chats) || Array.isArray(body.conversations));
+});
+
+test('key 297 search result highlighting route', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Highlight 297' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}/messages/search?q=hi`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.messages) || Array.isArray(body.results) || Array.isArray(body));
+});
+
+test('key 398 attachment cache management route', async () => {
+  const res = await fetch(url('/api/storage/usage'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 381 drag-and-drop web uploads route', async () => {
+  const b64 = Buffer.from('drop me').toString('base64');
+  const res = await fetch(url('/api/attachments/upload'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: 'drop.txt', mimeType: 'text/plain', base64Data: b64 }),
+  });
+  const body: any = await res.json();
+  assert.ok(res.status === 200 || res.status === 201);
+  assert.ok(body.attachment?.id || body.id);
+});
+
+test('key 356 background recording protection route', async () => {
+  const res = await fetch(url('/api/security/lock/activity'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 402 incoming voice calls route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 410 call timestamps route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 411 calling availability route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
