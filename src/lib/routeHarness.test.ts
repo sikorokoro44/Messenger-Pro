@@ -11854,3 +11854,97 @@ test('key 736 status fonts stores a font family', async () => {
   assert.equal(res.status, 201);
   assert.ok(body.id);
 });
+
+test('key 737 status drawing creates a drawing status', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'draw', kind: 'drawing' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.id);
+});
+
+test('key 739 status music metadata support stores music info', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'music', music_title: 'Song', music_artist: 'Artist' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.id);
+});
+
+test('key 788 activity history returns events', async () => {
+  const res = await fetch(url('/api/social/activity?period=today'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.events));
+});
+
+test('key 789 personal activity archive returns a summary', async () => {
+  const res = await fetch(url('/api/social/activity?period=month'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.summary, 'object');
+});
+
+test('key 791 online activity history reports online count', async () => {
+  const res = await fetch(url('/api/social/activity?period=today'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.summary.online, 'number');
+});
+
+test('key 792 offline activity history reports offline count', async () => {
+  const res = await fetch(url('/api/social/activity?period=today'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.summary.offline, 'number');
+});
+
+test('key 793 today activity summary returns today period', async () => {
+  const res = await fetch(url('/api/social/activity?period=today'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.summary.period, 'today');
+});
+
+test('key 794 weekly activity summary returns week period', async () => {
+  const res = await fetch(url('/api/social/activity?period=week'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.summary.period, 'week');
+});
+
+test('key 795 monthly activity summary returns month period', async () => {
+  const res = await fetch(url('/api/social/activity?period=month'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.summary.period, 'month');
+});
+
+test('key 796 custom date activity summary accepts from and to', async () => {
+  const res = await fetch(url('/api/social/activity?period=custom&from=2026-01-01&to=2026-12-31'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.summary.period, 'custom');
+});
