@@ -1,4 +1,4 @@
-package com.messengerpro.native.ui.theme
+package com.messengerpro.app.ui.theme
 
 import androidx.compose.material3.Typography
 
