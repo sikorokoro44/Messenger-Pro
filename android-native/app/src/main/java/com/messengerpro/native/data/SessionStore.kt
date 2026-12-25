@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import com.messengerpro.app.data.UserProfile
 import com.messengerpro.app.data.UserSettings
 

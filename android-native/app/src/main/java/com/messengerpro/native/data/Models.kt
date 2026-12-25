@@ -1,7 +1,6 @@
 package com.messengerpro.app.data
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class UserProfile(
@@ -61,6 +60,7 @@ data class OtpVerifyResponse(
     val settings: UserSettings,
     val phoneVerified: Boolean = false,
     val passkeyEnrollmentRequired: Boolean = false,
+    val enrollmentUrl: String? = null,
 )
 
 @Serializable
@@ -75,13 +75,13 @@ data class ConversationSummary(
 )
 
 @Serializable
-data class MessageAttachment(
-    val id: String,
+data class AttachmentRecord(
+    val id: String = "",
     val filename: String = "",
     val mime_type: String = "",
     val size_bytes: Int = 0,
     val sha256: String? = null,
-    val download_url: String = "",
+    val download_url: String? = null,
 )
 
 @Serializable
@@ -90,12 +90,14 @@ data class MessageRecord(
     val conversation_id: String,
     val sender_id: String,
     val sender_name: String = "",
+    val sender_avatar: String? = null,
     val body: String = "",
     val msg_type: String = "text",
     val created_at: String,
     val receipt_status: String? = null,
-    val attachment: MessageAttachment? = null,
-    val metadata: Map<String, JsonElement> = emptyMap(),
+    val attachment: AttachmentRecord? = null,
+    val attachment_id: String? = null,
+    val metadata: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -114,4 +116,90 @@ data class SendMessageBody(
     val reply_to_id: String? = null,
     val attachment_id: String? = null,
     val metadata: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class DirectConversationResponse(val conversationId: String)
+
+@Serializable
+data class GroupConversationResponse(val conversationId: String)
+
+@Serializable
+data class ProfileUpdateResponse(val user: UserProfile)
+
+@Serializable
+data class ContactRecord(
+    val id: String? = null,
+    val contact_user_id: String? = null,
+    val display_name: String = "",
+    val username: String? = null,
+    val avatar_url: String? = null,
+    val bio: String? = null,
+    val status_text: String? = null,
+    val phone_e164: String? = null,
+    val is_favorite: Boolean = false,
+    val is_pinned: Boolean = false,
+    val is_blocked: Boolean = false,
+) {
+    fun userId(): String = contact_user_id ?: id ?: ""
+}
+
+@Serializable
+data class ContactsResponse(val contacts: List<ContactRecord> = emptyList())
+
+@Serializable
+data class StatusRecord(
+    val id: String,
+    val user_id: String? = null,
+    val author_name: String? = null,
+    val author_avatar: String? = null,
+    val kind: String? = null,
+    val body: String? = null,
+    val content: String? = null,
+    val media_path: String? = null,
+    val background: String? = null,
+    val created_at: String? = null,
+    val expires_at: String? = null,
+    val viewed_by_me: Boolean = false,
+)
+
+@Serializable
+data class StatusesResponse(val statuses: List<StatusRecord> = emptyList())
+
+@Serializable
+data class UploadResponse(val attachment: AttachmentRecord)
+
+@Serializable
+data class SearchMessage(
+    val id: String = "",
+    val conversation_id: String = "",
+    val body: String = "",
+    val sender_name: String = "",
+    val conversation_title: String? = null,
+    val created_at: String? = null,
+)
+
+@Serializable
+data class SearchContact(
+    val id: String = "",
+    val display_name: String = "",
+    val username: String? = null,
+    val avatar_url: String? = null,
+)
+
+@Serializable
+data class SearchGroup(
+    val id: String = "",
+    val name: String? = null,
+    val title: String? = null,
+    val description: String? = null,
+    val avatar_url: String? = null,
+)
+
+@Serializable
+data class SearchResponse(
+    val messages: List<SearchMessage> = emptyList(),
+    val contacts: List<SearchContact> = emptyList(),
+    val groups: List<SearchGroup> = emptyList(),
+    val statuses: List<StatusRecord> = emptyList(),
 )

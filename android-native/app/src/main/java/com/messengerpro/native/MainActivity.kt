@@ -22,10 +22,15 @@ import com.messengerpro.app.data.SessionStore
 import com.messengerpro.app.data.UserProfile
 import com.messengerpro.app.data.UserSettings
 import com.messengerpro.app.ui.screens.ChatListScreen
+import com.messengerpro.app.ui.screens.ContactsScreen
 import com.messengerpro.app.ui.screens.ConversationScreen
+import com.messengerpro.app.ui.screens.CreateGroupScreen
 import com.messengerpro.app.ui.screens.OtpScreen
 import com.messengerpro.app.ui.screens.PhoneScreen
+import com.messengerpro.app.ui.screens.ProfileScreen
+import com.messengerpro.app.ui.screens.SearchScreen
 import com.messengerpro.app.ui.screens.SettingsScreen
+import com.messengerpro.app.ui.screens.StatusScreen
 import com.messengerpro.app.ui.theme.MessengerTheme
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -117,6 +122,11 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
                     user = u,
                     onOpenConversation = { convId, title -> nav.navigate("conv/${android.net.Uri.encode(convId)}/${android.net.Uri.encode(title)}") },
                     onOpenSettings = { nav.navigate("settings") },
+                    onOpenSearch = { nav.navigate("search") },
+                    onOpenContacts = { nav.navigate("contacts") },
+                    onOpenStatus = { nav.navigate("status") },
+                    onOpenProfile = { nav.navigate("profile") },
+                    onOpenCreateGroup = { nav.navigate("createGroup") },
                 )
             }
         }
@@ -133,6 +143,24 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
                 session.clear(); token = null; user = null; settings = null
                 nav.navigate("phone") { popUpTo(0) { inclusive = true } }
             }, onBack = { nav.popBackStack() })
+        }
+        composable("profile") {
+            val u = user
+            if (u != null) {
+                ProfileScreen(session = session, user = u, onBack = { nav.popBackStack() }, onUserUpdated = { updated -> user = updated })
+            }
+        }
+        composable("contacts") {
+            ContactsScreen(session = session, onOpenConversation = { convId, title -> nav.navigate("conv/${android.net.Uri.encode(convId)}/${android.net.Uri.encode(title)}") }, onBack = { nav.popBackStack() })
+        }
+        composable("search") {
+            SearchScreen(session = session, onOpenConversation = { convId, title -> nav.navigate("conv/${android.net.Uri.encode(convId)}/${android.net.Uri.encode(title)}") }, onBack = { nav.popBackStack() })
+        }
+        composable("status") {
+            StatusScreen(session = session, onBack = { nav.popBackStack() })
+        }
+        composable("createGroup") {
+            CreateGroupScreen(session = session, onCreated = { convId, title -> nav.navigate("conv/${android.net.Uri.encode(convId)}/${android.net.Uri.encode(title)}") { popUpTo("chats") } }, onBack = { nav.popBackStack() })
         }
     }
 }

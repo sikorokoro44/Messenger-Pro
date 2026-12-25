@@ -1,12 +1,13 @@
 package com.messengerpro.app.data
 
-import kotlinx.serialization.json.Json
+import com.messengerpro.app.data.Api
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class WebSocketClient(
@@ -15,9 +16,9 @@ class WebSocketClient(
     private val onEvent: (event: String, payload: String) -> Unit,
 ) {
     private val client = OkHttpClient.Builder()
-        .pingInterval(20, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
-        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.SECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
         .build()
     private var socket: WebSocket? = null
     private val running = AtomicBoolean(true)
@@ -34,7 +35,7 @@ class WebSocketClient(
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
-                    val obj = Json.parseToJsonElement(text).jsonObject
+                    val obj = Api.json.parseToJsonElement(text).jsonObject
                     val event = (obj["event"] ?: obj["type"])?.jsonPrimitive?.content ?: ""
                     val payload = obj["payload"]?.toString() ?: text
                     onEvent(event, payload)
