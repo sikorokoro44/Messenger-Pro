@@ -31,7 +31,7 @@ jobs:
       - name: Smoke install and launch (x3)
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: 33
           script: |
             set -e
             APK=android-native/app/build/outputs/apk/debug/app-debug.apk
