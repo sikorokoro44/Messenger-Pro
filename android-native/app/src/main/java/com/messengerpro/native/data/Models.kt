@@ -16,13 +16,33 @@ data class UserSettings(
 )
 
 @Serializable
+data class OtpRequest(
+    val dialCode: String,
+    val nationalNumber: String,
+    val displayName: String? = null,
+    val testMode: Boolean = false,
+    val purpose: String? = null,
+)
+
+@Serializable
+data class OtpVerifyRequest(
+    val otpId: String,
+    val phoneE164: String,
+    val code: String,
+    val deviceName: String,
+    val deviceOs: String,
+)
+
+@Serializable
 data class OtpRequestResponse(
+    val ok: Boolean = false,
     val otpId: String,
     val phoneE164: String,
     val maskedPhone: String,
     val expiresAt: String,
     val resendAvailableAt: String,
     val deliveredVia: String,
+    val attemptsAllowed: Int = 0,
     val testCode: String? = null,
 )
 
