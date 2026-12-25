@@ -1,5 +1,6 @@
 package com.messengerpro.app.data
 
+import com.messengerpro.app.MainActivity
 import com.messengerpro.app.data.ConversationsResponse
 
 import android.app.NotificationChannel
@@ -18,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 class MessageNotificationService : Service() {
@@ -87,6 +89,9 @@ class MessageNotificationService : Service() {
     }
 
     private fun postMessageNotification(convId: String, title: String, unread: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
         val intent = Intent(this, MainActivity::class.java).apply {
             putExtra("convId", convId)
             putExtra("title", title)
