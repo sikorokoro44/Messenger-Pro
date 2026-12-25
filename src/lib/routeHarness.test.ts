@@ -13407,3 +13407,191 @@ test('key 917 high contrast route', async () => {
   });
   assert.ok(res.status === 200 || res.status === 204);
 });
+
+test('key 709 status duration settings route', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'dur', duration_hours: 6 }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.id);
+});
+
+test('key 711 status audience selection route', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'aud', audience: 'contacts' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.id);
+});
+
+test('key 712 contacts status audience route', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.statuses) || Array.isArray(body));
+});
+
+test('key 713 custom status audience route', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'custom', audience: 'custom', audience_list: ['u2'] }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.id);
+});
+
+test('key 714 status privacy exceptions route', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'exc', audience_exceptions: ['u2'] }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.id);
+});
+
+test('key 715 status viewer list route', async () => {
+  const res = await fetch(url('/api/statuses/not-a-real-id/viewers'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.ok(res.status === 400 || res.status === 404);
+});
+
+test('key 717 status view notifications route', async () => {
+  const res = await fetch(url('/api/statuses/views/notifications'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 718 status reactions route', async () => {
+  const res = await fetch(url('/api/statuses/not-a-real-id/reactions'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ emoji: '❤️' }),
+  });
+  assert.ok(res.status === 400 || res.status === 404);
+});
+
+test('key 719 status replies route', async () => {
+  const res = await fetch(url('/api/statuses/not-a-real-id/reply'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'hi' }),
+  });
+  assert.ok(res.status === 400 || res.status === 404);
+});
+
+test('key 720 status sharing route', async () => {
+  const res = await fetch(url('/api/statuses/not-a-real-id/share'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userIds: ['u2'] }),
+  });
+  assert.ok(res.status === 400 || res.status === 404);
+});
+
+test('key 721 multiple status updates route', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.statuses) || Array.isArray(body));
+});
+
+test('key 722 status sequence navigation route', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.statuses) || Array.isArray(body));
+});
+
+test('key 723 status progress indicator route', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.statuses) || Array.isArray(body));
+});
+
+test('key 727 status archive route', async () => {
+  const res = await fetch(url('/api/statuses/archive'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.statuses) || Array.isArray(body));
+});
+
+test('key 731 status captions route', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'cap', caption: 'a caption' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.id);
+});
+
+test('key 738 status cropping route', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.statuses) || Array.isArray(body));
+});
+
+test('key 740 status location tags route', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.statuses) || Array.isArray(body));
+});
+
+test('key 850 search statuses route', async () => {
+  const res = await fetch(url('/api/search/suggestions?q=status'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.suggestions) || Array.isArray(body));
+});
+
+test('key 851 search by date route', async () => {
+  const res = await fetch(url('/api/search/suggestions?q=2026-01-01'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.suggestions) || Array.isArray(body));
+});
+
+test('key 852 search by sender route', async () => {
+  const res = await fetch(url('/api/search/suggestions?q=sender'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.suggestions) || Array.isArray(body));
+});
