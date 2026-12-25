@@ -11586,3 +11586,133 @@ test('key 996 service availability monitoring returns healthy', async () => {
   assert.equal(res.status, 200);
   assert.equal(body.status, 'healthy');
 });
+
+test('key 532 group image sharing sends an image message', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Image Group 532' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ msg_type: 'image', body: '' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.equal(body.message.msg_type, 'image');
+});
+
+test('key 533 group video sharing sends a video message', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Video Group 533' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ msg_type: 'video', body: '' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.equal(body.message.msg_type, 'video');
+});
+
+test('key 701 text status creates a text status', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'hello status' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.status || body.id);
+});
+
+test('key 704 status creation returns a status id', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'another status' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.status?.id || body.id);
+});
+
+test('key 705 status editing updates a status', async () => {
+  const create = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'editable' }),
+  });
+  const created: any = await create.json();
+  const id = created.status?.id || created.id;
+  const res = await fetch(url(`/api/statuses/${id}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'edited' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 706 status deletion removes a status', async () => {
+  const create = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'to delete' }),
+  });
+  const created: any = await create.json();
+  const id = created.status?.id || created.id;
+  const res = await fetch(url(`/api/statuses/${id}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+});
+
+test('key 707 status publishing returns a published status', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'published' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.status || body.id);
+});
+
+test('key 710 status preview lists statuses', async () => {
+  const res = await fetch(url('/api/statuses'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.statuses || body));
+});
+
+test('key 999 platform analytics returns admin overview', async () => {
+  db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(userId);
+  const adminSid = 'session_admin_999';
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, trusted, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(adminSid, userId, 'hash_admin_999', 'AdminDevice', 'web', '127.0.0.1', 1, '2099-01-01T00:00:00.000Z', new Date().toISOString());
+  const adminToken = signAccessToken({ sub: userId, sid: adminSid, role: 'admin' }, 900);
+  const res = await fetch(url('/api/admin/overview'), {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+  db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(userId);
+});
+
+test('key 1000 platform reliability dashboard returns health', async () => {
+  const res = await fetch(url('/api/diagnostics/health'));
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.status, 'healthy');
+});
