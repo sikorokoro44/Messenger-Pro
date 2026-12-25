@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.messengerpro.native"
+    namespace = "com.messengerpro.app"
     compileSdk = 35
 
     defaultConfig {

@@ -36,7 +36,7 @@ jobs:
             for i in 1 2 3; do
               echo "=== Smoke run $i ==="
               adb install -r "$APK"
-              adb shell am start -n com.messengerpro.native/com.messengerpro.native.MainActivity
+              adb shell am start -n com.messengerpro.native/com.messengerpro.app.MainActivity
               sleep 15
               if adb logcat -d | grep -i "FATAL EXCEPTION"; then
                 echo "Crash detected on run $i"
