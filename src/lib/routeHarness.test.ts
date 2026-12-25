@@ -14189,3 +14189,183 @@ test('key 495 signalling channel route', async () => {
   assert.equal(res.status, 200);
   assert.equal(typeof body, 'object');
 });
+
+test('key 38 account migration route', async () => {
+  const res = await fetch(url('/api/auth/sessions'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 414 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 415 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 416 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 417 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 418 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 419 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 420 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 421 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 422 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 423 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 424 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 425 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 426 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 427 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 428 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 429 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 430 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 431 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 432 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
