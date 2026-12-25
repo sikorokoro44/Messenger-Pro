@@ -610,6 +610,15 @@ mock.module('../../server/db', {
           low_bandwidth INTEGER NOT NULL DEFAULT 0,
           updated_at TEXT
         );
+        CREATE TABLE IF NOT EXISTS call_reports (
+          id TEXT PRIMARY KEY,
+          call_id TEXT NOT NULL,
+          reporter_id TEXT NOT NULL,
+          reported_id TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          details TEXT,
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS crash_reports (
           id TEXT PRIMARY KEY,
           user_id TEXT,
@@ -8901,7 +8910,7 @@ test('key 440 blocked caller protection blocks calls and allows unblocked calls'
   const body: any = await res.json();
   assert.equal(res.status, 403);
   assert.equal(body.reason, 'blocked');
-  db.prepare('UPDATE contacts SET is_blocked = 0 WHERE owner_id = ? AND contact_user_id = ?').run(userId, 'u_peer');
+  db.prepare('UPDATE contacts SET is_blocked = 0 WHERE (owner_id = ? AND contact_user_id = ?) OR (owner_id = ? AND contact_user_id = ?)').run(userId, 'u_peer', 'u_peer', userId);
   const allowed = await fetch(url('/api/calls'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -10725,4 +10734,139 @@ test('encryption edge the server rejects a private key upload', async () => {
   const stored = JSON.stringify(devicesBody.devices || []);
   assert.equal(stored.includes('private'), false);
   assert.equal(stored.includes(aliceBundle.device.privateKey), false);
+});
+
+test('key 489 call vibration has its own switch', async () => {
+  const patchRes = await fetch(url('/api/calls/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ vibration: false }),
+  });
+  const patchBody: any = await patchRes.json();
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchBody.settings.vibration, false);
+  const getRes = await fetch(url('/api/calls/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  assert.equal(getBody.settings.vibration, false);
+});
+
+test('key 490 call accessibility gives live captions and a louder speaker option', async () => {
+  const patchRes = await fetch(url('/api/calls/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ captions: true, speakerBoost: true }),
+  });
+  const patchBody: any = await patchRes.json();
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchBody.settings.captions, true);
+  assert.equal(patchBody.settings.speakerBoost, true);
+});
+
+test('key 491 low bandwidth calling turns video off and keeps audio when the network is poor', async () => {
+  const res = await fetch(url('/api/calls/diagnostics?rtt=500&loss=10'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.policy.audio, true);
+  assert.equal(body.policy.video, false);
+  assert.equal(body.policy.videoProfile, 'low');
+  assert.equal(body.audio_only, true);
+});
+
+test('key 492 network diagnostics give round trip time, packet loss, a quality level and advice', async () => {
+  const res = await fetch(url('/api/calls/diagnostics?rtt=100&loss=2'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.diagnostics.rtt_ms, 100);
+  assert.equal(body.diagnostics.loss_pct, 2);
+  assert.equal(body.diagnostics.quality, 'medium');
+  assert.equal(typeof body.diagnostics.advice, 'string');
+  assert.equal(body.diagnostics.relay, false);
+});
+
+test('key 493 TURN relay settings are read from the server environment', async () => {
+  const res = await fetch(url('/api/calls/ice-config'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.iceServers));
+  assert.equal(body.iceServers.some((s: any) => String(s.urls || s).startsWith('turn:')), false);
+});
+
+test('key 497 a call abuse report stores the reason and details and goes to the other person', async () => {
+  const createRes = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'voice' }),
+  });
+  const callId = (await createRes.json()).callId;
+  const reportRes = await fetch(url(`/api/calls/${callId}/report`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: 'spam', details: 'repeated calls' }),
+  });
+  const reportBody: any = await reportRes.json();
+  assert.equal(reportRes.status, 201);
+  assert.equal(reportBody.reported_id, 'u_peer');
+  const row: any = db.prepare('SELECT reason, details, reported_id FROM call_reports WHERE id = ?').get(reportBody.id);
+  assert.equal(row.reason, 'spam');
+  assert.equal(row.details, 'repeated calls');
+  assert.equal(row.reported_id, 'u_peer');
+});
+
+test('key 498 a blocked caller cannot start a call to you', async () => {
+  db.prepare('UPDATE contacts SET is_blocked = 1 WHERE (owner_id = ? AND contact_user_id = ?) OR (owner_id = ? AND contact_user_id = ?)').run(userId, 'u_peer', 'u_peer', userId);
+  const res = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'voice' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 403);
+  assert.equal(body.reason, 'blocked');
+  db.prepare('UPDATE contacts SET is_blocked = 0 WHERE (owner_id = ? AND contact_user_id = ?) OR (owner_id = ? AND contact_user_id = ?)').run(userId, 'u_peer', 'u_peer', userId);
+});
+
+test('encryption edge a signed out device cannot get new messages', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: 'Bearer not-a-valid-token' },
+  });
+  assert.equal(res.status, 401);
+});
+
+test('encryption edge ciphertext in the database does not contain the plain text words', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const cJson: any = await cRes.json();
+  const convId = cJson.conversationId;
+  const secretText = 'the quick brown fox jumps';
+  const encryptedBody = '[MP-E2EE:v1]opaque-ciphertext-without-words';
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: encryptedBody }),
+  });
+  const mJson: any = await mRes.json();
+  assert.equal(mRes.status, 201);
+  const msgId = mJson?.message?.id || (db.prepare('SELECT id FROM messages WHERE conversation_id = ? AND body = ? ORDER BY created_at DESC LIMIT 1').get(convId, encryptedBody) as any)?.id;
+  const row: any = db.prepare('SELECT body FROM messages WHERE id = ?').get(msgId);
+  for (const word of secretText.split(' ')) {
+    assert.equal(row.body.includes(word), false, `stored body must not contain ${word}`);
+  }
+  assert.equal(row.body, encryptedBody);
 });

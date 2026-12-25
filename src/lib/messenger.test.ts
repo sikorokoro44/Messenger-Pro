@@ -8608,3 +8608,66 @@ test('Encryption: a non-recipient cannot decrypt another user message', async ()
     (err: unknown) => (err as { code?: string }).code === 'missing-device-key'
   );
 });
+
+test('key 494 WebRTC settings pick audio and video tracks and a video profile from the quality', async () => {
+  const c = await import('./callExtras');
+  assert.deepEqual(c.webrtcPolicy('poor'), { audio: true, video: false, videoProfile: 'low' });
+  assert.deepEqual(c.webrtcPolicy('medium'), { audio: true, video: true, videoProfile: 'medium' });
+  assert.deepEqual(c.webrtcPolicy('good'), { audio: true, video: true, videoProfile: 'high' });
+  assert.equal(c.shouldUseAudioOnly('poor', {}), true);
+});
+
+test('key 495 the signalling channel name is built from the call id and the server secret', async () => {
+  const c = await import('./callExtras');
+  assert.match(c.signallingChannel('call-1', 'secret'), /^mp-signal:call-1:/);
+  assert.notEqual(c.signallingChannel('call-1', 'a'), c.signallingChannel('call-1', 'b'));
+  assert.notEqual(c.signallingChannel('call-1', 'secret'), c.signallingChannel('call-2', 'secret'));
+});
+
+test('key 496 the call encryption fingerprint is shown in short groups of characters', async () => {
+  const c = await import('./callExtras');
+  assert.equal(c.callEncryptionLabel('ab12cd34ef56'), 'AB12 CD34 EF56');
+  assert.equal(c.callEncryptionLabel(''), '');
+  assert.equal(c.callEncryptionLabel('abc'), 'ABC');
+});
+
+test('Encryption: a group message stays unreadable to someone outside the group', async () => {
+  const alice = await ensureLocalKeyBundle(memoryStorage(), 'usr_alice_grp');
+  const bob = await ensureLocalKeyBundle(memoryStorage(), 'usr_bob_grp');
+  const outsider = await ensureLocalKeyBundle(memoryStorage(), 'usr_outsider_grp');
+  const aliceDevice = e2eeDevice('usr_alice_grp', alice);
+  const bobDevice = e2eeDevice('usr_bob_grp', bob);
+  const secretText = 'group secret only';
+  const { body } = await encryptE2eeV1({
+    payload: { text: secretText, sent_at: '2026-12-21T12:00:00.000Z' },
+    conversationId: 'cnv_group_grp',
+    sender: alice,
+    senderUserId: 'usr_alice_grp',
+    recipients: [aliceDevice, bobDevice],
+  });
+  assert.equal(body.includes(secretText), false);
+  const bobPlain = await decryptE2eeV1({ body, bundle: bob, conversationId: 'cnv_group_grp' });
+  assert.equal(bobPlain.text, secretText);
+  await assert.rejects(
+    () => decryptE2eeV1({ body, bundle: outsider, conversationId: 'cnv_group_grp' }),
+    (err: unknown) => (err as { code?: string }).code === 'missing-device-key'
+  );
+});
+
+test('Encryption: a device key from one user cannot open another users session', async () => {
+  const alice = await ensureLocalKeyBundle(memoryStorage(), 'usr_alice_dev');
+  const bob = await ensureLocalKeyBundle(memoryStorage(), 'usr_bob_dev');
+  const bobDevice = e2eeDevice('usr_bob_dev', bob);
+  const secretText = 'bob session secret';
+  const { body } = await encryptE2eeV1({
+    payload: { text: secretText, sent_at: '2026-12-21T12:00:00.000Z' },
+    conversationId: 'cnv_dev_dev',
+    sender: bob,
+    senderUserId: 'usr_bob_dev',
+    recipients: [bobDevice],
+  });
+  await assert.rejects(
+    () => decryptE2eeV1({ body, bundle: alice, conversationId: 'cnv_dev_dev' }),
+    (err: unknown) => (err as { code?: string }).code === 'missing-device-key'
+  );
+});
