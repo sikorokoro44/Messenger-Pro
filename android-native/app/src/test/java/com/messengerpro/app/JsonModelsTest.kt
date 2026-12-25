@@ -1,6 +1,7 @@
 package com.messengerpro.app
 
 import com.messengerpro.app.data.Api
+import com.messengerpro.app.data.CallRoomsResponse
 import com.messengerpro.app.data.CallsResponse
 import com.messengerpro.app.data.CommunitiesResponse
 import com.messengerpro.app.data.SettingsResponse
@@ -134,6 +135,14 @@ class JsonModelsTest {
         val parsed = Api.json.decodeFromString<TasksResponse>(json)
         assertEquals(1, parsed.tasks.size)
         assertEquals("t1", parsed.tasks[0].id)
+    }
+
+    @Test
+    fun callRoomsDecodeWithExtraFields() {
+        val json = """{"rooms":[{"id":"room_1","hostId":"u1","participantCount":2,"callType":"video","extra":1}],"extra":2}"""
+        val parsed = Api.json.decodeFromString<CallRoomsResponse>(json)
+        assertEquals(1, parsed.rooms.size)
+        assertEquals("room_1", parsed.rooms[0].id)
     }
 
     @Test
