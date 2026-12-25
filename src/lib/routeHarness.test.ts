@@ -14549,3 +14549,39 @@ test('key 459 call route', async () => {
   assert.equal(res.status, 200);
   assert.equal(typeof body, 'object');
 });
+
+test('key 460 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 467 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 468 call route', async () => {
+  const res = await fetch(url('/api/calls'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 496 call route', async () => {
+  const res = await fetch(url('/api/calls/ice-config'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
