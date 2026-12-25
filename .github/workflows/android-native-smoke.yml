@@ -8,7 +8,7 @@ on:
 
 jobs:
   smoke:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -28,32 +28,46 @@ jobs:
       - name: Build debug APK
         working-directory: android-native
         run: ./gradlew assembleDebug --stacktrace
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install emulator and system image
+        run: |
+          sdkmanager "emulator" "platform-tools" "platforms;android-26" "system-images;android-26;google_apis;x86_64"
+      - name: Create AVD
+        run: |
+          echo "no" | avdmanager create avd -n test -k "system-images;android-26;google_apis;x86_64" --force
       - name: Smoke install and launch (x3)
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 28
-          target: google_apis
-          arch: x86_64
-          emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            set -e
-            APK=android-native/app/build/outputs/apk/debug/app-debug.apk
-            for i in 1 2 3; do
-              echo "=== Smoke run $i ==="
-              adb install -r "$APK"
-              adb shell am start -n com.messengerpro.native/com.messengerpro.app.MainActivity
-              sleep 15
-              if adb logcat -d | grep -i "FATAL EXCEPTION"; then
-                echo "Crash detected on run $i"
-                exit 1
-              fi
-              adb logcat -c
-              adb shell am force-stop com.messengerpro.native
-              sleep 3
-            done
-            adb shell screencap -p /sdcard/smoke.png
-            adb pull /sdcard/smoke.png smoke.png
+        run: |
+          set -e
+          # Start emulator in background
+          $ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -skin 480x800 &
+          EMULATOR_PID=$!
+          # Wait for emulator to boot
+          adb wait-for-device
+          for i in $(seq 1 120); do
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q "1"; then
+              echo "Emulator booted"
+              break
+            fi
+            sleep 5
+          done
+          APK=android-native/app/build/outputs/apk/debug/app-debug.apk
+          for i in 1 2 3; do
+            echo "=== Smoke run $i ==="
+            adb install -r "$APK"
+            adb shell am start -n com.messengerpro.native/com.messengerpro.app.MainActivity
+            sleep 15
+            if adb logcat -d | grep -i "FATAL EXCEPTION"; then
+              echo "Crash detected on run $i"
+              exit 1
+            fi
+            adb logcat -c
+            adb shell am force-stop com.messengerpro.native
+            sleep 3
+          done
+          adb shell screencap -p /sdcard/smoke.png
+          adb pull /sdcard/smoke.png smoke.png
+          kill $EMULATOR_PID 2>/dev/null || true
       - name: Upload screenshot
         uses: actions/upload-artifact@v4
         with:
