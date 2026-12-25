@@ -636,6 +636,17 @@ mock.module('../../server/db', {
           status TEXT NOT NULL DEFAULT 'open',
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS auth_challenges (
+          id TEXT PRIMARY KEY,
+          purpose TEXT NOT NULL,
+          challenge TEXT NOT NULL,
+          user_id TEXT,
+          phone_e164 TEXT,
+          metadata_json TEXT NOT NULL DEFAULT '{}',
+          expires_at TEXT NOT NULL,
+          consumed_at TEXT,
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS group_invites (
           id TEXT PRIMARY KEY,
           conversation_id TEXT NOT NULL,
@@ -11190,4 +11201,155 @@ test('key 510 invite by phone number returns an invite link', async () => {
     body: JSON.stringify({ phone: 'not-a-phone' }),
   });
   assert.equal(bad.status, 400);
+});
+
+test('key 624 fingerprint authentication returns passkey registration options', async () => {
+  const res = await fetch(url('/api/auth/webauthn/register-options'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(body.challenge || body.options || body.publicKey);
+});
+
+test('key 625 device credential fallback rejects an invalid recovery code', async () => {
+  const res = await fetch(url('/api/auth/recovery/verify'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: 'NOTREAL', phone: '+26870000000' }),
+  });
+  assert.ok(res.status >= 400 && res.status < 500);
+});
+
+test('key 639 trusted device management lists and revokes sessions', async () => {
+  const list = await fetch(url('/api/auth/sessions'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await list.json();
+  assert.equal(list.status, 200);
+  assert.ok(Array.isArray(body.sessions));
+  const otherId = 'session_other_639';
+  db.prepare('INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, trusted, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(otherId, userId, 'hash_other_639', 'OtherDevice', 'web', '127.0.0.1', 0, '2099-01-01T00:00:00.000Z', new Date().toISOString());
+  const revoke = await fetch(url(`/api/auth/sessions/${otherId}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.ok(revoke.status === 200 || revoke.status === 204);
+});
+
+test('key 967 conflict resolution resolves a sync conflict', async () => {
+  const id = 'conflict_967';
+  db.prepare('INSERT OR IGNORE INTO sync_conflicts (id, user_id, device_id, kind, payload, status, created_at) VALUES (?,?,?,?,?,?,?)').run(id, userId, 'dev', 'chats', '{}', 'open', new Date().toISOString());
+  const res = await fetch(url(`/api/sync/conflicts/${id}/resolve`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ choice: 'mine' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 969 sync status dashboard returns device sync state', async () => {
+  const res = await fetch(url('/api/sync/state?deviceId=dash'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.deviceId, 'dash');
+});
+
+test('key 970 sync error recovery resets the queue', async () => {
+  await fetch(url('/api/sync/state'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceId: 'retry-dev', kinds: { chats: { queue_count: 5 } } }),
+  });
+  const res = await fetch(url('/api/sync/retry'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceId: 'retry-dev' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 964 settings synchronization stores and returns settings queue state', async () => {
+  await fetch(url('/api/sync/state'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceId: 'settings-dev', kinds: { settings: { queue_count: 7 } } }),
+  });
+  const res = await fetch(url('/api/sync/state?deviceId=settings-dev'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.state.settings.queue_count, 7);
+});
+
+test('key 882 scheduled message manager lists scheduled messages', async () => {
+  const res = await fetch(url('/api/messages/scheduled'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.messages));
+});
+
+test('key 889 unread message management returns unread counts', async () => {
+  const res = await fetch(url('/api/notifications/unread'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 802 in-app notifications returns a list', async () => {
+  const res = await fetch(url('/api/notifications'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.notifications) || Array.isArray(body.items) || Array.isArray(body));
+});
+
+test('key 971 application diagnostics health returns healthy', async () => {
+  const res = await fetch(url('/api/diagnostics/health'));
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.status, 'healthy');
+});
+
+test('key 973 error logging stores a crash report', async () => {
+  const res = await fetch(url('/api/diagnostics/crash'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'boom' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.id);
+});
+
+test('key 975 network diagnostics returns realtime state', async () => {
+  const res = await fetch(url('/api/diagnostics/realtime'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.state, 'connected');
+});
+
+test('key 979 API response monitoring returns timings', async () => {
+  const res = await fetch(url('/api/diagnostics/api-timings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
 });

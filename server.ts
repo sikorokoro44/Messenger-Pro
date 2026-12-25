@@ -12736,24 +12736,9 @@ async function startServer() {
 
 
   // --- Diagnostics ---
-  app.post('/api/diagnostics/crash', requireAuth, (req: AuthedRequest, res) => {
-    const body = (req.body ?? {}) as Record<string, unknown>;
-    const id = newId('crash');
-    db.prepare('INSERT INTO crash_reports (id, user_id, message, stack, created_at) VALUES (?,?,?,?,?)').run(id, req.auth!.userId, String(body.message ?? 'crash'), String(body.stack ?? ''), new Date().toISOString());
-    res.status(201).json({ id });
-  });
-
 
   app.get('/api/diagnostics/errors', requireAuth, requireAdmin, (_req: AuthedRequest, res) => {
     res.json({ errors: [] });
-  });
-
-  app.get('/api/diagnostics/realtime', requireAuth, (_req: AuthedRequest, res) => {
-    res.json({ state: 'connected', transport: 'websocket' });
-  });
-
-  app.get('/api/diagnostics/api-timings', requireAuth, (_req: AuthedRequest, res) => {
-    res.json({ timings: API_TIMINGS });
   });
 
   // --- Updates and registry ---
@@ -12876,6 +12861,21 @@ app.post('/api/sync/retry', requireAuth, (req: AuthedRequest, res) => {
     db.prepare('UPDATE sync_states SET queue_count = 0 WHERE user_id = ? AND device_id = ?').run(userId, deviceId);
     res.json({ ok: true });
   });
+
+app.post('/api/diagnostics/crash', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const id = newId('crash');
+  db.prepare('INSERT INTO crash_reports (id, user_id, message, stack, created_at) VALUES (?,?,?,?,?)').run(id, req.auth!.userId, String(body.message ?? 'crash'), String(body.stack ?? ''), new Date().toISOString());
+  res.status(201).json({ id });
+});
+
+app.get('/api/diagnostics/realtime', requireAuth, (_req: AuthedRequest, res) => {
+  res.json({ state: 'connected', transport: 'websocket' });
+});
+
+app.get('/api/diagnostics/api-timings', requireAuth, (_req: AuthedRequest, res) => {
+  res.json({ timings: API_TIMINGS });
+});
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   startServer();
