@@ -10,12 +10,13 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 object Api {
-    val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    val json = Json { ignoreUnknownKeys = true; isLenient = true; explicitNulls = false }
     private val jsonMedia = "application/json".toMediaType()
 
     private val cookieJar = object : CookieJar {
@@ -34,6 +35,10 @@ object Api {
 
     val client: OkHttpClient = OkHttpClient.Builder()
         .cookieJar(cookieJar)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(120, TimeUnit.SECONDS)
         .build()
 
     suspend fun get(session: SessionStore, path: String): String {
