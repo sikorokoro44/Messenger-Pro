@@ -3641,6 +3641,10 @@ app.post('/api/conversations/:id/members', requireAuth, (req: AuthedRequest, res
     res.status(403).json({ error: 'Not a member of this conversation' });
     return;
   }
+  if (!canManageGroup(member.role)) {
+    res.status(403).json({ error: 'Only an owner or admin can invite members' });
+    return;
+  }
   const conv = db.prepare('SELECT type FROM conversations WHERE id = ?').get(req.params.id) as { type: string } | undefined;
   if (!conv || conv.type !== 'group') {
     res.status(400).json({ error: 'Members can only be added to group chats.' });

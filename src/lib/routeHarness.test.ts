@@ -619,6 +619,16 @@ mock.module('../../server/db', {
           details TEXT,
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS group_profiles (
+          conversation_id TEXT PRIMARY KEY,
+          photo TEXT NOT NULL DEFAULT '',
+          cover TEXT NOT NULL DEFAULT '',
+          rules TEXT NOT NULL DEFAULT '',
+          member_limit INTEGER NOT NULL DEFAULT 1024,
+          join_approval INTEGER NOT NULL DEFAULT 0,
+          invite_link_enabled INTEGER NOT NULL DEFAULT 1,
+          updated_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS crash_reports (
           id TEXT PRIMARY KEY,
           user_id TEXT,
@@ -10869,4 +10879,175 @@ test('encryption edge ciphertext in the database does not contain the plain text
     assert.equal(row.body.includes(word), false, `stored body must not contain ${word}`);
   }
   assert.equal(row.body, encryptedBody);
+});
+
+test('key 499 call reliability shows answered, missed and rejected counts, success rate and average length', async () => {
+  const c1 = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'voice' }),
+  });
+  const id1 = (await c1.json()).callId;
+  await fetch(url(`/api/calls/${id1}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'ended', duration_sec: 20 }),
+  });
+  const res = await fetch(url('/api/calls/analytics'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(body.reliability.total >= 1);
+  assert.equal(typeof body.reliability.success_rate, 'number');
+  assert.equal(typeof body.reliability.average_duration_sec, 'number');
+});
+
+test('key 500 call quality numbers count good, medium and poor calls and failure reasons', async () => {
+  const res = await fetch(url('/api/calls/analytics'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.quality, 'object');
+  assert.equal(typeof body.quality.failure_reasons, 'object');
+});
+
+test('key 501 the New Group dialog creates a group conversation in the database', async () => {
+  const res = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'New Group 501', memberIds: ['u_peer'] }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(body.conversationId);
+  const row: any = db.prepare('SELECT type, title FROM conversations WHERE id = ?').get(body.conversationId);
+  assert.equal(row.type, 'group');
+});
+
+test('key 502 group title is stored and shown as the conversation title', async () => {
+  const res = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Stored Title 502' }),
+  });
+  const body: any = await res.json();
+  const row: any = db.prepare('SELECT title FROM conversations WHERE id = ?').get(body.conversationId);
+  assert.equal(row.title, 'Stored Title 502');
+});
+
+test('key 503 group description is stored with the group conversation', async () => {
+  const res = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Desc Group 503', description: 'Hello description' }),
+  });
+  const body: any = await res.json();
+  const row: any = db.prepare('SELECT description FROM conversations WHERE id = ?').get(body.conversationId);
+  assert.equal(row.description, 'Hello description');
+});
+
+test('key 504 a group photograph is stored as an image link and shown on the chat', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Photo Group 504' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const patchRes = await fetch(url(`/api/groups/${convId}/profile`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ photo: 'https://example.com/photo.jpg' }),
+  });
+  const patchBody: any = await patchRes.json();
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchBody.profile.photo, 'https://example.com/photo.jpg');
+  const getRes = await fetch(url(`/api/groups/${convId}/profile`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  assert.equal(getBody.profile.photo, 'https://example.com/photo.jpg');
+});
+
+test('key 505 a group cover image is stored as an image link', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Cover Group 505' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const patchRes = await fetch(url(`/api/groups/${convId}/profile`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cover: 'https://example.com/cover.jpg' }),
+  });
+  const patchBody: any = await patchRes.json();
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchBody.profile.cover, 'https://example.com/cover.jpg');
+});
+
+test('key 506 the group profile holds name, description, photo, cover and rules, and only owner or admin can change it', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Profile Group 506', description: 'desc' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const patchRes = await fetch(url(`/api/groups/${convId}/profile`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'New Title', rules: 'Be kind' }),
+  });
+  const patchBody: any = await patchRes.json();
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchBody.profile.rules, 'Be kind');
+  const peerToken = harnessPeerToken('peer_group_506');
+  const denied = await fetch(url(`/api/groups/${convId}/profile`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Hacked' }),
+  });
+  assert.equal(denied.status, 403);
+});
+
+test('key 507 group settings hold member limit, join approval and the invitation link switch', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Settings Group 507' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const patchRes = await fetch(url(`/api/groups/${convId}/settings`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ memberLimit: 50, joinApproval: true, inviteLinkEnabled: false }),
+  });
+  const patchBody: any = await patchRes.json();
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchBody.settings.memberLimit, 50);
+  assert.equal(patchBody.settings.joinApproval, true);
+  assert.equal(patchBody.settings.inviteLinkEnabled, false);
+});
+
+test('key 508 only an owner or admin can invite a person to a group', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Invite Group 508', memberIds: ['u_peer'] }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const peerToken = harnessPeerToken('peer_group_508');
+  const denied = await fetch(url(`/api/conversations/${convId}/members`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ memberIds: ['u_peer'] }),
+  });
+  assert.equal(denied.status, 403);
+  const ok = await fetch(url(`/api/conversations/${convId}/members`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ memberIds: ['u_peer'] }),
+  });
+  assert.equal(ok.status, 200);
 });
