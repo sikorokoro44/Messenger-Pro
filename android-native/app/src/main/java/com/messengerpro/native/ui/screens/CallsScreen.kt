@@ -30,6 +30,7 @@ import com.messengerpro.app.data.WebSocketClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 data class NativeCallState(
