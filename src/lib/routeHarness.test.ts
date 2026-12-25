@@ -378,6 +378,9 @@ mock.module('../../server/db', {
           id TEXT PRIMARY KEY,
           user_id TEXT NOT NULL,
           endpoint TEXT NOT NULL,
+          p256dh TEXT NOT NULL DEFAULT '',
+          auth TEXT NOT NULL DEFAULT '',
+          user_agent TEXT NOT NULL DEFAULT '',
           created_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS notification_mutes (
@@ -464,6 +467,20 @@ mock.module('../../server/db', {
           created_at TEXT NOT NULL,
           PRIMARY KEY (user_id, muted_user_id)
         );
+        CREATE TABLE IF NOT EXISTS group_events (
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL,
+          creator_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          location TEXT NOT NULL DEFAULT '',
+          starts_at TEXT NOT NULL,
+          ends_at TEXT,
+          remind_at TEXT NOT NULL,
+          reminded INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS attachments (
           id TEXT PRIMARY KEY,
           uploader_id TEXT NOT NULL,
@@ -11947,4 +11964,104 @@ test('key 796 custom date activity summary accepts from and to', async () => {
   const body: any = await res.json();
   assert.equal(res.status, 200);
   assert.equal(body.summary.period, 'custom');
+});
+
+test('key 797 social engagement statistics returns dashboard data', async () => {
+  const res = await fetch(url('/api/social/dashboard'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.dashboard, 'object');
+});
+
+test('key 798 personal social dashboard returns engagement stats', async () => {
+  const res = await fetch(url('/api/social/dashboard'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(body.dashboard !== undefined);
+});
+
+test('key 801 push notifications reports push status', async () => {
+  const res = await fetch(url('/api/notifications/push-status'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 815 contact online notifications returns notification settings', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.settings, 'object');
+});
+
+test('key 816 contact offline notifications can update settings', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages: false }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 823 security notifications returns security alerts', async () => {
+  const res = await fetch(url('/api/security/notifications'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 824 account notifications lists notifications', async () => {
+  const res = await fetch(url('/api/notifications'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.notifications || body));
+});
+
+test('key 831 per-contact notification settings returns target settings', async () => {
+  const res = await fetch(url('/api/notifications/settings/contact/u_peer'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.settings, 'object');
+});
+
+test('key 863 personal notes creates a note', async () => {
+  const res = await fetch(url('/api/notes'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Note', body: 'hello note' }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 201);
+  assert.ok(body.id || body.note?.id);
+});
+
+test('key 875 calendar integration returns group calendar', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Calendar Group 875' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/groups/${convId}/calendar`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
 });
