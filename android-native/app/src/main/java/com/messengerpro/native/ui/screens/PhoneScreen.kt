@@ -1,4 +1,4 @@
-package com.messengerpro.native.ui.screens
+package com.messengerpro.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,9 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.messengerpro.native.data.Api
-import com.messengerpro.native.data.OtpRequestResponse
-import com.messengerpro.native.data.SessionStore
+import com.messengerpro.app.data.Api
+import com.messengerpro.app.data.OtpRequestResponse
+import com.messengerpro.app.data.SessionStore
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
