@@ -1,12 +1,12 @@
-package com.messengerpro.native.data
+package com.messengerpro.app.data
 
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import com.messengerpro.native.data.UserProfile
-import com.messengerpro.native.data.UserSettings
+import com.messengerpro.app.data.UserProfile
+import com.messengerpro.app.data.UserSettings
 
 class SessionStore(context: Context) {
     private val masterKey = MasterKey.Builder(context)
