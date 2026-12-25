@@ -1,1 +1,148 @@
-cGFja2FnZSBjb20ubWVzc2VuZ2VycHJvLm5hdGl2ZQoKaW1wb3J0IGFuZHJvaWQub3MuQnVuZGxlCmltcG9ydCBhbmRyb2lkeC5hY3Rpdml0eS5Db21wb25lbnRBY3Rpdml0eQppbXBvcnQgYW5kcm9pZHguYWN0aXZpdHkuY29tcG9zZS5zZXRDb250ZW50CmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLmZvdW5kYXRpb24uaXNTeXN0ZW1JbkRhcmtUaGVtZQppbXBvcnQgYW5kcm9pZHguY29tcG9zZS5tYXRlcmlhbDMuU3VyZmFjZQppbXBvcnQgYW5kcm9pZHguY29tcG9zZS5ydW50aW1lLkNvbXBvc2FibGUKaW1wb3J0IGFuZHJvaWR4LmNvbXBvc2UucnVudGltZS5MYXVuY2hlZEVmZmVjdAppbXBvcnQgYW5kcm9pZHguY29tcG9zZS5ydW50aW1lLmdldFZhbHVlCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLnJ1bnRpbWUubXV0YWJsZVN0YXRlT2YKaW1wb3J0IGFuZHJvaWR4LmNvbXBvc2UucnVudGltZS5yZW1lbWJlcgppbXBvcnQgYW5kcm9pZHguY29tcG9zZS5ydW50aW1lLnNldFZhbHVlCmltcG9ydCBhbmRyb2lkeC5uYXZpZ2F0aW9uLk5hdlR5cGUKaW1wb3J0IGFuZHJvaWR4Lm5hdmlnYXRpb24uY29tcG9zZS5OYXZIb3N0CmltcG9ydCBhbmRyb2lkeC5uYXZpZ2F0aW9uLmNvbXBvc2UuY29tcG9zYWJsZQppbXBvcnQgYW5kcm9pZHgubmF2aWdhdGlvbi5jb21wb3NlLnJlbWVtYmVyTmF2Q29udHJvbGxlcgppbXBvcnQgYW5kcm9pZHgubmF2aWdhdGlvbi5uYXZBcmd1bWVudAppbXBvcnQgY29tLm1lc3NlbmdlcnByby5uYXRpdmUuZGF0YS5BcGkKaW1wb3J0IGNvbS5tZXNzZW5nZXJwcm8ubmF0aXZlLmRhdGEuUmVmcmVzaFJlc3BvbnNlCmltcG9ydCBjb20ubWVzc2VuZ2VycHJvLm5hdGl2ZS5kYXRhLlNlc3Npb25TdG9yZQppbXBvcnQgY29tLm1lc3NlbmdlcnByby5uYXRpdmUuZGF0YS5Vc2VyUHJvZmlsZQppbXBvcnQgY29tLm1lc3NlbmdlcnByby5uYXRpdmUuZGF0YS5Vc2VyU2V0dGluZ3MKaW1wb3J0IGNvbS5tZXNzZW5nZXJwcm8ubmF0aXZlLnVpLnNjcmVlbnMuQ2hhdExpc3RTY3JlZW4KaW1wb3J0IGNvbS5tZXNzZW5nZXJwcm8ubmF0aXZlLnVpLnNjcmVlbnMuQ29udmVyc2F0aW9uU2NyZWVuCmltcG9ydCBjb20ubWVzc2VuZ2VycHJvLm5hdGl2ZS51aS5zY3JlZW5zLk90cFNjcmVlbgppbXBvcnQgY29tLm1lc3NlbmdlcnByby5uYXRpdmUudWkuc2NyZWVucy5QaG9uZVNjcmVlbgppbXBvcnQgY29tLm1lc3NlbmdlcnByby5uYXRpdmUudWkuc2NyZWVucy5TZXR0aW5nc1NjcmVlbgppbXBvcnQgY29tLm1lc3NlbmdlcnByby5uYXRpdmUudWkudGhlbWUuTWVzc2VuZ2VyVGhlbWUKaW1wb3J0IGFuZHJvaWR4LmNvbXBvc2UucnVudGltZS5yZW1lbWJlckNvcm91dGluZVNjb3BlCmltcG9ydCBrb3RsaW54LmNvcm91dGluZXMubGF1bmNoCgpjbGFzcyBNYWluQWN0aXZpdHkgOiBDb21wb25lbnRBY3Rpdml0eSgpIHsKICAgIG92ZXJyaWRlIGZ1biBvbkNyZWF0ZShzYXZlZEluc3RhbmNlU3RhdGU6IEJ1bmRsZT8pIHsKICAgICAgICBzdXBlci5vbkNyZWF0ZShzYXZlZEluc3RhbmNlU3RhdGUpCiAgICAgICAgdmFsIHNlc3Npb24gPSBTZXNzaW9uU3RvcmUoYXBwbGljYXRpb25Db250ZXh0KQogICAgICAgIHNldENvbnRlbnQgewogICAgICAgICAgICB2YWwgc3lzdGVtRGFyayA9IGlzU3lzdGVtSW5EYXJrVGhlbWUoKQogICAgICAgICAgICB2YWwgaW5pdGlhbERhcmsgPSB3aGVuIChzZXNzaW9uLmRhcmtNb2RlKSB7CiAgICAgICAgICAgICAgICAiZGFyayIgLT4gdHJ1ZQogICAgICAgICAgICAgICAgImxpZ2h0IiAtPiBmYWxzZQogICAgICAgICAgICAgICAgZWxzZSAtPiBzeXN0ZW1EYXJrCiAgICAgICAgICAgIH0KICAgICAgICAgICAgdmFyIGRhcmsgYnkgcmVtZW1iZXIgeyBtdXRhYmxlU3RhdGVPZihpbml0aWFsRGFyaykgfQogICAgICAgICAgICBNZXNzZW5nZXJUaGVtZShkYXJrVGhlbWUgPSBkYXJrKSB7CiAgICAgICAgICAgICAgICBTdXJmYWNlIHsKICAgICAgICAgICAgICAgICAgICBBcHBOYXYoc2Vzc2lvbiwgb25EYXJrQ2hhbmdlID0geyBkYXJrID0gaXQgfSkKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgfQogICAgICAgIH0KICAgIH0KfQoKQENvbXBvc2FibGUKZnVuIEFwcE5hdihzZXNzaW9uOiBTZXNzaW9uU3RvcmUsIG9uRGFya0NoYW5nZTogKEJvb2xlYW4pIC0+IFVuaXQpIHsKICAgIHZhbCBuYXYgPSByZW1lbWJlck5hdkNvbnRyb2xsZXIoKQogICAgdmFyIHVzZXIgYnkgcmVtZW1iZXIgeyBtdXRhYmxlU3RhdGVPZjxVc2VyUHJvZmlsZT8+KGxvYWRVc2VyKHNlc3Npb24pKSB9CiAgICB2YXIgc2V0dGluZ3MgYnkgcmVtZW1iZXIgeyBtdXRhYmxlU3RhdGVPZjxVc2VyU2V0dGluZ3M/Pihsb2FkU2V0dGluZ3Moc2Vzc2lvbikpIH0KICAgIHZhciB0b2tlbiBieSByZW1lbWJlciB7IG11dGFibGVTdGF0ZU9mKHNlc3Npb24uYWNjZXNzVG9rZW4pIH0KICAgIHZhbCBzY29wZSA9IHJlbWVtYmVyQ29yb3V0aW5lU2NvcGUoKQoKICAgIHZhbCBzdGFydCA9IGlmICh0b2tlbi5pc051bGxPckJsYW5rKCkpICJwaG9uZSIgZWxzZSAiY2hhdHMiCgogICAgTGF1bmNoZWRFZmZlY3QodG9rZW4pIHsKICAgICAgICBpZiAoIXRva2VuLmlzTnVsbE9yQmxhbmsoKSAmJiB1c2VyID09IG51bGwpIHsKICAgICAgICAgICAgc2NvcGUubGF1bmNoIHsKICAgICAgICAgICAgICAgIHRyeSB7CiAgICAgICAgICAgICAgICAgICAgdmFsIHJlc3AgPSBBcGkucG9zdChzZXNzaW9uLCAiL2FwaS9hdXRoL3JlZnJlc2giLCAie30iKQogICAgICAgICAgICAgICAgICAgIHZhbCBwYXJzZWQgPSBBcGkuanNvbi5kZWNvZGVGcm9tU3RyaW5nPFJlZnJlc2hSZXNwb25zZT4ocmVzcCkKICAgICAgICAgICAgICAgICAgICB0b2tlbiA9IHBhcnNlZC5hY2Nlc3NUb2tlbgogICAgICAgICAgICAgICAgICAgIHVzZXIgPSBwYXJzZWQudXNlcgogICAgICAgICAgICAgICAgICAgIHNldHRpbmdzID0gcGFyc2VkLnNldHRpbmdzCiAgICAgICAgICAgICAgICAgICAgc2Vzc2lvbi5hY2Nlc3NUb2tlbiA9IHBhcnNlZC5hY2Nlc3NUb2tlbgogICAgICAgICAgICAgICAgICAgIHNlc3Npb24uY3VycmVudFVzZXJJZCA9IHBhcnNlZC51c2VyLmlkCiAgICAgICAgICAgICAgICAgICAgc2Vzc2lvbi51c2VyUHJvZmlsZUpzb24gPSBBcGkuanNvbi5lbmNvZGVUb1N0cmluZyhwYXJzZWQudXNlcikKICAgICAgICAgICAgICAgICAgICBzZXNzaW9uLnVzZXJTZXR0aW5nc0pzb24gPSBBcGkuanNvbi5lbmNvZGVUb1N0cmluZyhwYXJzZWQuc2V0dGluZ3MpCiAgICAgICAgICAgICAgICB9IGNhdGNoIChlOiBFeGNlcHRpb24pIHsKICAgICAgICAgICAgICAgICAgICBzZXNzaW9uLmNsZWFyKCkKICAgICAgICAgICAgICAgICAgICB0b2tlbiA9IG51bGwKICAgICAgICAgICAgICAgICAgICB1c2VyID0gbnVsbAogICAgICAgICAgICAgICAgICAgIHNldHRpbmdzID0gbnVsbAogICAgICAgICAgICAgICAgICAgIG5hdi5uYXZpZ2F0ZSgicGhvbmUiKSB7IHBvcFVwVG8oMCkgeyBpbmNsdXNpdmUgPSB0cnVlIH0gfQogICAgICAgICAgICAgICAgfQogICAgICAgICAgICB9CiAgICAgICAgfQogICAgfQoKICAgIE5hdkhvc3QobmF2Q29udHJvbGxlciA9IG5hdiwgc3RhcnREZXN0aW5hdGlvbiA9IHN0YXJ0KSB7CiAgICAgICAgY29tcG9zYWJsZSgicGhvbmUiKSB7CiAgICAgICAgICAgIFBob25lU2NyZWVuKHNlc3Npb24sIG9uT3RwU2VudCA9IHsgb3RwSWQsIHBob25lIC0+CiAgICAgICAgICAgICAgICBuYXYubmF2aWdhdGUoIm90cC8ke2FuZHJvaWQubmV0LlVyaS5lbmNvZGUob3RwSWQpfS8ke2FuZHJvaWQubmV0LlVyaS5lbmNvZGUocGhvbmUpfSIpCiAgICAgICAgICAgIH0pCiAgICAgICAgfQogICAgICAgIGNvbXBvc2FibGUoIm90cC97b3RwSWR9L3twaG9uZUUxNjR9IiwgYXJndW1lbnRzID0gbGlzdE9mKAogICAgICAgICAgICBuYXZBcmd1bWVudCgib3RwSWQiKSB7IHR5cGUgPSBOYXZUeXBlLlN0cmluZ1R5cGUgfSwKICAgICAgICAgICAgbmF2QXJndW1lbnQoInBob25lRTE2NCIpIHsgdHlwZSA9IE5hdlR5cGUuU3RyaW5nVHlwZSB9LAogICAgICAgICkpIHsgYmFjayAtPgogICAgICAgICAgICB2YWwgb3RwSWQgPSBhbmRyb2lkLm5ldC5VcmkuZGVjb2RlKGJhY2suYXJndW1lbnRzPy5nZXRTdHJpbmcoIm90cElkIikgPzogIiIpCiAgICAgICAgICAgIHZhbCBwaG9uZSA9IGFuZHJvaWQubmV0LlVyaS5kZWNvZGUoYmFjay5hcmd1bWVudHM/LmdldFN0cmluZygicGhvbmVFMTY0IikgPzogIiIpCiAgICAgICAgICAgIE90cFNjcmVlbihzZXNzaW9uLCBvdHBJZCwgcGhvbmUsIG9uVmVyaWZpZWQgPSB7IHQsIHUsIHMgLT4KICAgICAgICAgICAgICAgIHRva2VuID0gdDsgdXNlciA9IHU7IHNldHRpbmdzID0gcwogICAgICAgICAgICAgICAgc2Vzc2lvbi5hY2Nlc3NUb2tlbiA9IHQKICAgICAgICAgICAgICAgIHNlc3Npb24uY3VycmVudFVzZXJJZCA9IHUuaWQKICAgICAgICAgICAgICAgIHNlc3Npb24udXNlclByb2ZpbGVKc29uID0gQXBpLmpzb24uZW5jb2RlVG9TdHJpbmcodSkKICAgICAgICAgICAgICAgIHNlc3Npb24udXNlclNldHRpbmdzSnNvbiA9IEFwaS5qc29uLmVuY29kZVRvU3RyaW5nKHMpCiAgICAgICAgICAgICAgICBuYXYubmF2aWdhdGUoImNoYXRzIikgeyBwb3BVcFRvKCJwaG9uZSIpIHsgaW5jbHVzaXZlID0gdHJ1ZSB9IH0KICAgICAgICAgICAgfSkKICAgICAgICB9CiAgICAgICAgY29tcG9zYWJsZSgiY2hhdHMiKSB7CiAgICAgICAgICAgIHZhbCB1ID0gdXNlcgogICAgICAgICAgICBpZiAodSA9PSBudWxsKSB7CiAgICAgICAgICAgICAgICAvLyBGYWxsYmFjazogc2hvdWxkbid0IGhhcHBlbiB3aXRoIHJlc3RvcmVkIHNlc3Npb24KICAgICAgICAgICAgfSBlbHNlIHsKICAgICAgICAgICAgICAgIENoYXRMaXN0U2NyZWVuKAogICAgICAgICAgICAgICAgICAgIHNlc3Npb24gPSBzZXNzaW9uLAogICAgICAgICAgICAgICAgICAgIHVzZXIgPSB1LAogICAgICAgICAgICAgICAgICAgIG9uT3BlbkNvbnZlcnNhdGlvbiA9IHsgY29udklkLCB0aXRsZSAtPiBuYXYubmF2aWdhdGUoImNvbnYvJHthbmRyb2lkLm5ldC5VcmkuZW5jb2RlKGNvbnZJZCl9LyR7YW5kcm9pZC5uZXQuVXJpLmVuY29kZSh0aXRsZSl9IikgfSwKICAgICAgICAgICAgICAgICAgICBvbk9wZW5TZXR0aW5ncyA9IHsgbmF2Lm5hdmlnYXRlKCJzZXR0aW5ncyIpIH0sCiAgICAgICAgICAgICAgICApCiAgICAgICAgICAgIH0KICAgICAgICB9CiAgICAgICAgY29tcG9zYWJsZSgiY29udi97Y29udklkfS97dGl0bGV9IiwgYXJndW1lbnRzID0gbGlzdE9mKAogICAgICAgICAgICBuYXZBcmd1bWVudCgiY29udklkIikgeyB0eXBlID0gTmF2VHlwZS5TdHJpbmdUeXBlIH0sCiAgICAgICAgICAgIG5hdkFyZ3VtZW50KCJ0aXRsZSIpIHsgdHlwZSA9IE5hdlR5cGUuU3RyaW5nVHlwZSB9LAogICAgICAgICkpIHsgYmFjayAtPgogICAgICAgICAgICB2YWwgY29udklkID0gYW5kcm9pZC5uZXQuVXJpLmRlY29kZShiYWNrLmFyZ3VtZW50cz8uZ2V0U3RyaW5nKCJjb252SWQiKSA/OiAiIikKICAgICAgICAgICAgdmFsIHRpdGxlID0gYW5kcm9pZC5uZXQuVXJpLmRlY29kZShiYWNrLmFyZ3VtZW50cz8uZ2V0U3RyaW5nKCJ0aXRsZSIpID86ICIiKQogICAgICAgICAgICBDb252ZXJzYXRpb25TY3JlZW4oc2Vzc2lvbiA9IHNlc3Npb24sIGNvbnZlcnNhdGlvbklkID0gY29udklkLCB0aXRsZSA9IHRpdGxlLCBvbkJhY2sgPSB7IG5hdi5wb3BCYWNrU3RhY2soKSB9KQogICAgICAgIH0KICAgICAgICBjb21wb3NhYmxlKCJzZXR0aW5ncyIpIHsKICAgICAgICAgICAgU2V0dGluZ3NTY3JlZW4oc2Vzc2lvbiA9IHNlc3Npb24sIHVzZXIgPSB1c2VyLCBzZXR0aW5ncyA9IHNldHRpbmdzLCBvbkRhcmtDaGFuZ2UgPSBvbkRhcmtDaGFuZ2UsIG9uU2lnbk91dCA9IHsKICAgICAgICAgICAgICAgIHNlc3Npb24uY2xlYXIoKTsgdG9rZW4gPSBudWxsOyB1c2VyID0gbnVsbDsgc2V0dGluZ3MgPSBudWxsCiAgICAgICAgICAgICAgICBuYXYubmF2aWdhdGUoInBob25lIikgeyBwb3BVcFRvKDApIHsgaW5jbHVzaXZlID0gdHJ1ZSB9IH0KICAgICAgICAgICAgfSwgb25CYWNrID0geyBuYXYucG9wQmFja1N0YWNrKCkgfSkKICAgICAgICB9CiAgICB9Cn0KCnByaXZhdGUgZnVuIGxvYWRVc2VyKHNlc3Npb246IFNlc3Npb25TdG9yZSk6IFVzZXJQcm9maWxlPyB7CiAgICB2YWwganNvbiA9IHNlc3Npb24udXNlclByb2ZpbGVKc29uID86IHJldHVybiBudWxsCiAgICByZXR1cm4gdHJ5IHsgQXBpLmpzb24uZGVjb2RlRnJvbVN0cmluZzxVc2VyUHJvZmlsZT4oanNvbikgfSBjYXRjaCAoXzogRXhjZXB0aW9uKSB7IG51bGwgfQp9Cgpwcml2YXRlIGZ1biBsb2FkU2V0dGluZ3Moc2Vzc2lvbjogU2Vzc2lvblN0b3JlKTogVXNlclNldHRpbmdzPyB7CiAgICB2YWwganNvbiA9IHNlc3Npb24udXNlclNldHRpbmdzSnNvbiA/OiByZXR1cm4gbnVsbAogICAgcmV0dXJuIHRyeSB7IEFwaS5qc29uLmRlY29kZUZyb21TdHJpbmc8VXNlclNldHRpbmdzPihqc29uKSB9IGNhdGNoIChfOiBFeGNlcHRpb24pIHsgbnVsbCB9Cn0=
+package com.messengerpro.native
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.messengerpro.native.data.Api
+import com.messengerpro.native.data.RefreshResponse
+import com.messengerpro.native.data.SessionStore
+import com.messengerpro.native.data.UserProfile
+import com.messengerpro.native.data.UserSettings
+import com.messengerpro.native.ui.screens.ChatListScreen
+import com.messengerpro.native.ui.screens.ConversationScreen
+import com.messengerpro.native.ui.screens.OtpScreen
+
+import com.messengerpro.native.ui.screens.PhoneScreen
+import com.messengerpro.native.ui.screens.SettingsScreen
+import com.messengerpro.native.ui.theme.MessengerTheme
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val session = SessionStore(applicationContext)
+        setContent {
+            val systemDark = isSystemInDarkTheme()
+            val initialDark = when (session.darkMode) {
+                "dark" -> true
+                "light" -> false
+                else -> systemDark
+            }
+            var dark by remember { mutableStateOf(initialDark) }
+            MessengerTheme(darkTheme = dark) {
+                Surface {
+                    AppNav(session, onDarkChange = { dark = it })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
+    val nav = rememberNavController()
+    var user by remember { mutableStateOf<UserProfile?>(loadUser(session)) {}
+    var settings by remember { mutableStateOf<UserSettings?>(loadSettings(session)) {}
+    var token by remember { mutableStateOf(session.accessToken) }
+    val scope = rememberCoroutineScope()
+
+    val start = if (token.isNullOrBlank()) "phone" else "chats"
+
+    LaunchedEffect(token) {
+        if (!token.isNullOrBlank() && user == null) {
+            scope.launch {
+                try {
+                    val resp = Api.post(session, "/api/auth/refresh", "{}")
+                    val parsed = Api.json.decodeFromString<RefreshResponse>(resp)
+                    token = parsed.accessToken
+                    user = parsed.user
+                    settings = parsed.settings
+                    session.accessToken = parsed.accessToken
+                    session.currentUserId = parsed.user.id
+                    session.userProfileJson = Api.json.encodeToString(parsed.user)
+                    session.userSettingsJson = Api.json.encodeToString(parsed.settings)
+                } catch (e: Exception) {
+                    session.clear()
+                    token = null
+                    user = null
+                    settings = null
+                    nav.navigate("phone") { popUpTo(0) { inclusive = true } }
+                }
+            }
+        }
+    }
+
+    NavHost(navController = nav, startDestination = start) {
+        composable("phone") {
+            PhoneScreen(session, onOtpSent = { otpId, phone ->
+                nav.navigate("otp/${android.net.Uri.encode(otpId)}/${android.net.Uri.encode(phone)}")
+            })
+        }
+        composable("otp/{otpId}/{phoneE164}", arguments = listOf(
+            navArgument("otpId") { type = NavType.StringType },
+            navArgument("phoneE164") { type = NavType.StringType },
+        )) { back ->
+            val otpId = android.net.Uri.decode(back.arguments?.getString("otpId") ?: "")
+            val phone = android.net.Uri.decode(back.arguments?.getString("phoneE164") ?: "")
+            OtpScreen(session, otpId, phone, onVerified = { t, u, s ->
+                token = t; user = u; settings = s
+                session.accessToken = t
+                session.currentUserId = u.id
+                session.userProfileJson = Api.json.encodeToString(u)
+                session.userSettingsJson = Api.json.encodeToString(s)
+                nav.navigate("chats") { popUpTo("phone") { inclusive = true } }
+            })
+        }
+        composable("chats") {
+            val u = user
+            if (u == null) {
+                // Fallback: shouldn't happen with restored session
+            } else {
+                ChatListScreen(
+                    session = session,
+                    user = u,
+                    onOpenConversation = { convId, title -> nav.navigate("conv/${android.net.Uri.encode(convId)}/${android.net.Uri.encode(title)}") },
+                    onOpenSettings = { nav.navigate("settings") },
+                )
+            }
+        }
+        composable("conv/{convId}/{title}", arguments = listOf(
+            navArgument("convId") { type = NavType.StringType },
+            navArgument("title") { type = NavType.StringType },
+        )) { back ->
+            val convId = android.net.Uri.decode(back.arguments?.getString("convId") ?: "")
+            val title = android.net.Uri.decode(back.arguments?.getString("title") ?: "")
+            ConversationScreen(session = session, conversationId = convId, title = title, onBack = { nav.popBackStack() })
+        }
+        composable("settings") {
+            SettingsScreen(session = session, user = user, settings = settings, onDarkChange = onDarkChange, onSignOut = {
+                session.clear(); token = null; user = null; settings = null
+                nav.navigate("phone") { popUpTo(0) { inclusive = true } }
+            }, onBack = { nav.popBackStack() })
+        }
+    }
+}
+
+private fun loadUser(session: SessionStore): UserProfile? {
+    val json = session.userProfileJson ?: return null
+    return try { Api.json.decodeFromString<UserProfile>(json) } catch (_: Exception) { null }
+}
+
+private fun loadSettings(session: SessionStore): UserSettings? {
+    val json = session.userSettingsJson ?: return null
+    return try { Api.json.decodeFromString<UserSettings>(json) } catch (_: Exception) { null }
+}
