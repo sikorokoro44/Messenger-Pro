@@ -1936,7 +1936,7 @@ test('route harness group message reaction toggles', async () => {
   assert.equal(b2.ok, true);
 });
 
-test('route harness group message edit updates body', async () => {
+test('key 221 edit sent message updates the body and rejects a different owner', async () => {
   const cRes = await fetch(url('/api/conversations/direct'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -1955,8 +1955,6 @@ test('route harness group message edit updates body', async () => {
     body: JSON.stringify({ body: 'edited' }),
   });
   assert.equal(eRes.status, 200);
-  const eBody: any = await eRes.json();
-  assert.equal(eBody.ok, true);
   const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -1964,6 +1962,14 @@ test('route harness group message edit updates body', async () => {
   const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
   assert.ok(msg);
   assert.equal(msg.body, 'edited');
+  const denied = await fetch(url(`/api/messages/${msgId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${harnessPeerToken('peer_edit_denied')}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'wrong owner edit' }),
+  });
+  assert.equal(denied.status, 404);
+  const deniedBody: any = await denied.json();
+  assert.equal(deniedBody.error, 'Message not found or unauthorized');
 });
 
 test('route harness group pin stores pin', async () => {
@@ -2067,7 +2073,7 @@ test('route harness image forwarding keeps caption', async () => {
   assert.equal(fwd.body, caption);
 });
 
-test('route harness reply carries quoted preview', async () => {
+test('key 229 reply to message carries the quoted preview and rejects an empty body', async () => {
   const cRes = await fetch(url('/api/conversations/direct'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -2094,6 +2100,12 @@ test('route harness reply carries quoted preview', async () => {
   assert.ok(reply, 'reply present');
   assert.ok(reply.reply_preview, 'quoted preview present');
   assert.equal(reply.reply_preview.body, parentBody);
+  const bad = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: '', reply_to_id: firstId }),
+  });
+  assert.equal(bad.status, 400);
 });
 
 test('route harness generic file gallery download link', async () => {
@@ -2931,7 +2943,7 @@ test('route harness remove contact', async () => {
   assert.ok(!contacts.some((c: any) => c.contact_user_id === 'u_peer' || c.user_id === 'u_peer'));
 });
 
-test('route harness delete own message', async () => {
+test('key 224 delete for everyone replaces the message and rejects a different owner', async () => {
   const cRes = await fetch(url('/api/conversations/direct'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -2958,9 +2970,20 @@ test('route harness delete own message', async () => {
   const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
   assert.ok(msg);
   assert.equal(msg.body, 'This message was deleted.');
+  const second = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'peer cannot delete' }),
+  });
+  const secondId = (await second.json()).message.id;
+  const denied = await fetch(url(`/api/messages/${secondId}`), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${harnessPeerToken('peer_delete_denied')}` },
+  });
+  assert.equal(denied.status, 404);
 });
 
-test('route harness receive text message', async () => {
+test('key 204 receive text message lists the message for the peer and rejects a non-member', async () => {
   const cRes = await fetch(url('/api/conversations/direct'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -2975,11 +2998,23 @@ test('route harness receive text message', async () => {
   });
   assert.equal(mRes.status, 201);
   const msgId = (await mRes.json()).message.id;
+  const peerToken = harnessPeerToken('peer_recv_text');
   const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${peerToken}` },
   });
   const listBody: any = await listRes.json();
+  assert.equal(listRes.status, 200);
   assert.ok((listBody.messages || []).some((m: any) => m.id === msgId && m.body === bodyText));
+  const privateGroup = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Private Receive Group' }),
+  });
+  const privateId = (await privateGroup.json()).conversationId;
+  const denied = await fetch(url(`/api/conversations/${privateId}/messages`), {
+    headers: { Authorization: `Bearer ${harnessPeerToken('peer_recv_denied')}` },
+  });
+  assert.equal(denied.status, 403);
 });
 
 test('route harness message timestamps', async () => {
@@ -3005,7 +3040,7 @@ test('route harness message timestamps', async () => {
 });
 
 
-test('route harness receive text message real time', async () => {
+test('key 205 real-time delivery pushes a message to an online peer and stops when blocked', async () => {
   const { WebSocket } = await import('ws');
   const future = new Date(Date.now() + 3600_000).toISOString();
   const now = new Date().toISOString();
@@ -3030,6 +3065,18 @@ test('route harness receive text message real time', async () => {
     body: JSON.stringify({ peerUserId: 'u_peer' }),
   });
   const convId = (await cRes.json()).conversationId;
+  const hadContact205 = Boolean(db.prepare('SELECT 1 FROM contacts WHERE owner_id = ? AND contact_user_id = ?').get(userId, 'u_peer'));
+  db.prepare('INSERT OR REPLACE INTO contacts (owner_id, contact_user_id, is_blocked, created_at) VALUES (?,?,?,?)').run(userId, 'u_peer', 1, now);
+  const blockedRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'blocked realtime' }),
+  });
+  assert.equal(blockedRes.status, 403);
+  const blockedBody: any = await blockedRes.json();
+  assert.match(blockedBody.error, /blocked/);
+  if (hadContact205) db.prepare('UPDATE contacts SET is_blocked = 0 WHERE owner_id = ? AND contact_user_id = ?').run(userId, 'u_peer');
+  else db.prepare('DELETE FROM contacts WHERE owner_id = ? AND contact_user_id = ?').run(userId, 'u_peer');
   const bodyText = 'realtime ' + Date.now();
   const received = new Promise<any>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('timeout waiting for message:new')), 2000);
@@ -3145,7 +3192,7 @@ test('route harness profile photo removal', async () => {
   assert.equal(body.user.avatar_url, null);
 });
 
-test('route harness message pagination', async () => {
+test('key 208 message pagination limits a page and rejects unauthenticated reads', async () => {
   const cRes = await fetch(url('/api/conversations/direct'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -3164,9 +3211,10 @@ test('route harness message pagination', async () => {
   });
   assert.equal(res.status, 200);
   const body: any = await res.json();
-  assert.ok(Array.isArray(body.messages));
-  assert.ok(body.messages.length <= 10);
+  assert.ok(Array.isArray(body.messages) && body.messages.length <= 10);
   assert.equal(body.hasMore, true);
+  const denied = await fetch(url(`/api/conversations/${convId}/messages?limit=10`));
+  assert.equal(denied.status, 401);
 });
 
 test('route harness older message loading', async () => {
@@ -6021,7 +6069,7 @@ async function clearRateLimitBuckets() {
   if (mod.otpPhoneBuckets) mod.otpPhoneBuckets.clear();
 }
 
-test('route harness send text message returns created message', async () => {
+test('key 203 send text message creates the message and rejects an empty body', async () => {
   const cRes = await fetch(url('/api/conversations/direct'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -6038,8 +6086,15 @@ test('route harness send text message returns created message', async () => {
   assert.equal(res.status, 201);
   assert.equal(body.message.body, bodyText);
   assert.equal(body.message.sender_id, userId);
-  assert.ok(typeof body.message.created_at === 'string');
   assert.equal(body.message.receipt_status, 'sent');
+  const bad = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: '   ' }),
+  });
+  assert.equal(bad.status, 400);
+  const badBody: any = await bad.json();
+  assert.equal(badBody.error, 'Message content or attachment required.');
 });
 
 test('route harness newer message loading returns messages after cursor', async () => {
@@ -6072,13 +6127,24 @@ test('route harness newer message loading returns messages after cursor', async 
   assert.ok(!(body.messages || []).some((m: any) => m.body === firstText));
 });
 
-test('route harness sent indicator marks own message sent when peer offline', async () => {
+test('key 215 sent indicator marks an offline message sent and rejects a blocked send', async () => {
   const cRes = await fetch(url('/api/conversations/direct'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ peerUserId: 'u_peer' }),
   });
   const convId = (await cRes.json()).conversationId;
+  const now = new Date().toISOString();
+  const hadContact215 = Boolean(db.prepare('SELECT 1 FROM contacts WHERE owner_id = ? AND contact_user_id = ?').get(userId, 'u_peer'));
+  db.prepare('INSERT OR REPLACE INTO contacts (owner_id, contact_user_id, is_blocked, created_at) VALUES (?,?,?,?)').run(userId, 'u_peer', 1, now);
+  const blockedRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'blocked sent' }),
+  });
+  assert.equal(blockedRes.status, 403);
+  if (hadContact215) db.prepare('UPDATE contacts SET is_blocked = 0 WHERE owner_id = ? AND contact_user_id = ?').run(userId, 'u_peer');
+  else db.prepare('DELETE FROM contacts WHERE owner_id = ? AND contact_user_id = ?').run(userId, 'u_peer');
   const bodyText = 'sent indicator ' + Date.now();
   const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
     method: 'POST',
@@ -6095,7 +6161,7 @@ test('route harness sent indicator marks own message sent when peer offline', as
   assert.equal(msg.receipt_status, 'sent');
 });
 
-test('route harness delivered indicator marks message delivered when peer online', async () => {
+test('key 216 delivered indicator marks a message delivered when peer is online and rejects unauthenticated sends', async () => {
   const { WebSocket } = await import('ws');
   const future = new Date(Date.now() + 3600_000).toISOString();
   const now = new Date().toISOString();
@@ -6130,9 +6196,15 @@ test('route harness delivered indicator marks message delivered when peer online
   assert.equal(mRes.status, 201);
   assert.equal(msg.message.receipt_status, 'delivered');
   ws.close();
+  const denied = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'no token' }),
+  });
+  assert.equal(denied.status, 401);
 });
 
-test('route harness read indicator marks message read after peer opens chat', async () => {
+test('key 217 read indicator marks a message read when the peer opens the chat and blocks non-members', async () => {
   const future = new Date(Date.now() + 3600_000).toISOString();
   const now = new Date().toISOString();
   db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
@@ -6162,6 +6234,16 @@ test('route harness read indicator marks message read after peer opens chat', as
   const msg = (senderBody.messages || []).find((m: any) => m.id === msgId);
   assert.ok(msg);
   assert.equal(msg.receipt_status, 'read');
+  const privateGroup = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Private Read Group' }),
+  });
+  const privateId = (await privateGroup.json()).conversationId;
+  const denied = await fetch(url(`/api/conversations/${privateId}/messages`), {
+    headers: { Authorization: `Bearer ${harnessPeerToken('peer_read_denied')}` },
+  });
+  assert.equal(denied.status, 403);
 });
 
 test('key 646 read receipt privacy saves the setting and rejects unauthenticated writes', async () => {
@@ -8715,7 +8797,7 @@ test('route harness admin overview reports and actions', async () => {
     assert.equal(annRes.status, 201);
   } finally {
     db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(userId);
-    db.prepare("UPDATE users SET suspended = 0 WHERE id = 'u_peer'").run();
+    db.prepare("UPDATE users SET suspended = 0, account_status = 'active', suspension_reason = NULL WHERE id = 'u_peer'").run();
   }
 });
 
@@ -8877,7 +8959,7 @@ test('route harness call signalling and records', async () => {
   assert.ok(analyticsBody.reliability);
 });
 
-test('route harness group call create join leave', async () => {
+test('key 461 group voice calls start a voice call and reject a non-member', async () => {
   const convId = 'c_group_call';
   const now = new Date().toISOString();
   db.prepare('INSERT OR IGNORE INTO conversations (id, type, title, created_at) VALUES (?,?,?,?)').run(convId, 'group', 'Call Room', now);
@@ -8890,29 +8972,23 @@ test('route harness group call create join leave', async () => {
   });
   const createBody: any = await createRes.json();
   assert.equal(createRes.status, 201);
-  const callId = createBody.id;
-  const peerSession = 's_peer_call';
-  const future = new Date(Date.now() + 3600_000).toISOString();
-  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)').run(peerSession, 'u_peer', 'peerhash', 'PeerDevice', 'web', '127.0.0.1', future, now);
-  const peerToken = signAccessToken({ sub: 'u_peer', sid: peerSession, role: 'user' }, 900);
-  const joinRes = await fetch(url(`/api/group-calls/${callId}/join`), {
+  assert.equal(createBody.invited, 1);
+  const row: any = db.prepare('SELECT kind, status, host_id FROM group_calls WHERE id = ?').get(createBody.id);
+  assert.equal(row.kind, 'voice');
+  assert.equal(row.status, 'live');
+  assert.equal(row.host_id, userId);
+  const privateGroup = await fetch(url('/api/conversations/group'), {
     method: 'POST',
-    headers: { Authorization: `Bearer ${peerToken}` },
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Private Call Group' }),
   });
-  const joinBody: any = await joinRes.json();
-  assert.equal(joinRes.status, 200);
-  assert.equal(joinBody.state, 'joined');
-  const leaveRes = await fetch(url(`/api/group-calls/${callId}/leave`), {
+  const privateId = (await privateGroup.json()).conversationId;
+  const denied = await fetch(url('/api/group-calls'), {
     method: 'POST',
-    headers: { Authorization: `Bearer ${peerToken}` },
+    headers: { Authorization: `Bearer ${harnessPeerToken('peer_group_call_denied')}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: privateId, kind: 'voice' }),
   });
-  assert.equal(leaveRes.status, 200);
-  const detailRes = await fetch(url(`/api/group-calls/${callId}`), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const detailBody: any = await detailRes.json();
-  assert.equal(detailRes.status, 200);
-  assert.ok(Array.isArray(detailBody.participants));
+  assert.equal(denied.status, 403);
 });
 
 test('route harness multiple administrators', async () => {
@@ -9327,6 +9403,7 @@ test('route harness account suspension', async () => {
   assert.equal(body.reason, 'Spam');
   } finally {
     db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(userId);
+    db.prepare("UPDATE users SET suspended = 0, account_status = 'active', suspension_reason = NULL WHERE id = 'u_peer'").run();
   }
 });
 
@@ -9532,4 +9609,160 @@ test('key 458 video call duration stores call length and rejects unauthenticated
     body: JSON.stringify({ duration_sec: 999 }),
   });
   assert.equal(denied.status, 401);
+});
+
+
+test('key 462 group video calls start a video call and reject a missing conversation', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Video Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const res = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'video' }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  const row: any = db.prepare('SELECT kind, status FROM group_calls WHERE id = ?').get(body.id);
+  assert.equal(row.kind, 'video');
+  assert.equal(row.status, 'live');
+  const bad = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'video' }),
+  });
+  assert.equal(bad.status, 400);
+  const badBody: any = await bad.json();
+  assert.equal(badBody.error, 'Conversation required');
+});
+
+test('key 463 group call invitations invite group members and reject a non-member start', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Invite Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const res = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice' }),
+  });
+  assert.equal(res.status, 201);
+  const body: any = await res.json();
+  assert.equal(body.invited, 1);
+  const row: any = db.prepare('SELECT state, role FROM call_participants WHERE call_id = ? AND user_id = ?').get(body.id, 'u_peer');
+  assert.equal(row.state, 'invited');
+  assert.equal(row.role, 'member');
+  const privateGroup = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Invite Private Group' }),
+  });
+  const privateId = (await privateGroup.json()).conversationId;
+  const denied = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${harnessPeerToken('peer_invite_denied')}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: privateId, kind: 'voice' }),
+  });
+  assert.equal(denied.status, 403);
+});
+
+test('key 464 join group call joins a live call and refuses an ended call', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Join Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', lobby: { lobbyEnabled: false } }),
+  });
+  const callId = (await createRes.json()).id;
+  const peerToken = harnessPeerToken('peer_join_call');
+  const joinRes = await fetch(url(`/api/group-calls/${callId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const joinBody: any = await joinRes.json();
+  assert.equal(joinRes.status, 200);
+  assert.equal(joinBody.state, 'joined');
+  const endRes = await fetch(url(`/api/group-calls/${callId}/end`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(endRes.status, 200);
+  const denied = await fetch(url(`/api/group-calls/${callId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(denied.status, 403);
+});
+
+test('key 465 leave group call marks the leaver left without removing the host', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Leave Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice', lobby: { lobbyEnabled: false } }),
+  });
+  const callId = (await createRes.json()).id;
+  const peerToken = harnessPeerToken('peer_leave_call');
+  await fetch(url(`/api/group-calls/${callId}/join`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const leaveRes = await fetch(url(`/api/group-calls/${callId}/leave`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(leaveRes.status, 200);
+  const detailRes = await fetch(url(`/api/group-calls/${callId}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const detailBody: any = await detailRes.json();
+  const peer = detailBody.participants.find((p: any) => p.user_id === 'u_peer');
+  const host = detailBody.participants.find((p: any) => p.user_id === userId);
+  assert.equal(peer.state, 'left');
+  assert.equal(host.state, 'joined');
+  const denied = await fetch(url(`/api/group-calls/${callId}/leave`), { method: 'POST' });
+  assert.equal(denied.status, 401);
+});
+
+test('key 466 group call participant list returns host and invited member and rejects a missing call', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'List Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'voice' }),
+  });
+  const callId = (await createRes.json()).id;
+  const res = await fetch(url(`/api/group-calls/${callId}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(body.participants.some((p: any) => p.user_id === userId && p.state === 'joined' && p.role === 'host'));
+  assert.ok(body.participants.some((p: any) => p.user_id === 'u_peer' && p.state === 'invited'));
+  const denied = await fetch(url('/api/group-calls/gcall_missing'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(denied.status, 404);
+  const deniedBody: any = await denied.json();
+  assert.equal(deniedBody.error, 'Call not found');
 });

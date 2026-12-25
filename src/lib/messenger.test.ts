@@ -8542,3 +8542,46 @@ test('key 455 video full-screen mode enters and exits full screen safely', async
   v.requestFullscreen({});
   assert.equal(calls, 2);
 });
+
+
+test('key 459 video call notifications deliver calls and stop when muted', async () => {
+  const n = await import('./notificationCenter');
+  assert.equal(n.groupOfKind('call'), 'calls');
+  assert.equal(n.shouldDeliver(n.defaultNotificationPrefs(), 'call').deliver, true);
+  assert.equal(n.shouldDeliver(n.mergeNotificationPrefs({ kind: { call: false } }), 'call').deliver, false);
+});
+
+test('key 460 video call reconnection backs off retries and marks a dropped call failed', async () => {
+  const v = await import('./callVideo');
+  assert.equal(v.reconnectDelay(0), 1000);
+  assert.equal(v.reconnectDelay(1), 2000);
+  assert.equal(v.reconnectDelay(2), 4000);
+  assert.equal(v.reconnectDelay(3), 8000);
+  assert.equal(v.transitionVideoCallState('connected', 'drop'), 'failed');
+  assert.equal(v.isTerminalVideoCallState('failed'), true);
+  assert.equal(v.reconnectDelay('bad'), 1000);
+});
+
+test('key 467 active speaker detection picks the loudest fresh speaker and ignores stale ones', async () => {
+  const g = await import('./groupCall');
+  const now = Date.parse('2026-12-22T12:00:00Z');
+  const rows = [
+    { user_id: 'u1', level: 0.2, last_spoke_at: '2026-12-22T11:59:59Z' },
+    { user_id: 'u2', level: 0.8, last_spoke_at: '2026-12-22T11:59:59Z' },
+  ];
+  assert.equal(g.activeSpeaker(rows, now), 'u2');
+  assert.equal(g.activeSpeaker([{ user_id: 'u1', level: 0.01, last_spoke_at: '2026-12-22T11:59:59Z' }], now), null);
+  assert.equal(g.activeSpeaker([{ user_id: 'u1', level: 0.9, last_spoke_at: '2026-12-22T11:50:00Z' }], now), null);
+});
+
+test('key 468 speaker highlighting returns only the active speaker and none when silent', async () => {
+  const g = await import('./groupCall');
+  const now = Date.parse('2026-12-22T12:00:00Z');
+  const rows = [
+    { user_id: 'u1', level: 0.2, last_spoke_at: '2026-12-22T11:59:59Z' },
+    { user_id: 'u2', level: 0.8, last_spoke_at: '2026-12-22T11:59:59Z' },
+  ];
+  assert.deepEqual(g.highlightSpeaker(rows, now), ['u2']);
+  assert.deepEqual(g.highlightSpeaker([{ user_id: 'u1', level: 0.01, last_spoke_at: '2026-12-22T11:59:59Z' }], now), []);
+  assert.deepEqual(g.highlightSpeaker([], now), []);
+});
