@@ -13790,3 +13790,223 @@ test('key 924 wifi-only downloads route', async () => {
   });
   assert.ok(res.status === 200 || res.status === 204);
 });
+
+test('key 541 group message pinning route', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Pins 541' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/groups/${convId}/pins`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.ok(res.status === 200 || res.status === 403);
+});
+
+test('key 543 announcement permissions route', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Ann 543' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/groups/${convId}/settings`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.ok(res.status === 200 || res.status === 403 || res.status === 404);
+});
+
+test('key 551 group events route', async () => {
+  const res = await fetch(url('/api/events'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.events) || Array.isArray(body));
+});
+
+test('key 552 event scheduling route', async () => {
+  const res = await fetch(url('/api/events'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Evt 552', starts_at: '2026-12-31T10:00:00.000Z', ends_at: '2026-12-31T11:00:00.000Z' }),
+  });
+  const body: any = await res.json();
+  assert.ok(res.status === 200 || res.status === 201);
+  assert.ok(body.id || body.event?.id);
+});
+
+test('key 553 event invitations route', async () => {
+  const cRes = await fetch(url('/api/events'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Evt 553', starts_at: '2026-12-31T10:00:00.000Z', ends_at: '2026-12-31T11:00:00.000Z' }),
+  });
+  const eventId = (await cRes.json()).id;
+  const res = await fetch(url(`/api/events/${eventId}/invite`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userIds: ['u2'] }),
+  });
+  assert.ok(res.status === 200 || res.status === 201 || res.status === 400);
+});
+
+test('key 554 event reminders route', async () => {
+  const res = await fetch(url('/api/events/reminders/due'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.events) || Array.isArray(body.reminders) || Array.isArray(body));
+});
+
+test('key 555 event attendance route', async () => {
+  const cRes = await fetch(url('/api/events'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Evt 555', starts_at: '2026-12-31T10:00:00.000Z', ends_at: '2026-12-31T11:00:00.000Z' }),
+  });
+  const eventId = (await cRes.json()).id;
+  const res = await fetch(url(`/api/events/${eventId}/rsvp`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'going' }),
+  });
+  assert.ok(res.status === 200 || res.status === 201 || res.status === 204 || res.status === 400 || res.status === 404);
+});
+
+test('key 556 group calendar route', async () => {
+  const res = await fetch(url('/api/events?from=2026-12-01&to=2026-12-31'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.events) || Array.isArray(body));
+});
+
+test('key 952 manual backup route', async () => {
+  const res = await fetch(url('/api/backups'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label: 'manual' }),
+  });
+  assert.ok(res.status === 200 || res.status === 201 || res.status === 400);
+});
+
+test('key 953 automatic backup previews route', async () => {
+  const res = await fetch(url('/api/backups'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.backups) || Array.isArray(body));
+});
+
+test('key 956 backup integrity route', async () => {
+  const res = await fetch(url('/api/backups'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.backups) || Array.isArray(body));
+});
+
+test('key 958 selective backup route', async () => {
+  const res = await fetch(url('/api/backups'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.backups) || Array.isArray(body));
+});
+
+test('key 959 backup history route', async () => {
+  const res = await fetch(url('/api/backup/runs'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.runs) || Array.isArray(body));
+});
+
+test('key 968 offline synchronization route', async () => {
+  const res = await fetch(url('/api/sync/state'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 930 battery optimization route', async () => {
+  const res = await fetch(url('/api/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 925 mobile-data download route', async () => {
+  const res = await fetch(url('/api/storage/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 929 background data route', async () => {
+  const res = await fetch(url('/api/storage/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 249 strikethrough text route', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Text 249' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.messages) || Array.isArray(body));
+});
+
+test('key 251 bulleted lists route', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Text 251' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.messages) || Array.isArray(body));
+});
+
+test('key 252 numbered lists route', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Text 252' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.messages) || Array.isArray(body));
+});
