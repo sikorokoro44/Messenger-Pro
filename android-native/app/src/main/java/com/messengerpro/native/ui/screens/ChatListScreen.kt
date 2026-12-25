@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,6 +52,7 @@ import com.messengerpro.native.data.ConversationSummary
 import com.messengerpro.native.data.ConversationsResponse
 import com.messengerpro.native.data.SessionStore
 import com.messengerpro.native.data.UserProfile
+import com.messengerpro.native.data.WebSocketClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -81,9 +83,16 @@ fun ChatListScreen(session: SessionStore, user: UserProfile, onOpenConversation:
     LaunchedEffect(Unit) {
         load()
         while (true) {
-            delay(8000)
+            delay(60000)
             load()
         }
+    }
+
+    DisposableEffect(Unit) {
+        val token = session.accessToken ?: ""
+        val ws = WebSocketClient(session.baseUrl, token) { _, _ -> load() }
+        ws.connect()
+        onDispose { ws.close() }
     }
 
     Scaffold(
@@ -118,7 +127,7 @@ fun ChatListScreen(session: SessionStore, user: UserProfile, onOpenConversation:
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(initials(c.title), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
-                            }
+                                }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
