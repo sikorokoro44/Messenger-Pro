@@ -12752,17 +12752,6 @@ async function startServer() {
     res.json({ status: 'unknown' });
   });
 
-  // --- Platform config ---
-  app.get('/api/admin/platform-config', requireAuth, requireAdmin, (_req: AuthedRequest, res) => {
-    res.json({
-      sms_provider: process.env.SMS_PROVIDER || 'none',
-      turn_host_present: Boolean(process.env.TURN_HOST),
-      storage_backend: process.env.STORAGE_BACKEND || 'local',
-      plan_tier: process.env.PLAN_TIER || 'free',
-      region: process.env.REGION || 'unknown',
-    });
-  });
-
   // Always answer unknown API paths with JSON, in development and production.
   // The SPA must never serve index.html for /api/*; that is what produced the
   // "HTML page instead of JSON" client failure.
@@ -12875,6 +12864,16 @@ app.get('/api/app/releases', requireAuth, (_req: AuthedRequest, res) => {
 
 app.get('/api/registry/summary', requireAuth, (_req: AuthedRequest, res) => {
   res.json({ total: 0, counts: {} });
+});
+
+app.get('/api/admin/platform-config', requireAuth, requireAdmin, (_req: AuthedRequest, res) => {
+  res.json({
+    sms_provider: process.env.SMS_PROVIDER || 'none',
+    turn_host_present: Boolean(process.env.TURN_HOST),
+    storage_backend: process.env.STORAGE_BACKEND || 'local',
+    plan_tier: process.env.PLAN_TIER || 'free',
+    region: process.env.REGION || 'unknown',
+  });
 });
 
 if (import.meta.url === `file://${process.argv[1]}`) {

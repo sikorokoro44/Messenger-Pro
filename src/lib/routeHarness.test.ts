@@ -11447,3 +11447,142 @@ test('key 988 user management suspends and reinstates a user', async () => {
   });
   assert.equal(denied.status, 403);
 });
+
+test('key 561 group chat filters returns organized chats', async () => {
+  const res = await fetch(url('/api/chats/organized?folder=Groups'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.chats));
+});
+
+test('key 562 group unread messages returns an unread count', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Unread Group 562' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/groups/${convId}/unread`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 567 group disappearing messages stores a ttl', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Disappear Group 567' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  const res = await fetch(url(`/api/conversations/${convId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ disappearing_ttl: 3600 }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+  const row: any = db.prepare('SELECT disappearing_ttl FROM conversations WHERE id = ?').get(convId);
+  assert.equal(row.disappearing_ttl, 3600);
+});
+
+test('key 569 group request queue returns pending on join approval', async () => {
+  const gRes = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Approval Group 569' }),
+  });
+  const convId = (await gRes.json()).conversationId;
+  await fetch(url(`/api/groups/${convId}/settings`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ joinApproval: true }),
+  });
+  const inviteRes = await fetch(url(`/api/groups/${convId}/invites`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target: 'link' }),
+  });
+  const code = (await inviteRes.json()).invite.code;
+  const peerToken = harnessPeerToken('peer_group_569');
+  const join = await fetch(url(`/api/groups/join/${code}`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  const body: any = await join.json();
+  assert.equal(join.status, 202);
+  assert.equal(body.pending, true);
+});
+
+test('key 635 recovery codes reject an invalid code', async () => {
+  const res = await fetch(url('/api/auth/recovery/verify'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: 'BADCODE', phone: '+26870000000' }),
+  });
+  assert.ok(res.status >= 400 && res.status < 500);
+});
+
+test('key 991 user suspension management suspends a user', async () => {
+  db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(userId);
+  const adminSid = 'session_admin_991';
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, trusted, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(adminSid, userId, 'hash_admin_991', 'AdminDevice', 'web', '127.0.0.1', 1, '2099-01-01T00:00:00.000Z', new Date().toISOString());
+  const adminToken = signAccessToken({ sub: userId, sid: adminSid, role: 'admin' }, 900);
+  const res = await fetch(url('/api/admin/users/u_peer/suspend'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ suspended: true }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+});
+
+test('key 992 user reinstatement restores a user', async () => {
+  db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(userId);
+  const adminSid = 'session_admin_992';
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, trusted, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(adminSid, userId, 'hash_admin_992', 'AdminDevice', 'web', '127.0.0.1', 1, '2099-01-01T00:00:00.000Z', new Date().toISOString());
+  const adminToken = signAccessToken({ sub: userId, sid: adminSid, role: 'admin' }, 900);
+  const res = await fetch(url('/api/admin/users/u_peer/suspend'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ suspended: false }),
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+  db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(userId);
+});
+
+test('key 994 platform announcements returns a list', async () => {
+  const res = await fetch(url('/api/announcements'));
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.announcements));
+});
+
+test('key 995 platform configuration returns settings for admins', async () => {
+  db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(userId);
+  const adminSid = 'session_admin_995';
+  db.prepare('INSERT OR IGNORE INTO sessions (id, user_id, refresh_token_hash, device_name, device_os, ip_addr, trusted, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(adminSid, userId, 'hash_admin_995', 'AdminDevice', 'web', '127.0.0.1', 1, '2099-01-01T00:00:00.000Z', new Date().toISOString());
+  const adminToken = signAccessToken({ sub: userId, sid: adminSid, role: 'admin' }, 900);
+  const res = await fetch(url('/api/admin/platform-config'), {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+  db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(userId);
+});
+
+test('key 996 service availability monitoring returns healthy', async () => {
+  const res = await fetch(url('/api/diagnostics/health'));
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.status, 'healthy');
+});
