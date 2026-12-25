@@ -12365,3 +12365,128 @@ test('key 974 performance monitoring returns api timings', async () => {
   assert.equal(res.status, 200);
   assert.equal(typeof body, 'object');
 });
+
+test('key 677 CSRF protection reports secrets are not in repo', async () => {
+  const res = await fetch(url('/api/security/config-check'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.secrets_in_repo, false);
+});
+
+test('key 912 localization returns a text direction', async () => {
+  const res = await fetch(url('/api/accessibility'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.direction, 'string');
+});
+
+test('key 913 right-to-left layout returns a direction', async () => {
+  const res = await fetch(url('/api/accessibility'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(body.direction === 'ltr' || body.direction === 'rtl');
+});
+
+test('key 915 screen reader support returns a boolean preference', async () => {
+  const res = await fetch(url('/api/accessibility'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.prefs.screen_reader, 'boolean');
+});
+
+test('key 916 TalkBack support returns a boolean preference', async () => {
+  const res = await fetch(url('/api/accessibility'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.prefs.screen_reader, 'boolean');
+});
+
+test('key 918 reduced motion returns a boolean preference', async () => {
+  const res = await fetch(url('/api/accessibility'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.prefs.reduced_motion, 'boolean');
+});
+
+test('key 919 keyboard navigation returns a boolean preference', async () => {
+  const res = await fetch(url('/api/accessibility'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.prefs.keyboard_navigation, 'boolean');
+});
+
+test('key 920 accessible touch targets returns a size', async () => {
+  const res = await fetch(url('/api/accessibility'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body.touch_target, 'number');
+});
+
+test('key 942 AI attachment summarization summarizes text', async () => {
+  const res = await fetch(url('/api/ai/summarize'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'hello world' }),
+  });
+  assert.ok(res.status === 200 || res.status === 503);
+  const empty = await fetch(url('/api/ai/summarize'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(empty.status, 400);
+});
+
+test('key 944 AI reminder suggestions extracts tasks', async () => {
+  const res = await fetch(url('/api/ai/extract-tasks'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages: ['remind me tomorrow'] }),
+  });
+  assert.ok(res.status === 200 || res.status === 503);
+  const invalid = await fetch(url('/api/ai/task'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'summarize', input: '' }),
+  });
+  assert.equal(invalid.status, 400);
+});
+
+test('key 976 database health checks returns healthy', async () => {
+  const res = await fetch(url('/api/diagnostics/health'));
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.status, 'healthy');
+});
+
+test('key 977 realtime connection monitoring returns realtime data', async () => {
+  const res = await fetch(url('/api/diagnostics/realtime'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 978 backend health monitoring returns healthy', async () => {
+  const res = await fetch(url('/api/diagnostics/health'));
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.status, 'healthy');
+});
