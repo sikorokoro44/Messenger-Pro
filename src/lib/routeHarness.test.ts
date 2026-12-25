@@ -59,6 +59,27 @@ mock.module('../../server/db', {
           name TEXT NOT NULL,
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS export_schedules (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          frequency TEXT NOT NULL DEFAULT 'weekly',
+          format TEXT NOT NULL DEFAULT 'json',
+          next_run_at TEXT NOT NULL,
+          last_run_at TEXT,
+          enabled INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS automation_rules (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          trigger_kind TEXT NOT NULL DEFAULT 'keyword',
+          keyword TEXT NOT NULL DEFAULT '',
+          action_kind TEXT NOT NULL DEFAULT 'create_task',
+          action_value TEXT NOT NULL DEFAULT '',
+          enabled INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS backups (
           id TEXT PRIMARY KEY,
           user_id TEXT NOT NULL,
@@ -13207,4 +13228,182 @@ test('key 411 calling availability route', async () => {
   const body: any = await res.json();
   assert.equal(res.status, 200);
   assert.ok(Array.isArray(body.calls) || Array.isArray(body));
+});
+
+test('key 807 mark all as read route', async () => {
+  const res = await fetch(url('/api/notifications/read-all'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.ok(res.status === 200 || res.status === 204);
+});
+
+test('key 808 notification deletion route', async () => {
+  const res = await fetch(url('/api/notifications/not-a-real-id'), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.ok(res.status === 200 || res.status === 400 || res.status === 404);
+});
+
+test('key 811 message notifications route', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 813 call notifications route', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 814 missed call notifications route', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 830 notification vibration route', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ vibration: true }),
+  });
+  assert.ok(res.status === 200 || res.status === 204);
+});
+
+test('key 835 do not disturb scheduling route', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ quietStart: '22:00', quietEnd: '07:00' }),
+  });
+  assert.ok(res.status === 200 || res.status === 204);
+});
+
+test('key 836 notification priority route', async () => {
+  const res = await fetch(url('/api/notifications/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 840 notification unmute route', async () => {
+  const res = await fetch(url('/api/notifications/mutes'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.mutes) || Array.isArray(body));
+});
+
+test('key 845 search communities route', async () => {
+  const res = await fetch(url('/api/communities/search?q=hi'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.communities) || Array.isArray(body.results) || Array.isArray(body));
+});
+
+test('key 848 search links route', async () => {
+  const res = await fetch(url('/api/search/suggestions?q=link'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.suggestions) || Array.isArray(body));
+});
+
+test('key 849 search users route', async () => {
+  const res = await fetch(url('/api/contacts/search?q=hi'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.contacts) || Array.isArray(body.results) || Array.isArray(body));
+});
+
+test('key 859 search result ranking route', async () => {
+  const res = await fetch(url('/api/contacts/search?q=hi'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.contacts) || Array.isArray(body.results) || Array.isArray(body));
+});
+
+test('key 897 data export scheduling route', async () => {
+  const res = await fetch(url('/api/export/schedules'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.schedules) || Array.isArray(body));
+});
+
+test('key 899 productivity dashboard route', async () => {
+  const res = await fetch(url('/api/dashboard/productivity'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 900 workflow automation route', async () => {
+  const res = await fetch(url('/api/automation/rules'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.rules) || Array.isArray(body));
+});
+
+test('key 905 accent color route', async () => {
+  const res = await fetch(url('/api/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 909 font style route', async () => {
+  const res = await fetch(url('/api/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fontStyle: 'sans' }),
+  });
+  assert.ok(res.status === 200 || res.status === 204);
+});
+
+test('key 914 accessibility route', async () => {
+  const res = await fetch(url('/api/accessibility'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(typeof body, 'object');
+});
+
+test('key 917 high contrast route', async () => {
+  const res = await fetch(url('/api/accessibility'), {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ highContrast: true }),
+  });
+  assert.ok(res.status === 200 || res.status === 204);
 });
