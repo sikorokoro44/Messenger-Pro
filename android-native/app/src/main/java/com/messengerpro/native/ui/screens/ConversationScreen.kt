@@ -45,6 +45,7 @@ import com.messengerpro.native.data.SessionStore
 import com.messengerpro.native.data.WebSocketClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,14 +88,14 @@ fun ConversationScreen(session: SessionStore, conversationId: String, title: Str
 
     Scaffold(topBar = {
         TopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } })
-    }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+    }) {
+        Column(Modifier.fillMaxSize().padding() {
             if (loading && messages.isEmpty()) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                 }
             } else {
-                LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)) {
+                LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth().padding(hiorizontal = 8.dp)) {
                     items(messages, key = { it.id }) { m ->
                         val isMine = m.sender_id == session.currentUserId
                         BubbleRow(m, isMine)

@@ -12,7 +12,7 @@ import okhttp3.Response
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 object Api {
     val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -69,6 +69,7 @@ object Api {
         return text
     }
 
+    // extension for OkHttp Call
     private suspend fun okhttp3.Call.await(): Response {
         return suspendCancellableCoroutine { cont ->
             enqueue(object : okhttp3.Callback {
