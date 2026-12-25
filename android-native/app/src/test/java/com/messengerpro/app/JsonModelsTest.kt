@@ -13,6 +13,8 @@ import com.messengerpro.app.data.RefreshResponse
 import com.messengerpro.app.data.SendMessageBody
 import com.messengerpro.app.data.UserProfile
 import com.messengerpro.app.data.UserSettings
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
