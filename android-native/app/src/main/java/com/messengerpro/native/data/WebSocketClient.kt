@@ -1,4 +1,4 @@
-package com.messengerpro.native.data
+package com.messengerpro.app.data
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject

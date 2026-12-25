@@ -1,4 +1,4 @@
-package com.messengerpro.native.ui.screens
+package com.messengerpro.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,12 +47,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.messengerpro.native.data.Api
-import com.messengerpro.native.data.ConversationSummary
-import com.messengerpro.native.data.ConversationsResponse
-import com.messengerpro.native.data.SessionStore
-import com.messengerpro.native.data.UserProfile
-import com.messengerpro.native.data.WebSocketClient
+import com.messengerpro.app.data.Api
+import com.messengerpro.app.data.ConversationSummary
+import com.messengerpro.app.data.ConversationsResponse
+import com.messengerpro.app.data.SessionStore
+import com.messengerpro.app.data.UserProfile
+import com.messengerpro.app.data.WebSocketClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -154,7 +154,7 @@ fun ChatListScreen(session: SessionStore, user: UserProfile, onOpenConversation:
 }
 
 private fun initials(name: String): String {
-    val parts = name.trim().split(Regex("\\s+"))
+    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
     if (parts.isEmpty()) return "?"
     if (parts.size == 1) return parts[0].take(2).uppercase()
     return (parts[0].take(1) + parts.last().take(1)).uppercase()
