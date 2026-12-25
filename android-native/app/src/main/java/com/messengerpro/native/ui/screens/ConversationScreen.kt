@@ -64,7 +64,7 @@ fun ConversationScreen(session: SessionStore, conversationId: String, title: Str
         scope.launch {
             try {
                 val resp = Api.get(session, "/api/conversations/$conversationId/messages?limit=40")
-                messages = Json.decodeFromString<MessagesResponse>(resp).messages
+                messages = Api.json.decodeFromString<MessagesResponse>(resp).messages
                 error = null
             } catch (e: Exception) {
                 error = e.message
