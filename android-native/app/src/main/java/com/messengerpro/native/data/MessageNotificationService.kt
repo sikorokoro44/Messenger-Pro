@@ -1,5 +1,7 @@
 package com.messengerpro.app.data
 
+import com.messengerpro.app.data.ConversationsResponse
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
