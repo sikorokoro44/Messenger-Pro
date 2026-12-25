@@ -4924,7 +4924,8 @@ app.post('/api/calls', requireAuth, (req: AuthedRequest, res) => {
   res.status(201).json({ callId, status: 'ringing' });
 });
 
-app.patch('/api/calls/:id', requireAuth, (req: AuthedRequest, res) => {
+app.patch('/api/calls/:id', requireAuth, (req: AuthedRequest, res, next: express.NextFunction) => {
+  if (req.params.id === 'settings') return next();
   const { status, duration_sec = 0, failure_reason = null, held = null } = req.body as {
     status: string;
     duration_sec?: number;

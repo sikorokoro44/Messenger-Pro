@@ -8585,3 +8585,26 @@ test('key 468 speaker highlighting returns only the active speaker and none when
   assert.deepEqual(g.highlightSpeaker([{ user_id: 'u1', level: 0.01, last_spoke_at: '2026-12-22T11:59:59Z' }], now), []);
   assert.deepEqual(g.highlightSpeaker([], now), []);
 });
+
+test('Encryption: a non-recipient cannot decrypt another user message', async () => {
+  const alice = await ensureLocalKeyBundle(memoryStorage(), 'usr_alice_nd');
+  const bob = await ensureLocalKeyBundle(memoryStorage(), 'usr_bob_nd');
+  const eve = await ensureLocalKeyBundle(memoryStorage(), 'usr_eve_nd');
+  const aliceDevice = e2eeDevice('usr_alice_nd', alice);
+  const bobDevice = e2eeDevice('usr_bob_nd', bob);
+  const secretText = 'private secret for bob only';
+  const { body } = await encryptE2eeV1({
+    payload: { text: secretText, sent_at: '2026-12-21T12:00:00.000Z' },
+    conversationId: 'cnv_private_nd',
+    sender: alice,
+    senderUserId: 'usr_alice_nd',
+    recipients: [aliceDevice, bobDevice],
+  });
+  assert.equal(body.includes(secretText), false);
+  const bobPlain = await decryptE2eeV1({ body, bundle: bob, conversationId: 'cnv_private_nd' });
+  assert.equal(bobPlain.text, secretText);
+  await assert.rejects(
+    () => decryptE2eeV1({ body, bundle: eve, conversationId: 'cnv_private_nd' }),
+    (err: unknown) => (err as { code?: string }).code === 'missing-device-key'
+  );
+});

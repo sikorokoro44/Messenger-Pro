@@ -565,6 +565,51 @@ mock.module('../../server/db', {
           ended_at TEXT,
           created_at TEXT NOT NULL DEFAULT ''
         );
+        CREATE TABLE IF NOT EXISTS call_links (
+          id TEXT PRIMARY KEY,
+          creator_id TEXT NOT NULL,
+          title TEXT NOT NULL DEFAULT 'Instant Call Room',
+          call_type TEXT NOT NULL DEFAULT 'video',
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS call_invites (
+          id TEXT PRIMARY KEY,
+          code TEXT NOT NULL UNIQUE,
+          link_id TEXT,
+          creator_id TEXT NOT NULL,
+          conversation_id TEXT,
+          call_type TEXT NOT NULL DEFAULT 'video',
+          max_uses INTEGER NOT NULL DEFAULT 0,
+          used_count INTEGER NOT NULL DEFAULT 0,
+          revoked INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS call_schedules (
+          id TEXT PRIMARY KEY,
+          owner_id TEXT NOT NULL,
+          conversation_id TEXT,
+          peer_id TEXT,
+          title TEXT NOT NULL DEFAULT 'Call',
+          call_type TEXT NOT NULL DEFAULT 'voice',
+          starts_at TEXT NOT NULL,
+          remind_at TEXT NOT NULL,
+          minutes_before INTEGER NOT NULL DEFAULT 10,
+          reminded INTEGER NOT NULL DEFAULT 0,
+          cancelled INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS call_settings (
+          user_id TEXT PRIMARY KEY,
+          notifications INTEGER NOT NULL DEFAULT 1,
+          ringtone TEXT NOT NULL DEFAULT 'classic',
+          vibration INTEGER NOT NULL DEFAULT 1,
+          captions INTEGER NOT NULL DEFAULT 0,
+          speaker_boost INTEGER NOT NULL DEFAULT 0,
+          low_bandwidth INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT
+        );
         CREATE TABLE IF NOT EXISTS crash_reports (
           id TEXT PRIMARY KEY,
           user_id TEXT,
@@ -10315,4 +10360,369 @@ test('key 478 screen share permission can be off or host only', async () => {
     body: JSON.stringify({ action: 'start' }),
   });
   assert.equal(hostAllowed.status, 200);
+});
+
+test('key 479 stopping a screen share clears it for the call', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Stop Share Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'video', lobby: { lobbyEnabled: false } }),
+  });
+  const callId = (await createRes.json()).id;
+  await fetch(url(`/api/group-calls/${callId}/screen-share`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'start' }),
+  });
+  const stopRes = await fetch(url(`/api/group-calls/${callId}/screen-share`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'stop' }),
+  });
+  const stopBody: any = await stopRes.json();
+  assert.equal(stopRes.status, 200);
+  assert.equal(stopBody.sharing, false);
+  const row: any = db.prepare('SELECT sharing_screen FROM call_participants WHERE call_id = ? AND user_id = ?').get(callId, userId);
+  assert.equal(row.sharing_screen, 0);
+  const missing = await fetch(url('/api/group-calls/gcall_missing/screen-share'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'stop' }),
+  });
+  assert.equal(missing.status, 404);
+});
+
+test('key 480 screen share quality is chosen from width height and frame rate', async () => {
+  const group = await fetch(url('/api/conversations/group'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Quality Share Group', memberIds: ['u_peer'] }),
+  });
+  const convId = (await group.json()).conversationId;
+  const createRes = await fetch(url('/api/group-calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId: convId, kind: 'video', lobby: { lobbyEnabled: false } }),
+  });
+  const callId = (await createRes.json()).id;
+  const high = await fetch(url(`/api/group-calls/${callId}/screen-share`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'start', width: 1280, height: 720, fps: 30 }),
+  });
+  assert.equal((await high.json()).quality, 'high');
+  await fetch(url(`/api/group-calls/${callId}/screen-share`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'stop' }),
+  });
+  const medium = await fetch(url(`/api/group-calls/${callId}/screen-share`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'start', width: 854, height: 480, fps: 15 }),
+  });
+  assert.equal((await medium.json()).quality, 'medium');
+  await fetch(url(`/api/group-calls/${callId}/screen-share`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'stop' }),
+  });
+  const low = await fetch(url(`/api/group-calls/${callId}/screen-share`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'start', width: 320, height: 240, fps: 10 }),
+  });
+  assert.equal((await low.json()).quality, 'low');
+  const missing = await fetch(url('/api/group-calls/gcall_missing/screen-share'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'start' }),
+  });
+  assert.equal(missing.status, 404);
+});
+
+test('key 481 a call link is created with a title and cancelled by its creator', async () => {
+  const createRes = await fetch(url('/api/calls/links'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Team room', call_type: 'voice' }),
+  });
+  const createBody: any = await createRes.json();
+  assert.equal(createRes.status, 201);
+  assert.equal(createBody.link.title, 'Team room');
+  assert.equal(createBody.link.call_type, 'voice');
+  const listRes = await fetch(url('/api/calls/links'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  assert.ok((listBody.links || []).some((l: any) => l.id === createBody.link.id));
+  const peerToken = harnessPeerToken('peer_link_481');
+  const denied = await fetch(url(`/api/calls/links/${createBody.link.id}/revoke`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(denied.status, 403);
+  const revokeRes = await fetch(url(`/api/calls/links/${createBody.link.id}/revoke`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const revokeBody: any = await revokeRes.json();
+  assert.equal(revokeRes.status, 200);
+  assert.equal(revokeBody.revoked, true);
+});
+
+test('key 482 scheduled calls store a future start time at most ninety days ahead', async () => {
+  const future = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  const okRes = await fetch(url('/api/calls/schedule'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ startsAt: future, title: 'Planning call', callType: 'video', minutesBefore: 5 }),
+  });
+  const okBody: any = await okRes.json();
+  assert.equal(okRes.status, 201);
+  assert.equal(okBody.schedule.starts_at, future);
+  const tooFar = new Date(Date.now() + 91 * 24 * 60 * 60 * 1000).toISOString();
+  const badRes = await fetch(url('/api/calls/schedule'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ startsAt: tooFar }),
+  });
+  const badBody: any = await badRes.json();
+  assert.equal(badRes.status, 400);
+  assert.equal(badBody.error, 'Pick a time within the next 90 days');
+  const past = new Date(Date.now() - 60 * 1000).toISOString();
+  const pastRes = await fetch(url('/api/calls/schedule'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ startsAt: past }),
+  });
+  assert.equal(pastRes.status, 400);
+});
+
+test('key 483 a scheduled call reminder is set before the start and listed as due', async () => {
+  const startsAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+  const createRes = await fetch(url('/api/calls/schedule'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ startsAt, title: 'Reminder call', minutesBefore: 10 }),
+  });
+  const scheduleId = (await createRes.json()).schedule.id;
+  const listRes = await fetch(url('/api/calls/schedule'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const schedule = (listBody.schedules || []).find((s: any) => s.id === scheduleId);
+  assert.ok(schedule, 'scheduled call listed');
+  assert.ok((listBody.due || []).some((s: any) => s.id === scheduleId), 'reminder is due');
+  assert.equal(schedule.reminded, 0);
+});
+
+test('key 484 invitation links carry a short code expiry and use limit and can be revoked', async () => {
+  const createRes = await fetch(url('/api/calls/invites'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ maxUses: 3, hours: 24, callType: 'video' }),
+  });
+  const createBody: any = await createRes.json();
+  assert.equal(createRes.status, 201);
+  assert.equal(createBody.invite.code.length, 10);
+  assert.ok(createBody.invite.expires_at);
+  const checkRes = await fetch(url(`/api/calls/links/${createBody.invite.code}/check`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(checkRes.status, 200);
+  const peerToken = harnessPeerToken('peer_invite_484');
+  const denied = await fetch(url(`/api/calls/invites/${createBody.invite.code}/revoke`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}` },
+  });
+  assert.equal(denied.status, 403);
+  const revokeRes = await fetch(url(`/api/calls/invites/${createBody.invite.code}/revoke`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(revokeRes.status, 200);
+  const after = await fetch(url(`/api/calls/links/${createBody.invite.code}/check`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(after.status, 410);
+});
+
+test('key 485 call history can be searched by name direction status and start date', async () => {
+  const outgoingRes = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: 'u_peer', callType: 'voice' }),
+  });
+  const outgoingId = (await outgoingRes.json()).callId;
+  await fetch(url(`/api/calls/${outgoingId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'ended', duration_sec: 10 }),
+  });
+  const peerToken = harnessPeerToken('peer_history_485');
+  const incomingRes = await fetch(url('/api/calls'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerId: userId, callType: 'voice' }),
+  });
+  const incomingId = (await incomingRes.json()).callId;
+  await fetch(url(`/api/calls/${incomingId}`), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${peerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'missed' }),
+  });
+  const outgoingHistory = await fetch(url('/api/calls/history?direction=outgoing'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const outgoingBody: any = await outgoingHistory.json();
+  assert.ok((outgoingBody.calls || []).some((c: any) => c.id === outgoingId));
+  assert.ok(!(outgoingBody.calls || []).some((c: any) => c.id === incomingId));
+  const incomingHistory = await fetch(url('/api/calls/history?direction=incoming&status=missed'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const incomingBody: any = await incomingHistory.json();
+  assert.ok((incomingBody.calls || []).some((c: any) => c.id === incomingId));
+  db.prepare("UPDATE users SET display_name = 'Peer' WHERE id = 'u_peer'").run();
+  db.prepare("UPDATE users SET display_name = 'Test User' WHERE id = ?").run(userId);
+  const nameHistory = await fetch(url('/api/calls/history?q=peer'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const nameBody: any = await nameHistory.json();
+  assert.ok((nameBody.calls || []).length > 0);
+  const sinceFuture = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+  const sinceHistory = await fetch(url(`/api/calls/history?since=${encodeURIComponent(sinceFuture)}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const sinceBody: any = await sinceHistory.json();
+  assert.equal((sinceBody.calls || []).length, 0);
+});
+
+test('key 486 a missed call from the last two days gives a callback reminder', async () => {
+  const recentStart = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+  const oldStart = new Date(Date.now() - 49 * 60 * 60 * 1000).toISOString();
+  db.prepare(`INSERT INTO calls (id, conversation_id, caller_id, peer_id, call_type, kind, status, started_at) VALUES (?, NULL, ?, ?, 'voice', 'voice', 'missed', ?)`).run('call_recent_missed', 'u_peer', userId, recentStart);
+  db.prepare(`INSERT INTO calls (id, conversation_id, caller_id, peer_id, call_type, kind, status, started_at) VALUES (?, NULL, ?, ?, 'voice', 'voice', 'missed', ?)`).run('call_old_missed', 'u_peer', userId, oldStart);
+  const res = await fetch(url('/api/calls/missed-reminders'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body: any = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok((body.reminders || []).some((r: any) => r.callId === 'call_recent_missed'));
+  assert.ok(!(body.reminders || []).some((r: any) => r.callId === 'call_old_missed'));
+  assert.ok((body.reminders || []).every((r: any) => typeof r.text === 'string'));
+  const callback = await fetch(url('/api/calls/call_recent_missed/callback'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(callback.status, 200);
+});
+
+test('key 487 call notification switches are stored per account and read back', async () => {
+  const patchRes = await fetch(url('/api/calls/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ notifications: false, ringtone: 'not-a-tone' }),
+  });
+  const patchBody: any = await patchRes.json();
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchBody.settings.notifications, false);
+  assert.equal(patchBody.settings.ringtone, 'classic');
+  const getRes = await fetch(url('/api/calls/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  assert.equal(getBody.settings.notifications, false);
+  assert.equal(getBody.settings.ringtone, 'classic');
+});
+
+test('key 488 the ringtone choice is one of five named tones', async () => {
+  const patchRes = await fetch(url('/api/calls/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ringtone: 'soft' }),
+  });
+  const patchBody: any = await patchRes.json();
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchBody.settings.ringtone, 'soft');
+  const getRes = await fetch(url('/api/calls/settings'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const getBody: any = await getRes.json();
+  assert.equal(getBody.settings.ringtone, 'soft');
+  const invalid = await fetch(url('/api/calls/settings'), {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ringtone: 'loud' }),
+  });
+  const invalidBody: any = await invalid.json();
+  assert.equal(invalidBody.settings.ringtone, 'classic');
+});
+
+test('encryption edge a stored message body is unreadable ciphertext', async () => {
+  const cRes = await fetch(url('/api/conversations/direct'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: 'u_peer' }),
+  });
+  const convId = (await cRes.json()).conversationId;
+  const encryptedBody = '[MP-E2EE:v1]opaque-ciphertext-body';
+  const mRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: encryptedBody }),
+  });
+  const msgId = (await mRes.json()).message.id;
+  const row: any = db.prepare('SELECT body, encrypted FROM messages WHERE id = ?').get(msgId);
+  assert.equal(row.body, encryptedBody);
+  assert.equal(row.encrypted, 1);
+  assert.equal(row.body.includes('secret plaintext'), false);
+  const listRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const listBody: any = await listRes.json();
+  const msg = (listBody.messages || []).find((m: any) => m.id === msgId);
+  assert.equal(msg.body, encryptedBody);
+  const plainRes = await fetch(url(`/api/conversations/${convId}/messages`), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'plain readable text' }),
+  });
+  const plainId = (await plainRes.json()).message.id;
+  const plainRow: any = db.prepare('SELECT encrypted FROM messages WHERE id = ?').get(plainId);
+  assert.equal(plainRow.encrypted, 0);
+});
+
+test('encryption edge the server rejects a private key upload', async () => {
+  const e2ee = await import('./e2ee');
+  const storage = { getItem: () => null, setItem: () => {} };
+  const aliceBundle = await e2ee.ensureLocalKeyBundle(storage, 'usr_alice_route');
+  const record = e2ee.publicDeviceRecord('usr_alice_route', aliceBundle);
+  const okRes = await fetch(url('/api/e2ee/keys'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(record),
+  });
+  assert.equal(okRes.status, 200);
+  const badRes = await fetch(url('/api/e2ee/keys'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...record, private_key: aliceBundle.device.privateKey }),
+  });
+  const badBody: any = await badRes.json();
+  assert.equal(badRes.status, 400);
+  assert.equal(badBody.error, 'Private keys must never be sent to the server.');
+  const devicesRes = await fetch(url('/api/e2ee/me/devices'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const devicesBody: any = await devicesRes.json();
+  const stored = JSON.stringify(devicesBody.devices || []);
+  assert.equal(stored.includes('private'), false);
+  assert.equal(stored.includes(aliceBundle.device.privateKey), false);
 });
