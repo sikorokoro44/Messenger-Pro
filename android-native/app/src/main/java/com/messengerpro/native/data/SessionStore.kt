@@ -3,6 +3,10 @@ package com.messengerpro.native.data
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import com.messengerpro.native.data.UserProfile
+import com.messengerpro.native.data.UserSettings
 
 class SessionStore(context: Context) {
     private val masterKey = MasterKey.Builder(context)
@@ -36,6 +40,30 @@ class SessionStore(context: Context) {
     var baseUrl: String
         get() = prefs.getString("base_url", "https://messenger-pro-web.onrender.com") ?: "https://messenger-pro-web.onrender.com"
         set(value) = prefs.edit().putString("base_url", value).apply()
+
+    var userProfileJson: String?
+        get() = prefs.getString("user_profile", null)
+        set(value) {
+            prefs.edit().apply {
+                if (value == null) remove("user_profile") else putString("user_profile", value)
+            }.apply()
+        }
+
+    var userSettingsJson: String?
+        get() = prefs.getString("user_settings", null)
+        set(value) {
+            prefs.edit().apply {
+                if (value == null) remove("user_settings") else putString("user_settings", value)
+            }.apply()
+        }
+
+    var darkMode: String?
+        get() = prefs.getString("dark_mode", null)
+        set(value) {
+            prefs.edit().apply {
+                if (value == null) remove("dark_mode") else putString("dark_mode", value)
+            }.apply()
+        }
 
     fun clear() {
         prefs.edit().clear().apply()
