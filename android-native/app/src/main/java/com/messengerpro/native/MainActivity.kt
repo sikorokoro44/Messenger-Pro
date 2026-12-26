@@ -30,6 +30,7 @@ import com.messengerpro.app.ui.screens.TasksScreen
 import com.messengerpro.app.ui.screens.VoiceRoomsScreen
 import com.messengerpro.app.ui.screens.ConversationScreen
 import com.messengerpro.app.ui.screens.CreateGroupScreen
+import com.messengerpro.app.ui.screens.AirtimeScreen
 import com.messengerpro.app.ui.screens.MomoScreen
 import com.messengerpro.app.ui.screens.NearbyScreen
 import com.messengerpro.app.ui.screens.OtpScreen
@@ -189,6 +190,7 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
                     onOpenTasks = { nav.navigate("tasks") },
                     onOpenNearby = { nav.navigate("nearby") },
                     onOpenMoney = { nav.navigate("momo") },
+                    onOpenAirtime = { nav.navigate("airtime") },
                 )
             }
         }
@@ -204,6 +206,7 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
                 title = title,
                 onBack = { nav.popBackStack() },
                 onOpenMomo = { nav.navigate("momoChat/${android.net.Uri.encode(convId)}/${android.net.Uri.encode(title)}") },
+                onOpenAirtime = { nav.navigate("airtimeChat/${android.net.Uri.encode(convId)}/${android.net.Uri.encode(title)}") },
             )
         }
         composable("momo") {
@@ -216,6 +219,22 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
             val convId = android.net.Uri.decode(back.arguments?.getString("convId") ?: "")
             val title = android.net.Uri.decode(back.arguments?.getString("title") ?: "")
             MomoScreen(
+                session = session,
+                conversationId = convId,
+                chatTitle = title,
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable("airtime") {
+            AirtimeScreen(session = session, onBack = { nav.popBackStack() })
+        }
+        composable("airtimeChat/{convId}/{title}", arguments = listOf(
+            navArgument("convId") { type = NavType.StringType },
+            navArgument("title") { type = NavType.StringType },
+        )) { back ->
+            val convId = android.net.Uri.decode(back.arguments?.getString("convId") ?: "")
+            val title = android.net.Uri.decode(back.arguments?.getString("title") ?: "")
+            AirtimeScreen(
                 session = session,
                 conversationId = convId,
                 chatTitle = title,
