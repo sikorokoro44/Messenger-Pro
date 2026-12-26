@@ -67,6 +67,7 @@ fun ConversationScreen(
     title: String,
     onBack: () -> Unit,
     nearbyAddress: String? = null,
+    onOpenMomo: (() -> Unit)? = null,
 ) {
     if (nearbyAddress != null) {
         NearbyChatScreen(address = nearbyAddress, title = title, onBack = onBack)
@@ -208,7 +209,11 @@ fun ConversationScreen(
     }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } })
+        TopAppBar(
+            title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+            actions = { onOpenMomo?.let { TextButton(onClick = it) { Text("MoMo") } } },
+        )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (loading && messages.isEmpty()) {

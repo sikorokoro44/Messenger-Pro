@@ -302,3 +302,48 @@ data class CallRoomsResponse(val rooms: List<CallRoomSummary> = emptyList())
 
 @Serializable
 data class SettingsResponse(val settings: UserSettings)
+
+@Serializable
+data class MomoConfigResponse(
+    val configured: Boolean = false,
+    val network: String = "MTN MoMo",
+    val currency: String = "SZL",
+    val min_amount: Double = 1.0,
+    val max_amount: Double = 10000.0,
+    val message: String = "",
+)
+
+@Serializable
+data class MomoPayment(
+    val id: String = "",
+    val kind: String = "request",
+    val status: String = "awaiting_payment",
+    val phone_e164: String = "",
+    val amount: Double = 0.0,
+    val currency: String = "SZL",
+    val reason: String = "",
+    val conversation_id: String? = null,
+    val note: String? = null,
+    val created_at: String = "",
+)
+
+@Serializable
+data class MomoPaymentsResponse(
+    val payments: List<MomoPayment> = emptyList(),
+    val configured: Boolean = false,
+)
+
+@Serializable
+data class MomoCreateBody(
+    val kind: String,
+    val phone: String,
+    val amount: Double,
+    val reason: String = "",
+    val conversationId: String? = null,
+)
+
+@Serializable
+data class MomoCreateResponse(val payment: MomoPayment? = null)
+
+@Serializable
+data class MomoRefreshResponse(val payment: MomoPayment? = null, val configured: Boolean = true, val message: String? = null)

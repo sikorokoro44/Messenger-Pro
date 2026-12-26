@@ -30,6 +30,7 @@ import com.messengerpro.app.ui.screens.TasksScreen
 import com.messengerpro.app.ui.screens.VoiceRoomsScreen
 import com.messengerpro.app.ui.screens.ConversationScreen
 import com.messengerpro.app.ui.screens.CreateGroupScreen
+import com.messengerpro.app.ui.screens.MomoScreen
 import com.messengerpro.app.ui.screens.NearbyScreen
 import com.messengerpro.app.ui.screens.OtpScreen
 import com.messengerpro.app.ui.screens.PhoneScreen
@@ -187,6 +188,7 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
                     onOpenCommunities = { nav.navigate("communities") },
                     onOpenTasks = { nav.navigate("tasks") },
                     onOpenNearby = { nav.navigate("nearby") },
+                    onOpenMoney = { nav.navigate("momo") },
                 )
             }
         }
@@ -196,7 +198,29 @@ fun AppNav(session: SessionStore, onDarkChange: (Boolean) -> Unit) {
         )) { back ->
             val convId = android.net.Uri.decode(back.arguments?.getString("convId") ?: "")
             val title = android.net.Uri.decode(back.arguments?.getString("title") ?: "")
-            ConversationScreen(session = session, conversationId = convId, title = title, onBack = { nav.popBackStack() })
+            ConversationScreen(
+                session = session,
+                conversationId = convId,
+                title = title,
+                onBack = { nav.popBackStack() },
+                onOpenMomo = { nav.navigate("momoChat/${android.net.Uri.encode(convId)}/${android.net.Uri.encode(title)}") },
+            )
+        }
+        composable("momo") {
+            MomoScreen(session = session, onBack = { nav.popBackStack() })
+        }
+        composable("momoChat/{convId}/{title}", arguments = listOf(
+            navArgument("convId") { type = NavType.StringType },
+            navArgument("title") { type = NavType.StringType },
+        )) { back ->
+            val convId = android.net.Uri.decode(back.arguments?.getString("convId") ?: "")
+            val title = android.net.Uri.decode(back.arguments?.getString("title") ?: "")
+            MomoScreen(
+                session = session,
+                conversationId = convId,
+                chatTitle = title,
+                onBack = { nav.popBackStack() },
+            )
         }
         composable("nearby") {
             NearbyScreen(

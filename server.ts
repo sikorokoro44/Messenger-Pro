@@ -9979,6 +9979,276 @@ function canUserSeeMessage(messageId: string, userId: string): boolean {
   return Boolean(row);
 }
 
+// ---------- MTN MOMO MONEY REQUESTS (feature 1029) ----------
+// The web app builds a MoMo USSD link on the phone. These routes add the server
+// side: a payment record, a chat message for a request, and an MTN request-to-pay
+// call for a send. Nothing here can mark a payment paid on its own: a send only
+// becomes paid after MTN reports SUCCESSFUL.
+const MOMO_MIN_AMOUNT = 1;
+const MOMO_MAX_AMOUNT = 10000;
+
+function momoServerConfig() {
+  const baseUrl = String(process.env.MTN_MOMO_BASE_URL || 'https://proxy.momoapi.mtn.com').replace(/\/+$/, '');
+  const subscriptionKey = String(process.env.MTN_MOMO_SUBSCRIPTION_KEY || '').trim();
+  const apiUser = String(process.env.MTN_MOMO_API_USER || '').trim();
+  const apiKey = String(process.env.MTN_MOMO_API_KEY || '').trim();
+  const targetEnv = String(process.env.MTN_MOMO_TARGET_ENV || 'mtnswaziland').trim();
+  return {
+    baseUrl,
+    subscriptionKey,
+    apiUser,
+    apiKey,
+    targetEnv,
+    configured: Boolean(subscriptionKey && apiUser && apiKey),
+  };
+}
+
+function normalizeMomoPhone(value: unknown): string {
+  let digits = String(value ?? '').replace(/[\s\-()]/g, '').replace(/^\+/, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('268')) digits = digits.slice(3);
+  return /^\d{8}$/.test(digits) ? `+268${digits}` : '';
+}
+
+function momoAmountCheck(value: unknown): { ok: boolean; amount: number; error: string | null } {
+  const n = Number(String(value ?? '').trim());
+  if (!Number.isFinite(n)) return { ok: false, amount: 0, error: 'Enter an amount in SZL.' };
+  const amount = Math.round(n * 100) / 100;
+  if (amount < MOMO_MIN_AMOUNT) return { ok: false, amount, error: `The minimum amount is SZL ${MOMO_MIN_AMOUNT}.` };
+  if (amount > MOMO_MAX_AMOUNT) return { ok: false, amount, error: `The maximum amount is SZL ${MOMO_MAX_AMOUNT}.` };
+  return { ok: true, amount, error: null };
+}
+
+function momoMoney(amount: unknown): string {
+  return `SZL ${(Number(amount) || 0).toFixed(2)}`;
+}
+
+function momoPaymentRow(id: string): Record<string, unknown> | undefined {
+  return db.prepare('SELECT * FROM momo_payments WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+}
+
+function momoPaymentView(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    kind: String(row.kind),
+    status: String(row.status),
+    phone_e164: String(row.phone_e164),
+    amount: Number(row.amount) || 0,
+    currency: String(row.currency || 'SZL'),
+    reason: String(row.reason || ''),
+    conversation_id: row.conversation_id ? String(row.conversation_id) : null,
+    peer_user_id: row.peer_user_id ? String(row.peer_user_id) : null,
+    provider_ref: row.provider_ref ? String(row.provider_ref) : null,
+    note: row.provider_note ? String(row.provider_note) : null,
+    created_at: String(row.created_at),
+    updated_at: String(row.updated_at),
+  };
+}
+
+async function momoAccessToken(cfg: ReturnType<typeof momoServerConfig>): Promise<string> {
+  const basic = Buffer.from(`${cfg.apiUser}:${cfg.apiKey}`).toString('base64');
+  const resp = await fetch(`${cfg.baseUrl}/collection/token/`, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${basic}`, 'Ocp-Apim-Subscription-Key': cfg.subscriptionKey },
+  });
+  const body = (await resp.json().catch(() => ({}))) as { access_token?: string };
+  if (!resp.ok || !body.access_token) throw new Error('MTN refused the MoMo connection');
+  return body.access_token;
+}
+
+async function momoRequestToPay(
+  cfg: ReturnType<typeof momoServerConfig>,
+  paymentId: string,
+  phone: string,
+  amount: number,
+  reason: string
+): Promise<string> {
+  const reference = crypto.randomUUID();
+  const token = await momoAccessToken(cfg);
+  const resp = await fetch(`${cfg.baseUrl}/collection/v1_0/requesttopay`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-Reference-Id': reference,
+      'X-Target-Environment': cfg.targetEnv,
+      'Ocp-Apim-Subscription-Key': cfg.subscriptionKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      amount: amount.toFixed(2),
+      currency: 'SZL',
+      externalId: paymentId,
+      payer: { partyIdType: 'MSISDN', partyId: phone.replace('+', '') },
+      payerMessage: reason.slice(0, 100) || 'Messenger Pro payment',
+      payeeNote: 'Messenger Pro',
+    }),
+  });
+  if (resp.status !== 202) throw new Error('MTN refused this payment request');
+  return reference;
+}
+
+async function momoProviderStatus(cfg: ReturnType<typeof momoServerConfig>, reference: string): Promise<string> {
+  const token = await momoAccessToken(cfg);
+  const resp = await fetch(`${cfg.baseUrl}/collection/v1_0/requesttopay/${encodeURIComponent(reference)}`, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-Target-Environment': cfg.targetEnv,
+      'Ocp-Apim-Subscription-Key': cfg.subscriptionKey,
+    },
+  });
+  if (!resp.ok) return 'unknown';
+  const body = (await resp.json().catch(() => ({}))) as { status?: string };
+  const status = String(body.status || '').toUpperCase();
+  if (status === 'SUCCESSFUL') return 'paid';
+  if (status === 'FAILED' || status === 'REJECTED' || status === 'TIMEOUT') return 'failed';
+  return 'pending';
+}
+
+app.get('/api/momo/config', requireAuth, (_req: AuthedRequest, res) => {
+  const cfg = momoServerConfig();
+  res.json({
+    configured: cfg.configured,
+    network: 'MTN MoMo',
+    currency: 'SZL',
+    min_amount: MOMO_MIN_AMOUNT,
+    max_amount: MOMO_MAX_AMOUNT,
+    target_environment: cfg.targetEnv,
+    message: cfg.configured
+      ? 'MTN MoMo is set up on this server.'
+      : 'MTN MoMo is not set up on this server yet. Money requests work, but no money can move until the owner adds the MTN MoMo details.',
+  });
+});
+
+app.get('/api/momo/payments', requireAuth, (req: AuthedRequest, res) => {
+  const rows = db
+    .prepare('SELECT * FROM momo_payments WHERE user_id = ? ORDER BY created_at DESC LIMIT 20')
+    .all(req.auth!.userId) as Array<Record<string, unknown>>;
+  res.json({ payments: rows.map(momoPaymentView), configured: momoServerConfig().configured });
+});
+
+app.post('/api/momo/payments', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.auth!.userId;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const kind = body.kind === 'send' ? 'send' : 'request';
+  const phone = normalizeMomoPhone(body.phone ?? body.phone_e164);
+  if (!phone) {
+    res.status(400).json({ error: 'Enter a valid Eswatini number, for example 7612 3456.', code: 'invalid_phone' });
+    return;
+  }
+  const amountCheck = momoAmountCheck(body.amount);
+  if (!amountCheck.ok) {
+    res.status(400).json({ error: amountCheck.error, code: 'invalid_amount' });
+    return;
+  }
+  const conversationId = body.conversationId ? String(body.conversationId) : null;
+  if (conversationId) {
+    const member = db
+      .prepare('SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+      .get(conversationId, userId);
+    if (!member) {
+      res.status(403).json({ error: 'This chat is not open to you.', code: 'not_a_member' });
+      return;
+    }
+  }
+  const reason = String(body.reason ?? '').trim().slice(0, 200);
+  const cfg = momoServerConfig();
+  if (kind === 'send' && !cfg.configured) {
+    res.status(503).json({ error: 'MTN MoMo is not set up on this server. No money moved.', code: 'momo_not_configured' });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const id = newId('momo');
+  db.prepare(
+    `INSERT INTO momo_payments (id, user_id, conversation_id, peer_user_id, kind, phone_e164, amount, currency, reason, status, provider_ref, provider_note, created_at, updated_at)
+     VALUES (?, ?, ?, NULL, ?, ?, ?, 'SZL', ?, ?, NULL, NULL, ?, ?)`
+  ).run(
+    id,
+    userId,
+    conversationId,
+    kind,
+    phone,
+    amountCheck.amount,
+    reason,
+    kind === 'send' ? 'pending' : 'awaiting_payment',
+    now,
+    now
+  );
+
+  if (kind === 'send') {
+    try {
+      const reference = await momoRequestToPay(cfg, id, phone, amountCheck.amount, reason);
+      db.prepare('UPDATE momo_payments SET provider_ref = ?, updated_at = ? WHERE id = ?').run(reference, new Date().toISOString(), id);
+    } catch (err) {
+      const note = err instanceof Error ? err.message : 'MTN did not accept the payment';
+      db.prepare("UPDATE momo_payments SET status = 'failed', provider_note = ?, updated_at = ? WHERE id = ?").run(
+        note,
+        new Date().toISOString(),
+        id
+      );
+      res.status(502).json({
+        error: 'MTN MoMo did not accept this payment. No money moved. Check the number and try again.',
+        code: 'provider_refused',
+        payment: momoPaymentView(momoPaymentRow(id)!),
+      });
+      return;
+    }
+  } else if (conversationId) {
+    const me = db.prepare('SELECT display_name FROM users WHERE id = ?').get(userId) as { display_name?: string } | undefined;
+    const requester = String(me?.display_name || 'me');
+    const parts = [`MoMo request: ${momoMoney(amountCheck.amount)} to ${phone}.`];
+    if (reason) parts.push(`Reason: ${reason}.`);
+    parts.push(`From ${requester}. Open MoMo to pay.`);
+    const messageId = newId('msg');
+    db.prepare(
+      `INSERT INTO messages (id, conversation_id, sender_id, body, msg_type, metadata_json, created_at)
+       VALUES (?, ?, ?, ?, 'text', ?, ?)`
+    ).run(
+      messageId,
+      conversationId,
+      userId,
+      parts.join(' '),
+      JSON.stringify({ momo: { payment_id: id, kind: 'request', amount: amountCheck.amount, currency: 'SZL', status: 'awaiting_payment' } }),
+      now
+    );
+    broadcastToConversation(conversationId, 'message:new', { conversationId, messageId }, userId);
+  }
+
+  res.status(201).json({ payment: momoPaymentView(momoPaymentRow(id)!) });
+});
+
+app.post('/api/momo/payments/:id/refresh', requireAuth, async (req: AuthedRequest, res) => {
+  const row = momoPaymentRow(req.params.id);
+  if (!row || String(row.user_id) !== req.auth!.userId) {
+    res.status(404).json({ error: 'This payment is not in your activity.', code: 'not_found' });
+    return;
+  }
+  const cfg = momoServerConfig();
+  const payment = momoPaymentView(row);
+  if (!cfg.configured) {
+    res.json({ payment, configured: false, message: 'MTN MoMo is not set up on this server. No money moved.' });
+    return;
+  }
+  if (!payment.provider_ref || payment.kind !== 'send') {
+    res.json({ payment, configured: true, message: 'This request waits for the payer. The server shows it as paid only when MTN confirms it.' });
+    return;
+  }
+  try {
+    const status = await momoProviderStatus(cfg, String(payment.provider_ref));
+    if (status === 'paid' || status === 'failed') {
+      db.prepare('UPDATE momo_payments SET status = ?, updated_at = ? WHERE id = ?').run(status, new Date().toISOString(), payment.id);
+    }
+    res.json({ payment: momoPaymentView(momoPaymentRow(payment.id)!), configured: true, message: null });
+  } catch (err) {
+    res.json({
+      payment,
+      configured: true,
+      message: 'The server could not reach MTN just now. No new money moved.',
+    });
+  }
+});
+
 function taskRowFor(id: string): Record<string, unknown> | undefined {
   return db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as Record<string, unknown> | undefined;
 }

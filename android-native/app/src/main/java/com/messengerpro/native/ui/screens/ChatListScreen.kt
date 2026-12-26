@@ -73,6 +73,7 @@ fun ChatListScreen(
     onOpenCommunities: () -> Unit,
     onOpenTasks: () -> Unit,
     onOpenNearby: () -> Unit,
+    onOpenMoney: () -> Unit,
 ) {
     var convs by remember { mutableStateOf<List<ConversationSummary>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -123,6 +124,7 @@ fun ChatListScreen(
         topBar = {
             TopAppBar(title = { Text("Chats") }, actions = {
                 TextButton(onClick = onOpenNearby) { Text("Nearby") }
+                TextButton(onClick = onOpenMoney) { Text("Money") }
                 TextButton(onClick = onOpenSearch) { Text("Search") }
                 TextButton(onClick = onOpenContacts) { Text("Contacts") }
                 TextButton(onClick = onOpenStatus) { Text("Status") }
