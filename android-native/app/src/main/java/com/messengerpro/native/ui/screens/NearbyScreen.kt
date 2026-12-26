@@ -1,7 +1,10 @@
 package com.messengerpro.app.ui.screens
 
+import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -108,6 +111,7 @@ fun NearbyScreen(
                     BluetoothDevice.ACTION_FOUND -> {
                         @Suppress("DEPRECATION")
                         val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
+                        if (ContextCompat.checkSelfPermission(context, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Manifest.permission.BLUETOOTH_CONNECT else Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
                         val name = runCatching { device.name }.getOrNull() ?: return
                         val address = runCatching { device.address }.getOrNull() ?: return
                         phones = (phones + NearbyPhone(name, address)).distinctBy { it.address }
@@ -128,7 +132,9 @@ fun NearbyScreen(
         onDispose {
             runCatching { context.unregisterReceiver(discoveryReceiver) }
             runCatching { context.unregisterReceiver(stateReceiver) }
-            runCatching { adapter?.cancelDiscovery() }
+            if (ContextCompat.checkSelfPermission(context, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Manifest.permission.BLUETOOTH_SCAN else Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                runCatching { adapter?.cancelDiscovery() }
+            }
             NearbyServer.stop()
         }
     }
@@ -141,10 +147,12 @@ fun NearbyScreen(
         }
         NearbyServer.start(context) { address, name -> onOpenNearbyChat(address, name) }
         while (true) {
-            val started = runCatching {
-                if (adapter?.isDiscovering == true) adapter.cancelDiscovery()
-                adapter?.startDiscovery() == true
-            }.getOrDefault(false)
+            val started = if (ContextCompat.checkSelfPermission(context, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Manifest.permission.BLUETOOTH_SCAN else Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                runCatching {
+                    if (adapter?.isDiscovering == true) adapter.cancelDiscovery()
+                    adapter?.startDiscovery() == true
+                }.getOrDefault(false)
+            } else false
             notice = if (started) null else "Android did not start the Bluetooth scan. Turn Bluetooth off and on, then try again."
             delay(20000)
         }
